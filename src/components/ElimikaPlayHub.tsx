@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
-  Award,
-  CheckCircle2,
+  ArrowLeft,
   Compass,
   Crown,
   Eye,
@@ -13,6 +13,13 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+
+import imgTreasureHunt from '../assets/images/game_treasure_hunt_3d_1796151892469.jpg';
+import imgEscapeRoom from '../assets/images/game_escape_room_3d_1796151894999.jpg';
+import imgTugOfWar from '../assets/images/game_tug_of_war_3d_1796151895642.jpg';
+import imgGoldBall from '../assets/images/game_gold_ball_3d_1796151896746.jpg';
+import imgMathArena from '../assets/images/game_math_arena_3d_1796151898008.jpg';
+import imgWrongWay from '../assets/images/game_wrong_way_maze_1796151899413.jpg';
 
 const StemArenaGame = React.lazy(() =>
   import('./StemArenaGame').then((m) => ({ default: m.StemArenaGame }))
@@ -75,6 +82,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
   initialSubject = 'Basic Mathematics',
   initialTopic = 'ALL',
   allPapers,
+  onExitPlay,
 }) => {
   const [activeRoute, setActiveRoute] = useState<PlayGameRoute>(initialRoute);
   const [studioInitialOption, setStudioInitialOption] = useState<ClassroomCreationOption>('bank');
@@ -84,6 +92,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
     initialSubject || 'Basic Mathematics'
   );
   const [selectedLaunchTopic, setSelectedLaunchTopic] = useState<string>(initialTopic || 'ALL');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setActiveRoute(initialRoute);
@@ -94,6 +103,23 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
     window.addEventListener('elimika-play-return-hub', handleReturnToHub);
     return () => window.removeEventListener('elimika-play-return-hub', handleReturnToHub);
   }, []);
+
+  // Deterministic step-by-step back navigation: Active Game -> Games Hub -> Home
+  useEffect(() => {
+    const handlePlayStepBack = (e: Event) => {
+      if (activeRoute !== 'hub') {
+        e.preventDefault();
+        setActiveRoute('hub');
+        setProgress(loadPlayProgress());
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (onExitPlay) {
+        e.preventDefault();
+        onExitPlay();
+      }
+    };
+    window.addEventListener('elimika-play-step-back', handlePlayStepBack);
+    return () => window.removeEventListener('elimika-play-step-back', handlePlayStepBack);
+  }, [activeRoute, onExitPlay]);
 
   useEffect(() => {
     if (initialClass) {
@@ -162,7 +188,20 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
         tug_of_war: '#tug-of-war',
         classroom_studio: '#classroom-studio',
       };
-      window.history.replaceState(null, '', hashMap[route]);
+      try {
+        window.history.pushState({ elimikaGameRoute: route }, '', hashMap[route]);
+      } catch {
+        // ignore sandbox history errors
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleStepBack = () => {
+    if (activeRoute !== 'hub') {
+      navigateToGame('hub');
+    } else if (onExitPlay) {
+      onExitPlay();
     }
   };
 
@@ -173,13 +212,38 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
 
   const gameLoadingFallback = (
     <div className="w-full min-h-[45vh] flex items-center justify-center p-6">
-      <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin" />
+      <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+
+  // Shared top step-back bar when inside any active game (steps back to Games Hub first)
+  const renderActiveGameBackStrip = (gameTitle: string) => (
+    <div className="sticky top-0 z-40 bg-slate-900/95 border-b border-slate-800 px-3 sm:px-5 py-2 flex items-center justify-between gap-3 text-white">
+      <button
+        type="button"
+        onClick={() => navigateToGame('hub')}
+        className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" />
+        <span>Back to Games</span>
+      </button>
+      <div className="text-xs font-extrabold text-slate-300 truncate">{gameTitle}</div>
+      {onExitPlay && (
+        <button
+          type="button"
+          onClick={onExitPlay}
+          className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+        >
+          Home
+        </button>
+      )}
     </div>
   );
 
   if (activeRoute === 'wrong_way') {
     return (
       <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('Wrong Way · Strategy Maze')}
         <Suspense fallback={gameLoadingFallback}>
           <WrongWayGame onBackToHub={() => navigateToGame('hub')} />
         </Suspense>
@@ -189,30 +253,37 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
 
   if (activeRoute === 'stem_arena') {
     return (
-      <Suspense fallback={gameLoadingFallback}>
-        <StemArenaGame onExitGame={() => navigateToGame('hub')} />
-      </Suspense>
+      <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('Math Challenge · STEM Arena')}
+        <Suspense fallback={gameLoadingFallback}>
+          <StemArenaGame onExitGame={() => navigateToGame('hub')} />
+        </Suspense>
+      </div>
     );
   }
 
   if (activeRoute === 'treasure_hunt' || activeRoute === 'treasure_hunt_live') {
     return (
-      <Suspense fallback={gameLoadingFallback}>
-        <TreasureHuntGame
-          initialClass={selectedLaunchClass}
-          initialSubject={selectedLaunchSubject}
-          initialTopic={selectedLaunchTopic}
-          allPapers={allPapers}
-          onExitToHub={() => navigateToGame('hub')}
-          onProgressUpdate={(p) => setProgress(p)}
-        />
-      </Suspense>
+      <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('NECTA 3D Treasure Hunt')}
+        <Suspense fallback={gameLoadingFallback}>
+          <TreasureHuntGame
+            initialClass={selectedLaunchClass}
+            initialSubject={selectedLaunchSubject}
+            initialTopic={selectedLaunchTopic}
+            allPapers={allPapers}
+            onExitToHub={() => navigateToGame('hub')}
+            onProgressUpdate={(p) => setProgress(p)}
+          />
+        </Suspense>
+      </div>
     );
   }
 
   if (activeRoute === 'escape_classroom') {
     return (
       <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('3D Escape the Classroom')}
         <Suspense fallback={gameLoadingFallback}>
           <EscapeClassroomGame
             initialClass={selectedLaunchClass}
@@ -230,6 +301,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
   if (activeRoute === 'tug_of_war') {
     return (
       <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('Elimika 3D Tug of War')}
         <Suspense fallback={gameLoadingFallback}>
           <TugOfWarGame
             initialClass={selectedLaunchClass}
@@ -247,6 +319,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
   if (activeRoute === 'classroom_studio') {
     return (
       <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('Elimika Battle · Team Classroom Studio')}
         <Suspense fallback={gameLoadingFallback}>
           <TeacherClassroomGameStudio
             initialClass={selectedLaunchClass}
@@ -261,353 +334,380 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
     );
   }
 
-  // ==================== ELIMIKA GOLD BALL – THE ULTIMATE TRACKING CHALLENGE ====================
   if (activeRoute === 'gold_ball' || activeRoute === 'stem_builder') {
     return (
-      <div className="pb-16 lg:pb-0 w-full max-w-6xl min-w-0 overflow-x-hidden mx-auto p-1.5 sm:p-4">
-        <Suspense fallback={gameLoadingFallback}>
-          <ElimikaGoldBallGame onBackToHub={() => navigateToGame('hub')} />
-        </Suspense>
+      <div className="pb-16 lg:pb-0">
+        {renderActiveGameBackStrip('Elimika Gold Ball · 3D Tracking')}
+        <div className="w-full max-w-6xl min-w-0 overflow-x-hidden mx-auto p-1.5 sm:p-4">
+          <Suspense fallback={gameLoadingFallback}>
+            <ElimikaGoldBallGame onBackToHub={() => navigateToGame('hub')} />
+          </Suspense>
+        </div>
       </div>
     );
   }
 
-  // ==================== SCREEN 8: LEARNING GAMES HUB ====================
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col pb-24">
-      {/* Golden-Yellow & Royal Blue Hero Banner (Matches Screen 8 in Both Design References) */}
-      <div className="bg-gradient-to-br from-[#0A3D91] via-[#1548A8] to-[#1D4ED8] text-white px-4 sm:px-6 pt-5 pb-6 border-b border-blue-800 shadow-md relative overflow-hidden">
-        <div className="max-w-5xl mx-auto space-y-4 relative z-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-lg shrink-0">
-                <Gamepad2 className="w-7 h-7 sm:w-8 sm:h-8" />
-              </div>
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 font-black text-[11px] uppercase tracking-wider mb-1">
-                  <span>★ Elimika Game Arcade</span>
-                  <span>•</span>
-                  <span>{selectedLaunchClass}</span>
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-                  Learning <span className="text-amber-300">Games</span>
-                </h1>
-                <p className="text-xs sm:text-sm text-blue-100 font-medium">
-                  Play. Learn. Improve. — Curriculum-aligned 3D &amp; STEM games for every topic.
-                </p>
-              </div>
-            </div>
+  // ==================== ANIMATED VISUAL LEARNING GAMES HUB ====================
+  const gamesCatalog: Array<{
+    id: PlayGameRoute;
+    kicker: string;
+    title: string;
+    tagline: string;
+    cta: string;
+    image: string;
+    fallbackGradient: string;
+    icon: React.ReactNode;
+    btnClass: string;
+    renderAnimatedOverlay: () => React.ReactNode;
+  }> = [
+    {
+      id: 'treasure_hunt',
+      kicker: '3D Island Adventure',
+      title: 'NECTA Treasure Hunt',
+      tagline: `6 3D Islands · ${selectedLaunchClass} ${selectedLaunchSubject}`,
+      cta: 'Play 3D Hunt',
+      image: imgTreasureHunt,
+      fallbackGradient: 'from-sky-600 via-blue-700 to-amber-500',
+      icon: <Crown className="w-4 h-4 text-amber-300" />,
+      btnClass: 'bg-blue-600 hover:bg-blue-500 text-white',
+      renderAnimatedOverlay: () => (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            animate={{ y: [0, -6, 0], rotate: [0, 8, -8, 0] }}
+            transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/75 border border-amber-400/50 text-amber-300 flex items-center justify-center shadow-lg"
+          >
+            <Compass className="w-5 h-5" />
+          </motion.div>
+        </div>
+      ),
+    },
+    {
+      id: 'escape_classroom',
+      kicker: '3D Science Lab Escape',
+      title: 'Escape the Room',
+      tagline: `Crack 4 Locks · ${selectedLaunchTopic === 'ALL' ? 'All Topics' : selectedLaunchTopic}`,
+      cta: 'Play Escape',
+      image: imgEscapeRoom,
+      fallbackGradient: 'from-emerald-700 via-teal-800 to-slate-900',
+      icon: <Lock className="w-4 h-4 text-emerald-300" />,
+      btnClass: 'bg-emerald-600 hover:bg-emerald-500 text-white',
+      renderAnimatedOverlay: () => (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            animate={{ scale: [1, 1.08, 1], y: [0, -5, 0] }}
+            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/75 border border-emerald-400/50 text-amber-300 flex items-center justify-center shadow-lg"
+          >
+            <Key className="w-4.5 h-4.5" />
+          </motion.div>
+        </div>
+      ),
+    },
+    {
+      id: 'tug_of_war',
+      kicker: '3D Team Sports Arena',
+      title: 'Elimika Tug of War',
+      tagline: 'Team Blue vs Orange · 2 Teams or vs AI',
+      cta: 'Play Tug of War',
+      image: imgTugOfWar,
+      fallbackGradient: 'from-blue-700 via-slate-900 to-orange-600',
+      icon: <Trophy className="w-4 h-4 text-amber-300" />,
+      btnClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950',
+      renderAnimatedOverlay: () => (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            animate={{ x: [-5, 5, -5] }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute top-3 right-3 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-amber-400/50 text-amber-300 font-black text-[11px] shadow-lg"
+          >
+            BLUE ⚡ ORANGE
+          </motion.div>
+        </div>
+      ),
+    },
+    {
+      id: 'gold_ball',
+      kicker: '3D Focus & Tracking',
+      title: 'Elimika Gold Ball',
+      tagline: '9 Cup Formations · 10 Speeds · 4 Power-Ups',
+      cta: 'Play Gold Ball',
+      image: imgGoldBall,
+      fallbackGradient: 'from-teal-900 via-emerald-950 to-amber-700',
+      icon: <Eye className="w-4 h-4 text-amber-300" />,
+      btnClass: 'bg-teal-600 hover:bg-teal-500 text-white',
+      renderAnimatedOverlay: () => (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            animate={{ x: [-8, 8, -8], y: [0, -4, 0] }}
+            transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 border border-white/60 shadow-[0_0_16px_rgba(251,191,36,0.75)]"
+          />
+        </div>
+      ),
+    },
+    {
+      id: 'stem_arena',
+      kicker: '60FPS Reflex Arena',
+      title: 'Math Challenge Arena',
+      tagline: '20 Arcade Waves · Fast Mental Math Orbs',
+      cta: 'Play Arena',
+      image: imgMathArena,
+      fallbackGradient: 'from-orange-600 via-amber-600 to-slate-900',
+      icon: <Sparkles className="w-4 h-4 text-amber-200" />,
+      btnClass: 'bg-orange-600 hover:bg-orange-500 text-white',
+      renderAnimatedOverlay: () => (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            animate={{ rotate: [0, 360] }}
+            transition={{ duration: 12, repeat: Infinity, ease: 'linear' }}
+            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/80 border border-orange-400/50 text-amber-300 font-mono font-black text-xs flex items-center justify-center shadow-lg"
+          >
+            +×÷
+          </motion.div>
+        </div>
+      ),
+    },
+    {
+      id: 'wrong_way',
+      kicker: 'Strategy & Logic Board',
+      title: 'Wrong Way Maze',
+      tagline: '60 Campaign Levels · Vs AI · 4-Player Race',
+      cta: 'Play Maze',
+      image: imgWrongWay,
+      fallbackGradient: 'from-indigo-900 via-purple-900 to-slate-950',
+      icon: <Gamepad2 className="w-4 h-4 text-cyan-300" />,
+      btnClass: 'bg-indigo-600 hover:bg-indigo-500 text-white',
+      renderAnimatedOverlay: () => (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            animate={{ y: [0, -5, 0], scale: [1, 1.06, 1] }}
+            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/80 border border-indigo-400/50 text-indigo-300 flex items-center justify-center shadow-lg"
+          >
+            <Gamepad2 className="w-5 h-5" />
+          </motion.div>
+        </div>
+      ),
+    },
+  ];
 
-            {/* Score & XP Pill */}
-            <div className="flex items-center gap-2 self-start sm:self-center">
-              <div className="px-3.5 py-2 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center gap-2 text-xs font-black">
-                <Trophy className="w-4 h-4 text-amber-300" />
-                <span>{progress.totalXp} XP</span>
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-[#071124] text-slate-900 dark:text-slate-100 flex flex-col pb-24">
+      {/* Floating Glass Header Bar with Step-by-Step Back Arrow */}
+      <header className="sticky top-0 z-30 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 py-2.5">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={handleStepBack}
+              className="h-9 px-3 rounded-xl elimika-glass-card flex items-center gap-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer shrink-0 whitespace-nowrap"
+              title="Back to Home"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Home</span>
+            </button>
+
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-amber-300 flex items-center justify-center shadow-xs shrink-0">
+                <Gamepad2 className="w-4.5 h-4.5" />
               </div>
-              <div className="px-3.5 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-black">
-                {progress.adventuresCompleted.length + progress.roomsEscaped.length} Won
-              </div>
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                Elimika <span className="text-blue-600 dark:text-blue-400">Play</span>
+              </h1>
             </div>
           </div>
 
-          {/* Class, Subject & Topic Selector Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white/10 backdrop-blur-xs p-2.5 rounded-2xl border border-white/20 text-xs">
-            <div className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 text-slate-900">
-              <span className="font-bold text-slate-500 shrink-0">Class:</span>
-              <select
-                aria-label="Select Game Class"
-                value={selectedLaunchClass}
-                onChange={(e) => handleClassChangeInHub(e.target.value)}
-                className="w-full bg-transparent font-black text-slate-900 focus:outline-none cursor-pointer"
-              >
-                {PLAY_CLASSES.map((cls) => (
-                  <option key={cls} value={cls}>
-                    {cls}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 text-slate-900">
-              <span className="font-bold text-slate-500 shrink-0">Subject:</span>
-              <select
-                aria-label="Select Game Subject"
-                value={selectedLaunchSubject}
-                onChange={(e) => handleSubjectChangeInHub(e.target.value)}
-                className="w-full bg-transparent font-black text-slate-900 focus:outline-none cursor-pointer truncate"
-              >
-                {availableSubjectsForClass.map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 text-slate-900">
-              <span className="font-bold text-slate-500 shrink-0">Topic:</span>
-              <select
-                aria-label="Select Game Topic"
-                value={selectedLaunchTopic}
-                onChange={(e) => setSelectedLaunchTopic(e.target.value)}
-                className="w-full bg-transparent font-black text-slate-900 focus:outline-none cursor-pointer truncate"
-              >
-                <option value="ALL">All Topics ({availableTopicsForSelection.length})</option>
-                {availableTopicsForSelection.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Unboxed Tabular Score & Wins Summary */}
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+            <span className="flex items-center gap-1 text-amber-600 dark:text-amber-300">
+              <Trophy className="w-3.5 h-3.5" />
+              <span>{progress.totalXp} XP</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{progress.adventuresCompleted.length + progress.roomsEscaped.length} Won</span>
           </div>
         </div>
-      </div>
+      </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* ==================== ELIMIKA BATTLE ==================== */}
-        <section className="bg-gradient-to-r from-[#0A3D91] via-[#1548A8] to-[#1D4ED8] text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-blue-400/30">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-md">
-              <Users className="w-7 h-7" />
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4 space-y-4">
+        {/* Compact Floating Glass Class, Subject & Topic Filter Bar */}
+        <section className="elimika-glass-panel rounded-2xl p-2.5 sm:p-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/70 rounded-xl px-3 py-1.5 border border-slate-200/70 dark:border-slate-700/60">
+            <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Class:</span>
+            <select
+              aria-label="Select Game Class"
+              value={selectedLaunchClass}
+              onChange={(e) => handleClassChangeInHub(e.target.value)}
+              className="w-full bg-transparent font-extrabold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+            >
+              {PLAY_CLASSES.map((cls) => (
+                <option key={cls} value={cls} className="bg-white dark:bg-slate-900">
+                  {cls}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/70 rounded-xl px-3 py-1.5 border border-slate-200/70 dark:border-slate-700/60">
+            <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Subject:</span>
+            <select
+              aria-label="Select Game Subject"
+              value={selectedLaunchSubject}
+              onChange={(e) => handleSubjectChangeInHub(e.target.value)}
+              className="w-full bg-transparent font-extrabold text-slate-900 dark:text-white focus:outline-none cursor-pointer truncate"
+            >
+              {availableSubjectsForClass.map((sub) => (
+                <option key={sub} value={sub} className="bg-white dark:bg-slate-900">
+                  {sub}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/70 rounded-xl px-3 py-1.5 border border-slate-200/70 dark:border-slate-700/60">
+            <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Topic:</span>
+            <select
+              aria-label="Select Game Topic"
+              value={selectedLaunchTopic}
+              onChange={(e) => setSelectedLaunchTopic(e.target.value)}
+              className="w-full bg-transparent font-extrabold text-slate-900 dark:text-white focus:outline-none cursor-pointer truncate"
+            >
+              <option value="ALL" className="bg-white dark:bg-slate-900">
+                All Topics ({availableTopicsForSelection.length})
+              </option>
+              {availableTopicsForSelection.map((t) => (
+                <option key={t} value={t} className="bg-white dark:bg-slate-900">
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+
+        {/* Featured Animated Classroom Team Battle Card */}
+        <section
+          onClick={() => openTeacherClassroomStudio('bank')}
+          className="elimika-glass-card relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer group"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            {/* Animated Mystery Trophy & Team Battle Graphic */}
+            <div className="relative w-16 h-16 sm:w-20 sm:h-16 rounded-xl bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900 border border-blue-400/30 flex items-center justify-center shrink-0 overflow-hidden shadow-md">
+              <motion.div
+                animate={{ scale: [1, 1.12, 1], rotate: [-4, 4, -4] }}
+                transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+                className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-md"
+              >
+                <Users className="w-5 h-5" />
+              </motion.div>
             </div>
+
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight">Elimika Battle</h2>
-              <p className="text-xs sm:text-sm text-blue-100 mt-0.5">
-                Live classroom team battle for 2–6 teams with lucky boxes &amp; custom questions.
-              </p>
+              <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                2–6 Teams · Mystery Lucky Boxes · Live Scoreboard
+              </div>
+              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white truncate mt-0.5">
+                Elimika Classroom Battle
+              </h2>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => openTeacherClassroomStudio('bank')}
-            className="px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              openTeacherClassroomStudio('bank');
+            }}
+            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-xs transition-colors whitespace-nowrap"
           >
-            <Play className="w-4 h-4 fill-slate-950" />
-            <span>Play Elimika Battle →</span>
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>Launch Battle</span>
           </button>
         </section>
 
-        {/* 2x2 Vibrant Learning Games Grid (Matches Screen 8 in Both Design References) */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* GAME 1: NECTA TREASURE HUNT (Royal Blue Card with Gold Trophy) */}
-          <div className="bg-gradient-to-br from-[#0A3D91] to-[#2563EB] text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col justify-between gap-4 border border-blue-400/30">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-amber-300 font-black text-[11px]">
-                  <Compass className="w-3.5 h-3.5" /> 3D Island Adventure
-                </span>
-                <h2 className="text-xl font-black tracking-tight">NECTA Treasure Hunt</h2>
-                <p className="text-xs text-blue-100 leading-relaxed">
-                  Explore 6 connected 3D islands across Zanzibar, Kilimanjaro &amp; Serengeti. Unlock golden chests by solving {selectedLaunchClass} {selectedLaunchSubject} questions!
-                </p>
-              </div>
-              <div className="w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-md">
-                <Trophy className="w-8 h-8" />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
-              <span className="text-blue-100 font-bold truncate">
-                📍 {selectedLaunchTopic === 'ALL' ? 'All Chapters' : selectedLaunchTopic}
-              </span>
-              <button
-                type="button"
-                onClick={() => navigateToGame('treasure_hunt')}
-                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
+        {/* Visual Animated Game Cards Grid (Minimal Text + Attractive Animated Game Pictures) */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {gamesCatalog.map((game, idx) => {
+            const imgFailed = failedImages[game.id];
+            return (
+              <motion.div
+                key={game.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: idx * 0.04 }}
+                onClick={() => navigateToGame(game.id)}
+                className="elimika-glass-card rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer group"
               >
-                <Crown className="w-4 h-4" />
-                <span>Play 3D Hunt →</span>
-              </button>
-            </div>
-          </div>
+                {/* Animated 16:9 Game Visual Banner */}
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900">
+                  {!imgFailed ? (
+                    <motion.img
+                      src={game.image}
+                      alt={game.title}
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      onError={() => setFailedImages((prev) => ({ ...prev, [game.id]: true }))}
+                      animate={{ scale: [1, 1.05, 1] }}
+                      transition={{
+                        duration: 9 + idx * 1.2,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                    />
+                  ) : (
+                    <div
+                      className={`w-full h-full bg-gradient-to-br ${game.fallbackGradient} flex items-center justify-center`}
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-white">
+                        {game.icon}
+                      </div>
+                    </div>
+                  )}
 
-          {/* GAME 2: ESCAPE THE ROOM (Emerald Green Card with Wooden Door / Key) */}
-          <div className="bg-gradient-to-br from-[#059669] to-[#16A34A] text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col justify-between gap-4 border border-emerald-300/30">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-amber-200 font-black text-[11px]">
-                  <Key className="w-3.5 h-3.5" /> 3D Classroom Escape
-                </span>
-                <h2 className="text-xl font-black tracking-tight">Escape the Room</h2>
-                <p className="text-xs text-emerald-50 leading-relaxed">
-                  Walk around the 3D Science Lab &amp; Classroom. Crack Lock #1 to Lock #4 on your selected topic to open the exit door!
-                </p>
-              </div>
-              <div className="w-14 h-14 rounded-2xl bg-amber-300 text-slate-950 flex items-center justify-center shrink-0 shadow-md">
-                <Lock className="w-8 h-8" />
-              </div>
-            </div>
+                  {/* Measured Contrast Scrim for Overlaid Title & Kicker */}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
-              <span className="text-emerald-50 font-bold truncate">
-                🔑 {selectedLaunchTopic === 'ALL' ? 'All Chapters' : selectedLaunchTopic}
-              </span>
-              <button
-                type="button"
-                onClick={() => navigateToGame('escape_classroom')}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
-              >
-                <Key className="w-4 h-4" />
-                <span>Play 3D Escape →</span>
-              </button>
-            </div>
-          </div>
+                  {/* Game-Specific Animated Floating Prop */}
+                  {game.renderAnimatedOverlay()}
 
-          {/* GAME 3: ELIMIKA GOLD BALL – THE ULTIMATE TRACKING CHALLENGE (Dark Teal & 24K Gold Card) */}
-          <div className="bg-gradient-to-br from-[#032229] via-[#063842] to-[#0d5c63] text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col justify-between gap-4 border border-teal-400/40">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 font-black text-[11px]">
-                  <Eye className="w-3.5 h-3.5" /> 9 Viral Reel Modes • 3D Ball &amp; Die Tracking
-                </span>
-                <h2 className="text-xl font-black tracking-tight">Elimika Gold Ball</h2>
-                <p className="text-xs text-teal-100 leading-relaxed">
-                  Track the 24K Gold Ball or 3D Golden Die across 9 viral formations (8 Cups One Die, Mission Impossible, Figure-8 Infinity, Chaos Clover, 3×3 Insane, Brain Breaker, Orbit &amp; Split Brain) with wide cup gaps &amp; parallel lane passing!
-                </p>
-              </div>
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-yellow-300 via-amber-400 to-amber-600 text-slate-950 flex items-center justify-center shrink-0 shadow-md border border-yellow-200">
-                <Trophy className="w-8 h-8" />
-              </div>
-            </div>
+                  {/* Bottom-Left Overlaid Title & 1-Line Kicker */}
+                  <div className="absolute inset-x-3.5 bottom-3 flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-amber-300 truncate">
+                        {game.kicker}
+                      </div>
+                      <h3 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate leading-snug">
+                        {game.title}
+                      </h3>
+                    </div>
+                  </div>
+                </div>
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
-              <span className="text-teal-100 font-bold truncate">
-                🏆 9 Reel Formations • 10 Levels • 4 Power-Ups
-              </span>
-              <button
-                type="button"
-                onClick={() => navigateToGame('gold_ball')}
-                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
-              >
-                <Play className="w-4 h-4 fill-slate-950" />
-                <span>Play Gold Ball →</span>
-              </button>
-            </div>
-          </div>
+                {/* Compact Bottom Action Bar (1-Line Metadata + Play CTA) */}
+                <div className="p-3.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                    {game.tagline}
+                  </span>
 
-          {/* GAME 4: MATH CHALLENGE / ELIMIKA STEM ARENA (Golden Orange Card) */}
-          <div className="bg-gradient-to-br from-[#EA580C] to-[#F59E0B] text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col justify-between gap-4 border border-amber-300/30">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-white font-black text-[11px]">
-                  <Sparkles className="w-3.5 h-3.5" /> 20 Arcade Waves
-                </span>
-                <h2 className="text-xl font-black tracking-tight">Math Challenge: STEM Arena</h2>
-                <p className="text-xs text-amber-50 leading-relaxed">
-                  Pilot the seeker orb across a 60fps physics arena and intercept the glowing orb carrying the right mathematical answer!
-                </p>
-              </div>
-              <div className="w-14 h-14 rounded-2xl bg-white text-orange-600 flex items-center justify-center shrink-0 shadow-md font-black text-xl">
-                +−×÷
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
-              <span className="text-amber-50 font-bold truncate">
-                ⚡ Fast Mental Math Reflexes
-              </span>
-              <button
-                type="button"
-                onClick={() => navigateToGame('stem_arena')}
-                className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-white font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
-              >
-                <Gamepad2 className="w-4 h-4" />
-                <span>Play Math Arena →</span>
-              </button>
-            </div>
-          </div>
-
-          {/* GAME 5: WRONG WAY – NEON QUORIDOR STRATEGY MAZE (Deep Purple, Neon Cyan & Pink Card) */}
-          <div className="bg-gradient-to-br from-[#130627] via-[#1f0b3d] to-[#31105a] text-white rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col justify-between gap-4 border border-cyan-400/40">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-300 font-black text-[11px]">
-                  <Sparkles className="w-3.5 h-3.5" /> 60 Campaign Levels • Vs AI • 2P &amp; 4P Star Race
-                </span>
-                <h2 className="text-xl font-black tracking-tight">Wrong Way</h2>
-                <p className="text-xs text-purple-100 leading-relaxed">
-                  Race your glowing neon orb across the grid or drag laser walls from your tray to reroute opponents! Features straight &amp; diagonal pawn jumps, Golden Rule path checks, and 7 tactical powers.
-                </p>
-              </div>
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-400 via-purple-500 to-rose-500 text-slate-950 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(34,211,238,0.45)] border border-cyan-200">
-                <Gamepad2 className="w-8 h-8 text-white" />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
-              <span className="text-cyan-200 font-bold truncate">
-                ⚡ 6 Zones • Boss Matches • 7 Powers
-              </span>
-              <button
-                type="button"
-                onClick={() => navigateToGame('wrong_way')}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-rose-500 hover:from-cyan-300 hover:to-rose-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
-              >
-                <Play className="w-4 h-4 fill-slate-950" />
-                <span>Play Wrong Way →</span>
-              </button>
-            </div>
-          </div>
-
-          {/* GAME 6: ELIMIKA TUG OF WAR (3D Team Blue vs Team Orange Sports Arena) */}
-          <div className="bg-gradient-to-r from-[#1D4ED8] via-[#0F172A] to-[#EA580C] text-white rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between gap-4 border-2 border-amber-400/50">
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[11px]">
-                <Users className="w-3.5 h-3.5" /> 3D Sports Arena · Team Blue vs Team Orange
-              </span>
-              <h2 className="text-xl font-black tracking-tight">
-                Elimika Tug of War
-              </h2>
-              <p className="text-xs text-slate-200 leading-relaxed">
-                Compete in Two-Team Classroom Mode, Player vs Smart AI, Quick Play, or Teacher Controlled Mode! Answer {selectedLaunchClass} {selectedLaunchSubject} questions to heave the 3D braided rope across the winning line.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
-              <span className="text-amber-200 font-bold truncate">
-                🏆 2 Teams • Smart AI • Custom Questions
-              </span>
-              <button
-                type="button"
-                onClick={() => navigateToGame('tug_of_war')}
-                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
-              >
-                <Trophy className="w-4 h-4" />
-                <span>Play 3D Tug of War →</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Earn Points & Achievements Callout Card (Matches Reference 2 Screen 4) */}
-        <section className="bg-white border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900">
-                Earn Points &amp; Achievements
-              </h3>
-              <p className="text-xs text-slate-600">
-                Be the top learner! Complete 3D islands, escape rooms, and bridge challenges to unlock badges.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-slate-900 font-black">
-              ⭐ {progress.totalXp} Points
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-black flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{progress.unlockedBadges.length} Badges</span>
-            </span>
-          </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigateToGame(game.id);
+                    }}
+                    className={`px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs transition-colors whitespace-nowrap ${game.btnClass}`}
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>{game.cta}</span>
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })}
         </section>
       </main>
     </div>
   );
 };
+

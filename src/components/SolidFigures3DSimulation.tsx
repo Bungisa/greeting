@@ -30,6 +30,7 @@ import {
 } from './geometry3dIntersections';
 import { MathFormula } from './MathFormula';
 import { naturalMathToLatex } from './mathFormulaParser';
+import { evaluateSafeFormula } from './smartMathEngine';
 
 function solidFormulaToLatex(str: string): string {
   return (str || '')
@@ -2354,49 +2355,67 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     };
   }, [figureId, dims]);
 
-  const [custom3DFormula, setCustom3DFormula] = useState<string>('2*pi*r^2 + 2*pi*r*h');
+  const defaultFormulaForFigure = (id: SolidFigureId): string => {
+    const map: Record<SolidFigureId, string> = {
+      cube: '6a^2',
+      cuboid: '2(lw + lh + wh)',
+      triangular_prism: '(sqrt(3)/2)a^2 + 3ah',
+      pentagonal_prism: '5ah',
+      hexagonal_prism: '3sqrt(3)a^2 + 6ah',
+      tetrahedron: 'sqrt(3)a^2',
+      square_pyramid: 'a^2 + 2as',
+      triangular_pyramid: '(sqrt(3)/4)a^2 + (3/2)as',
+      pentagonal_pyramid: '(5/2)as',
+      hexagonal_pyramid: '3as',
+      cylinder: '2pi r^2 + 2pi r h',
+      cone: 'pi r^2 + pi r l',
+      sphere: '4pi r^2',
+      hemisphere: '3pi r^2',
+    };
+    return map[id] || '6a^2';
+  };
+
+  const [custom3DFormula, setCustom3DFormula] = useState<string>('6a^2');
 
   const evaluatedCustom3D = useMemo(() => {
     const raw = custom3DFormula.trim();
     if (!raw) return { latex: '', value: null as number | null };
 
-    // Allow setting dimensions like "a=2.5" or evaluating a formula in a, b, w, h, r, l, s
+    // Accurate solid-specific geometric variables (a, b, w, h, r, l, s)
     const b = dims.a;
-    const l = Math.hypot(dims.r, dims.h);
-    const s = Math.hypot(dims.a / 2, dims.h);
-    const latex = naturalMathToLatex(raw, '');
-
-    try {
-      const clean = raw
-        .replace(/^[a-zA-Z_]+\s*=\s*/, '')
-        .replace(/²/g, '**2')
-        .replace(/³/g, '**3')
-        .replace(/π/g, 'Math.PI')
-        .replace(/\bpi\b/gi, 'Math.PI')
-        .replace(/\bsqrt\s*\(/gi, 'Math.sqrt(')
-        .replace(/(\d(?:\.\d+)?)\s*(?=[abwhrlsM(])/g, '$1*')
-        .replace(/\^/g, '**');
-
-      const fn = new Function('a', 'b', 'w', 'h', 'r', 'l', 's', `"use strict"; return (${clean});`) as (
-        a: number,
-        b: number,
-        w: number,
-        h: number,
-        r: number,
-        l: number,
-        s: number
-      ) => number;
-      const val = fn(dims.a, b, dims.w, dims.h, dims.r, l, s);
-      return { latex, value: typeof val === 'number' && Number.isFinite(val) ? val : null };
-    } catch {
-      return { latex, value: null };
+    const l = figureId === 'cone' ? Math.hypot(dims.r, dims.h) : dims.a;
+    let s = Math.hypot(dims.a / 2, dims.h);
+    if (
+      figureId === 'triangular_pyramid' ||
+      figureId === 'pentagonal_pyramid' ||
+      figureId === 'hexagonal_pyramid'
+    ) {
+      const N = figureId === 'triangular_pyramid' ? 3 : figureId === 'pentagonal_pyramid' ? 5 : 6;
+      const rIn = dims.a / (2 * Math.tan(Math.PI / N));
+      s = Math.hypot(rIn, dims.h);
+    } else if (figureId === 'tetrahedron') {
+      s = (Math.sqrt(3) / 2) * dims.a;
     }
-  }, [custom3DFormula, dims]);
+
+    const latex = naturalMathToLatex(raw, '');
+    const exprPart = raw.replace(/^[a-zA-Z_][a-zA-Z0-9_]*\s*=\s*/, '');
+    const val = evaluateSafeFormula(exprPart, {
+      a: dims.a,
+      b,
+      w: dims.w,
+      h: dims.h,
+      r: dims.r,
+      l,
+      s,
+    });
+    return { latex, value: val !== null && Number.isFinite(val) ? val : null };
+  }, [custom3DFormula, dims, figureId]);
 
   const handleSelectFigure = (id: SolidFigureId) => {
     const spec = FIGURE_SPECS.find((s) => s.id === id) || FIGURE_SPECS[0];
     setFigureId(id);
     setDims({ ...spec.defaults });
+    setCustom3DFormula(defaultFormulaForFigure(id));
     setIsPlaying(false);
     setUnfoldPct(0);
     playDirRef.current = 1;

@@ -34,8 +34,6 @@ import imgPendulum from '../assets/images/sim_pendulum_1795215117886.jpg';
 import imgTitrationCurve from '../assets/images/sim_titration_curve_1795215118317.jpg';
 import imgTitrationLab from '../assets/images/sim_titration_lab_1795215117250.jpg';
 import imgQualitativeSalt from '../assets/images/sim_qualitative_salt_1795215117515.jpg';
-import imgQuadraticGraph from '../assets/images/sim_quadratic_graph_1795215118750.jpg';
-import imgTrigWaves from '../assets/images/sim_trig_waves_1795220663340.jpg';
 import imgPlantOsmosis3D from '../assets/images/sim_plant_osmosis_3d_1795279369839.jpg';
 import imgHumanHeart3D from '../assets/images/sim_human_heart_3d_1795283136171.jpg';
 import imgSolidFigures3D from '../assets/images/sim_3d_figures_nets_1795692464162.jpg';
@@ -44,9 +42,13 @@ import imgGeoMapSurveying from '../assets/images/sim_geo_map_surveying_179574249
 import imgGeoEarthWeather from '../assets/images/sim_geo_earth_weather_1795742496693.jpg';
 import imgGeoTectonicsRivers from '../assets/images/sim_geo_tectonics_rivers_1795742498641.jpg';
 import imgGeoStatsSoil from '../assets/images/sim_geo_stats_soil_1795742499483.jpg';
+import imgMathGeometryCircles from '../assets/images/sim_math_geometry_circles_1796141599902.jpg';
+import imgMathProbabilityStats from '../assets/images/sim_math_probability_stats_1796141601357.jpg';
+import imgMathEarthSphere3D from '../assets/images/sim_math_earth_sphere_3d_1796146383362.jpg';
+import imgMathBearingsElevation3D from '../assets/images/sim_math_bearings_elevation_3d_1796146384523.jpg';
 
 import { GeographySimulationSuite } from './GeographySimulationSuite';
-import { GraphSketcherXYSimulation } from './GraphSketcherXYSimulation';
+import { SmartMathStudio } from './SmartMathStudio';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -84,12 +86,6 @@ const Photosynthesis3DSimulation = lazyWithRetry(() =>
 const Pendulum3DSimulation = lazyWithRetry(() =>
   import('./Pendulum3DSimulation').then((m) => ({ default: m.Pendulum3DSimulation }))
 );
-const Quadratic3DSimulation = lazyWithRetry(() =>
-  import('./Quadratic3DSimulation').then((m) => ({ default: m.Quadratic3DSimulation }))
-);
-const TrigWaves3DSimulation = lazyWithRetry(() =>
-  import('./TrigWaves3DSimulation').then((m) => ({ default: m.TrigWaves3DSimulation }))
-);
 const Osmosis3DSimulation = lazyWithRetry(() =>
   import('./Osmosis3DSimulation').then((m) => ({ default: m.Osmosis3DSimulation }))
 );
@@ -98,6 +94,18 @@ const Heart3DSimulation = lazyWithRetry(() =>
 );
 const SolidFigures3DSimulation = lazyWithRetry(() =>
   import('./SolidFigures3DSimulation').then((m) => ({ default: m.SolidFigures3DSimulation }))
+);
+const MathEuclideanGeometryLab = lazyWithRetry(() =>
+  import('./MathEuclideanGeometryLab').then((m) => ({ default: m.MathEuclideanGeometryLab }))
+);
+const MathProbabilityStatsLab = lazyWithRetry(() =>
+  import('./MathProbabilityStatsLab').then((m) => ({ default: m.MathProbabilityStatsLab }))
+);
+const MathEarthSphereLab = lazyWithRetry(() =>
+  import('./MathEarthSphereLab').then((m) => ({ default: m.MathEarthSphereLab }))
+);
+const MathBearingsElevationLab = lazyWithRetry(() =>
+  import('./MathBearingsElevationLab').then((m) => ({ default: m.MathBearingsElevationLab }))
 );
 
 export type SimulationSubjectKey = 'biology' | 'physics' | 'chemistry' | 'mathematics' | 'geography';
@@ -119,12 +127,14 @@ export interface SimulationItem {
     | 'titration3d'
     | 'photosynthesis3d'
     | 'pendulum3d'
-    | 'quadratic3d'
-    | 'trig3d'
     | 'osmosis3d'
     | 'heart3d'
     | 'solids3d'
-    | 'graphxy'
+    | 'smartmath'
+    | 'geometry2d'
+    | 'probstats'
+    | 'earthsphere3d'
+    | 'bearings3d'
     | 'geography';
   diagramPreset?: DiagramPreset;
   labSubject?: VirtualLabSubject;
@@ -142,6 +152,7 @@ export interface SimulationsHubProps {
   initialDiagramPreset?: DiagramPreset;
   initialTab?: 'diagrams' | 'labs';
   onLaunchPracticalQuiz?: (cls: string, subject: string, topic: string) => void;
+  onBackToHome?: () => void;
 }
 
 interface SubjectMeta {
@@ -437,44 +448,92 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     keywords: ['qualitative', 'salt', 'cation', 'anion', 'precipitate', 'cuso4', 'feso4', 'znco3', 'nh4cl'],
   },
 
-  // MATHEMATICS (2)
+  // MATHEMATICS (2 — Zero-Duplication Flagship Suite)
   {
-    id: 'math-quadratic',
-    title: 'Quadratic & Linear Function Grapher',
+    id: 'math-smart-studio',
+    title: 'Smart Math Studio: Graphing, Relations & Calculus',
     shortDesc:
-      'Sculpt a glowing 3D parabola y = ax² + bx + c, inspect vertex and root orbs, test discriminant cases and explore live coordinate value tables.',
+      'One effortless math canvas: type any function, implicit conic, or polar curve with auto-sliders, dedicated Relations graphs (wanted region shaded), separate NECTA Linear Programming optimization, draggable tangent & integral area ∫, and a synced Trig Unit Circle.',
     subject: 'mathematics',
     subtopicId: 'math_functions',
-    subtopicLabel: 'Functions & Coordinate Graphs',
-    categoryTag: '3D VISUALISATION',
-    previewImage: imgQuadraticGraph,
-    engine: 'quadratic3d',
-    diagramPreset: 'math_quadratic',
-    has3D: true,
-    keywords: ['quadratic', 'parabola', 'graph', 'vertex', 'discriminant', 'roots', 'function', 'table', '3d'],
-  },
-  {
-    id: 'math-trig-waves',
-    title: 'Trigonometry Unit Circle & 3D Waves',
-    shortDesc:
-      'Rotate a 3D unit circle radius arm and watch live sine and cosine ribbons unfurl across space with special angles, amplitude and frequency controls.',
-    subject: 'mathematics',
-    subtopicId: 'math_trig',
-    subtopicLabel: 'Trigonometry & Periodic Waves',
-    categoryTag: '3D VISUALISATION',
-    previewImage: imgTrigWaves,
-    engine: 'trig3d',
-    has3D: true,
-    keywords: ['trigonometry', 'unit circle', 'sine', 'cosine', 'wave', 'radian', 'amplitude', 'frequency', '3d'],
+    subtopicLabel: 'Graphing, Relations, Trig & Calculus',
+    categoryTag: 'INTERACTIVE DIAGRAM',
+    previewImage: imgGraphSketcherXY,
+    engine: 'smartmath',
+    has3D: false,
+    keywords: [
+      'graph',
+      'desmos',
+      'geogebra',
+      'smart math',
+      'xy plane',
+      'cartesian',
+      'straight line',
+      'linear',
+      'gradient',
+      'slope',
+      'intercept',
+      'quadratic',
+      'parabola',
+      'vertex',
+      'discriminant',
+      'roots',
+      'cubic',
+      'polynomial',
+      'inflection',
+      'turning point',
+      'relations',
+      'relation',
+      'wanted region',
+      'linear programming',
+      'inequality',
+      'inequalities',
+      'feasible region',
+      'unwanted region',
+      'objective function',
+      'corner points',
+      'rational',
+      'asymptote',
+      'asymptotes',
+      'trigonometry',
+      'unit circle',
+      'sine',
+      'cosine',
+      'tangent',
+      'degrees',
+      'radians',
+      'exponential',
+      'logarithm',
+      'inverse',
+      'circle',
+      'ellipse',
+      'hyperbola',
+      'conic',
+      'conics',
+      'modulus',
+      'absolute value',
+      'simultaneous',
+      'intersection',
+      'calculus',
+      'derivative',
+      'normal',
+      'integral',
+      'area under curve',
+      'polar',
+      'rose curve',
+      'slider',
+      'table of values',
+      'mathematics',
+    ],
   },
   {
     id: 'math-solid-figures-nets',
     title: '3D Figures, Nets & Plane–Line Intersections',
     shortDesc:
-      'Manipulate 14 3D solids (Cube, Cuboid, Triangular/Pentagonal/Hexagonal Prisms & Pyramids, Tetrahedron, Cylinder, Cone, Sphere, Hemisphere): rotate, zoom, unfold 2D nets, resize dimensions, and explore classification, construction, net sketching, and Plane–Line intersections.',
+      'Manipulate 14 3D solids (Cube, Cuboid, Prisms, Pyramids, Tetrahedron, Cylinder, Cone, Sphere, Hemisphere): rotate, unfold 2D nets, resize dimensions, and explore Plane–Plane and Line–Plane 3D intersections.',
     subject: 'mathematics',
     subtopicId: 'math_3d_geometry',
-    subtopicLabel: '3D Figures, Nets & Intersections',
+    subtopicLabel: '3D Figures, Nets & Spatial Geometry',
     categoryTag: '3D VISUALISATION',
     previewImage: imgSolidFigures3D,
     engine: 'solids3d',
@@ -519,87 +578,137 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     ],
   },
   {
-    id: 'math-graph-sketcher-xy',
-    title: 'XY Plane Graph Sketcher',
+    id: 'math-euclidean-geometry',
+    title: '2D Euclidean Geometry & Circle Theorems Sandbox',
     shortDesc:
-      'All-in-one XY coordinate plane for Straight Lines, Quadratics, Cubics, Linear Programming (unwanted regions shaded so feasible region stays clear), Rational Functions & Asymptotes, Trigonometry, Exponential & Log, Circles & Conics, Modulus & Piecewise, Simultaneous Intersections, Calculus (Tangent, Normal & Area Integral), and Polar Curves r = f(θ).',
+      'Drag vertices directly on the canvas to visually prove circle theorems (Angle at Center, Thales Semicircle 90°, Cyclic Quadrilaterals, Alternate Segment, Same Segment) and explore Triangle Circumcenter, Incenter, Centroid, Orthocenter & Euler Line.',
     subject: 'mathematics',
-    subtopicId: 'math_functions',
-    subtopicLabel: 'Functions, Algebra & Graphing',
+    subtopicId: 'math_2d_geometry',
+    subtopicLabel: 'Circle Theorems & 2D Geometry',
     categoryTag: 'INTERACTIVE DIAGRAM',
-    previewImage: imgGraphSketcherXY,
-    engine: 'graphxy',
+    previewImage: imgMathGeometryCircles,
+    engine: 'geometry2d',
     has3D: false,
     keywords: [
-      'graph',
-      'sketcher',
-      'xy plane',
-      'cartesian',
-      'straight line',
-      'linear',
-      'gradient',
-      'slope',
-      'intercept',
-      'quadratic',
-      'parabola',
-      'vertex',
-      'roots',
-      'cubic',
-      'polynomial',
-      'inflection',
-      'turning point',
-      'linear programming',
-      'inequality',
-      'inequalities',
-      'feasible region',
-      'unwanted region',
-      'shading',
-      'objective function',
-      'corner points',
-      'rational',
-      'rational function',
-      'asymptote',
-      'asymptotes',
-      'vertical asymptote',
-      'horizontal asymptote',
-      'oblique asymptote',
-      'slant asymptote',
-      'hole',
-      'trigonometry',
-      'sine',
-      'cosine',
+      'geometry',
+      'euclidean',
+      'circle theorem',
+      'circle theorems',
+      'cyclic quadrilateral',
+      'thales',
+      'semicircle',
+      'alternate segment',
       'tangent',
-      'degrees',
-      'radians',
-      'exponential',
-      'logarithm',
-      'logarithmic',
-      'inverse',
-      'circle',
-      'ellipse',
-      'hyperbola',
-      'conic',
-      'conics',
-      'modulus',
-      'absolute value',
-      'piecewise',
-      'step function',
-      'floor',
-      'simultaneous',
-      'intersection',
-      'calculus',
-      'derivative',
-      'normal',
-      'integral',
-      'area under curve',
-      'polar',
-      'polar curve',
-      'rose curve',
-      'cardioid',
-      'limacon',
-      'lemniscate',
-      'spiral',
+      'chord',
+      'inscribed angle',
+      'central angle',
+      'triangle',
+      'circumcenter',
+      'incenter',
+      'centroid',
+      'orthocenter',
+      'euler line',
       'mathematics',
+    ],
+  },
+  {
+    id: 'math-probability-stats',
+    title: '3D Probability Experiments: Coins, Dice, Cards & Tree Diagram',
+    shortDesc:
+      'Perform live unpredictable 3D Coin Tosses, 1-Die & 2-Dice rolls, 52-Card Playing Deck draws, and a 3D Marble Box Probability Tree Diagram (With & Without Replacement)—plus Normal & Binomial distributions.',
+    subject: 'mathematics',
+    subtopicId: 'math_probability_stats',
+    subtopicLabel: '3D Probability & Tree Diagrams',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgMathProbabilityStats,
+    engine: 'probstats',
+    has3D: true,
+    keywords: [
+      'probability',
+      'statistics',
+      '3d',
+      'dice',
+      'die',
+      'coin',
+      'playing cards',
+      'deck of cards',
+      'cards',
+      'tree diagram',
+      'replacement',
+      'with replacement',
+      'without replacement',
+      'marbles',
+      'balls',
+      'box',
+      'conditional probability',
+      'normal distribution',
+      'bell curve',
+      'z score',
+      'binomial',
+      'mean',
+      'standard deviation',
+      'mathematics',
+    ],
+  },
+  {
+    id: 'math-earth-sphere-3d',
+    title: 'Earth as a Sphere: 3D Globe Navigation',
+    shortDesc:
+      'Spin a 3D Earth globe, drop pins at any Latitude & Longitude, toggle X-Ray cutaway to see r = R cos θ inside the sphere, and fly a 3D plane along Great Circle vs Small Circle arcs with live km, nautical miles, and flight time.',
+    subject: 'mathematics',
+    subtopicId: 'math_spatial_nav',
+    subtopicLabel: '3D Earth Sphere, Bearings & Elevation',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgMathEarthSphere3D,
+    engine: 'earthsphere3d',
+    has3D: true,
+    keywords: [
+      'earth as a sphere',
+      'globe',
+      'latitude',
+      'longitude',
+      'great circle',
+      'small circle',
+      'meridian',
+      'parallel of latitude',
+      'nautical miles',
+      'r = R cos theta',
+      'equator',
+      'flight time',
+      '3d',
+      'mathematics',
+      'necta',
+    ],
+  },
+  {
+    id: 'math-bearings-elevation-3d',
+    title: '3D Bearings, Angles of Elevation & Depression',
+    shortDesc:
+      'Explore a 3D coastal lighthouse, research ship, compass rose, and twin-prop airplane: visualize Angles of Elevation & Depression (alternate angles) and sail 3-figure bearings (000°–360°) with back bearings and Cosine Rule solutions.',
+    subject: 'mathematics',
+    subtopicId: 'math_spatial_nav',
+    subtopicLabel: '3D Earth Sphere, Bearings & Elevation',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgMathBearingsElevation3D,
+    engine: 'bearings3d',
+    has3D: true,
+    keywords: [
+      'bearings',
+      'three figure bearings',
+      'back bearing',
+      'compass',
+      'angle of elevation',
+      'angle of depression',
+      'lighthouse',
+      'ship',
+      'airplane',
+      'trigonometry',
+      'tangent',
+      'cosine rule',
+      'sine rule',
+      '3d',
+      'mathematics',
+      'necta',
     ],
   },
 
@@ -884,6 +993,12 @@ function getSubtopicIcon(subtopicId: string) {
       return <Waves className="w-4 h-4 text-violet-500" />;
     case 'math_3d_geometry':
       return <Box className="w-4 h-4 text-amber-500" />;
+    case 'math_2d_geometry':
+      return <Compass className="w-4 h-4 text-sky-500" />;
+    case 'math_probability_stats':
+      return <Gauge className="w-4 h-4 text-sky-500" />;
+    case 'math_spatial_nav':
+      return <Globe className="w-4 h-4 text-amber-500" />;
     case 'geo_map_surveying':
       return <Compass className="w-4 h-4 text-teal-500" />;
     case 'geo_earth_climate':
@@ -918,6 +1033,7 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
   onChangeClass,
   activeSubject,
   onLaunchPracticalQuiz,
+  onBackToHome,
 }) => {
   const [selectedSubject, setSelectedSubject] = useState<'all' | SimulationSubjectKey>('all');
   const [selectedSubtopic, setSelectedSubtopic] = useState<string>('all');
@@ -929,7 +1045,7 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
     [activeSimulationId]
   );
 
-  // Sync browser/phone back button cleanly when opening a simulation
+  // Sync browser/phone back button and global step-back event cleanly
   useEffect(() => {
     const onPopState = () => {
       setActiveSimulationId(null);
@@ -937,6 +1053,21 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    const onSimStepBack = (e: Event) => {
+      if (activeSimulationId) {
+        e.preventDefault();
+        setActiveSimulationId(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (onBackToHome) {
+        e.preventDefault();
+        onBackToHome();
+      }
+    };
+    window.addEventListener('elimika-sim-step-back', onSimStepBack);
+    return () => window.removeEventListener('elimika-sim-step-back', onSimStepBack);
+  }, [activeSimulationId, onBackToHome]);
 
   const openSimulation = (simId: string) => {
     setActiveSimulationId(simId);
@@ -1072,19 +1203,41 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
             : 'bg-white/95 border-slate-200'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Brand & Horizontal Subject Links */}
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Step-by-Step Back Arrow + Brand & Horizontal Subject Links */}
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+            {(activeSimulation || onBackToHome) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeSimulation) {
+                    closeSimulation();
+                  } else if (onBackToHome) {
+                    onBackToHome();
+                  }
+                }}
+                className={`h-8 px-2.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  darkMode
+                    ? 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-200'
+                    : 'bg-slate-100 hover:bg-slate-200/80 border-slate-200 text-slate-800'
+                }`}
+                title={activeSimulation ? 'Back to All Simulations' : 'Back to Home'}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{activeSimulation ? 'Simulations' : 'Home'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => handleSelectSubject('all')}
-              className="flex items-center gap-2.5 cursor-pointer group"
+              className="flex items-center gap-2 cursor-pointer group"
             >
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 text-white flex items-center justify-center shadow-sm">
-                <FlaskConical className="w-4.5 h-4.5 stroke-[2.4]" />
+                <FlaskConical className="w-4 h-4 stroke-[2.4]" />
               </div>
               <span
-                className={`text-base font-black tracking-tight ${
+                className={`text-sm sm:text-base font-extrabold tracking-tight ${
                   darkMode ? 'text-white' : 'text-slate-900'
                 }`}
               >
@@ -1267,12 +1420,14 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
               activeSimulation.engine === 'titration3d' ||
               activeSimulation.engine === 'photosynthesis3d' ||
               activeSimulation.engine === 'pendulum3d' ||
-              activeSimulation.engine === 'quadratic3d' ||
-              activeSimulation.engine === 'trig3d' ||
               activeSimulation.engine === 'osmosis3d' ||
               activeSimulation.engine === 'heart3d' ||
               activeSimulation.engine === 'solids3d' ||
-              activeSimulation.engine === 'graphxy' ||
+              activeSimulation.engine === 'smartmath' ||
+              activeSimulation.engine === 'geometry2d' ||
+              activeSimulation.engine === 'probstats' ||
+              activeSimulation.engine === 'earthsphere3d' ||
+              activeSimulation.engine === 'bearings3d' ||
               activeSimulation.engine === 'geography'
                 ? ''
                 : 'text-slate-900'
@@ -1296,18 +1451,22 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                 <Photosynthesis3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'pendulum3d' ? (
                 <Pendulum3DSimulation darkMode={darkMode} activeClass={activeClass} />
-              ) : activeSimulation.engine === 'quadratic3d' ? (
-                <Quadratic3DSimulation darkMode={darkMode} activeClass={activeClass} />
-              ) : activeSimulation.engine === 'trig3d' ? (
-                <TrigWaves3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'osmosis3d' ? (
                 <Osmosis3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'heart3d' ? (
                 <Heart3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'solids3d' ? (
                 <SolidFigures3DSimulation darkMode={darkMode} activeClass={activeClass} />
-              ) : activeSimulation.engine === 'graphxy' ? (
-                <GraphSketcherXYSimulation darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'smartmath' ? (
+                <SmartMathStudio darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'geometry2d' ? (
+                <MathEuclideanGeometryLab darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'probstats' ? (
+                <MathProbabilityStatsLab darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'earthsphere3d' ? (
+                <MathEarthSphereLab darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'bearings3d' ? (
+                <MathBearingsElevationLab darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'geography' ? (
                 <GeographySimulationSuite
                   darkMode={darkMode}
@@ -1336,9 +1495,9 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
       ) : (
         /* SIMULATION CATALOG HUB (Theme-Adaptive Light & Dark Mode) */
         <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-7">
-          {/* SUBJECT CATEGORY CARDS GRID */}
+          {/* SUBJECT CATEGORY CARDS GRID (Floating Glass Cards) */}
           <section aria-label="Subjects">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {SUBJECT_META.map((subj) => {
                 const count = subjectCounts[subj.key];
                 const isSelected = selectedSubject === subj.key;
@@ -1347,43 +1506,37 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                     key={subj.key}
                     type="button"
                     onClick={() => handleSelectSubject(isSelected ? 'all' : subj.key)}
-                    className={`relative overflow-hidden rounded-2xl border p-4 flex items-center gap-3.5 text-left transition-all cursor-pointer group ${
-                      darkMode
-                        ? `bg-[#101522] hover:bg-[#141b2d] ${
-                            isSelected
-                              ? subj.borderActiveDark
-                              : 'border-white/[0.08] hover:border-white/[0.18]'
-                          }`
-                        : `bg-white hover:bg-slate-50/70 ${
-                            isSelected
-                              ? subj.borderActiveLight
-                              : 'border-slate-200 hover:border-slate-300 shadow-2xs'
-                          }`
+                    className={`elimika-glass-card relative overflow-hidden rounded-2xl p-3.5 flex items-center gap-3 text-left cursor-pointer group ${
+                      isSelected
+                        ? darkMode
+                          ? subj.borderActiveDark
+                          : subj.borderActiveLight
+                        : ''
                     }`}
                   >
                     {/* Colored top-edge accent bar */}
                     <div
-                      className={`absolute inset-x-0 top-0 h-[3.5px] bg-gradient-to-r ${subj.topBarClass}`}
+                      className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${subj.topBarClass}`}
                     />
                     <div
-                      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105 ${
                         darkMode
                           ? `${subj.iconBgDark} ${subj.iconColorDark}`
                           : `${subj.iconBgLight} ${subj.iconColorLight}`
                       }`}
                     >
-                      {subj.renderIcon('w-5 h-5')}
+                      {subj.renderIcon('w-4.5 h-4.5')}
                     </div>
                     <div className="min-w-0">
                       <div
-                        className={`text-[15px] font-bold leading-tight truncate ${
+                        className={`text-sm font-extrabold leading-tight truncate ${
                           darkMode ? 'text-white' : 'text-slate-900'
                         }`}
                       >
                         {subj.label}
                       </div>
                       <div
-                        className={`text-xs font-medium mt-0.5 tabular-nums ${
+                        className={`text-[11px] font-semibold mt-0.5 tabular-nums ${
                           darkMode ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
@@ -1516,8 +1669,8 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                       )}
                     </div>
 
-                    {/* Editorial Studio Preview Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* Floating Glass Studio Preview Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                       {group.items.map((sim) => {
                         const cardSubj = SUBJECT_META.find((m) => m.key === sim.subject);
                         return (
@@ -1525,14 +1678,10 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                             key={sim.id}
                             type="button"
                             onClick={() => openSimulation(sim.id)}
-                            className={`rounded-2xl border hover:-translate-y-0.5 transition-all overflow-hidden text-left flex flex-col cursor-pointer group ${
-                              darkMode
-                                ? 'bg-[#171921] border-white/[0.09] hover:border-white/[0.24] shadow-lg shadow-black/25'
-                                : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm hover:shadow-lg'
-                            }`}
+                            className="elimika-glass-card rounded-2xl overflow-hidden text-left flex flex-col cursor-pointer group"
                           >
                             {/* Top Studio 3D Preview Picture Frame */}
-                            <div className="relative aspect-[16/10] w-full bg-[#dfe3e8]">
+                            <div className="relative aspect-[16/9] w-full bg-[#dfe3e8]">
                               <div className="w-full h-full overflow-hidden">
                                 <img
                                   src={sim.previewImage}
@@ -1542,21 +1691,21 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                                 />
                               </div>
 
-                              {/* Top-Left Subject Tag (matching reference screenshot) */}
-                              <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#151821]/90 text-white text-[11px] font-bold tracking-wide shadow-xs">
+                              {/* Top-Left Subject Tag */}
+                              <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#151821]/85 text-white text-[10px] font-bold tracking-wide shadow-xs">
                                 {cardSubj?.label}
                               </span>
 
                               {/* Top-Right 3D Badge if applicable */}
                               {sim.has3D && (
-                                <span className="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-[#151821]/85 text-cyan-300 border border-cyan-400/35 text-[10px] font-black tracking-wider">
+                                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#151821]/85 text-cyan-300 border border-cyan-400/35 text-[10px] font-black tracking-wider">
                                   3D
                                 </span>
                               )}
 
                               {/* Overlapping Circular Subject Icon Medallion on Image/Body Seam */}
                               <div
-                                className={`absolute right-4 -bottom-5 z-10 w-10 h-10 rounded-full flex items-center justify-center shadow-md border ${
+                                className={`absolute right-3.5 -bottom-4 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-md border ${
                                   darkMode
                                     ? 'bg-[#262a36] border-white/[0.15] text-white'
                                     : 'bg-slate-900 border-white text-white'
@@ -1566,27 +1715,27 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                               </div>
                             </div>
 
-                            {/* Editorial Card Body */}
-                            <div className="p-5 pt-5 flex-1 flex flex-col justify-between gap-4">
-                              <div className="space-y-1.5">
+                            {/* Compact Floating Glass Card Body */}
+                            <div className="p-4 pt-4 flex-1 flex flex-col justify-between gap-3">
+                              <div className="space-y-1">
                                 <div
-                                  className={`text-[11px] font-mono tracking-wide ${
+                                  className={`text-[10px] font-bold uppercase tracking-wider ${
                                     darkMode ? 'text-slate-400' : 'text-slate-500'
                                   }`}
                                 >
                                   {sim.subtopicLabel}
                                 </div>
                                 <h3
-                                  className={`text-lg sm:text-[19px] font-serif font-bold leading-snug tracking-tight ${
+                                  className={`text-base sm:text-[17px] font-extrabold leading-snug tracking-tight ${
                                     darkMode
-                                      ? 'text-white group-hover:text-cyan-200'
-                                      : 'text-slate-900 group-hover:text-cyan-800'
+                                      ? 'text-white group-hover:text-cyan-300'
+                                      : 'text-slate-900 group-hover:text-blue-700'
                                   }`}
                                 >
                                   {sim.title}
                                 </h3>
                                 <p
-                                  className={`text-xs sm:text-[13px] leading-relaxed line-clamp-3 pt-0.5 ${
+                                  className={`text-xs leading-relaxed line-clamp-2 pt-0.5 ${
                                     darkMode ? 'text-slate-400' : 'text-slate-600'
                                   }`}
                                 >
@@ -1596,14 +1745,14 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
 
                               {/* Clean Divider + Category Footer with Diagonal Launch Arrow */}
                               <div
-                                className={`pt-3.5 border-t flex items-center justify-between text-[11px] font-bold tracking-[0.12em] uppercase ${
+                                className={`pt-2.5 border-t flex items-center justify-between text-[10px] font-extrabold tracking-[0.1em] uppercase ${
                                   darkMode
-                                    ? 'border-white/[0.08] text-slate-400 group-hover:text-slate-200'
-                                    : 'border-slate-100 text-slate-500 group-hover:text-slate-900'
+                                    ? 'border-white/[0.08] text-slate-400 group-hover:text-cyan-300'
+                                    : 'border-slate-200/70 text-slate-500 group-hover:text-blue-700'
                                 }`}
                               >
                                 <span>{sim.categoryTag}</span>
-                                <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                                <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                               </div>
                             </div>
                           </button>

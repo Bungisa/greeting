@@ -36,7 +36,7 @@ import {
 } from '../firebase';
 
 export interface WrongWayGameProps {
-  onBackToHub: () => void;
+  onBackToHub?: () => void;
 }
 
 export type WrongWayMode = 'campaign' | 'vs_ai' | 'online_friend' | 'pass_2p' | 'pass_4p';
@@ -888,6 +888,10 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
   const [liveRoomDoc, setLiveRoomDoc] = useState<WrongWayLiveRoomDoc | null>(null);
   const [myLiveSeat, setMyLiveSeat] = useState<0 | 1>(0);
   const [showInviteModal, setShowInviteModal] = useState<boolean>(false);
+  const [isStandaloneUrlMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('standalone') === '1';
+  });
   const [joinCodeInput, setJoinCodeInput] = useState<string>('');
   const [copiedInviteLink, setCopiedInviteLink] = useState<boolean>(false);
 
@@ -2468,16 +2472,18 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
       {/* COMPACT FULL-SCREEN TOP BAR */}
       <header className="relative z-20 shrink-0 border-b border-purple-500/25 bg-[#120724]/90 backdrop-blur-md px-3 sm:px-5 py-1.5">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Exit to Hub + Title */}
+          {/* Left: Exit to Hub (hidden if standalone URL mode) + Title */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onBackToHub}
-              className="px-2 py-1 rounded-xl bg-purple-950/70 hover:bg-purple-900/80 border border-purple-500/30 text-purple-200 flex items-center gap-1 text-xs font-bold cursor-pointer transition"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Hub</span>
-            </button>
+            {onBackToHub && !isStandaloneUrlMode && (
+              <button
+                type="button"
+                onClick={onBackToHub}
+                className="px-2 py-1 rounded-xl bg-purple-950/70 hover:bg-purple-900/80 border border-purple-500/30 text-purple-200 flex items-center gap-1 text-xs font-bold cursor-pointer transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Hub</span>
+              </button>
+            )}
 
             <h1 className="text-sm sm:text-base font-black tracking-wider uppercase bg-gradient-to-r from-cyan-300 via-purple-200 to-rose-400 bg-clip-text text-transparent">
               Wrong Way

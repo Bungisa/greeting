@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import Lenis from 'lenis';
 import {
   ArrowLeft,
   BarChart3,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
@@ -1543,6 +1545,7 @@ export default function App() {
 
   // Teacher & Exam Studio inside Moha AI Full-Page Site
   const [teacherStudioOpen, setTeacherStudioOpen] = useState<boolean>(true);
+  const [homeTeacherHubOpen, setHomeTeacherHubOpen] = useState<boolean>(false);
   const [selectedStudioDocType, setSelectedStudioDocType] = useState<'lessonplan' | 'schemeofwork'>('lessonplan');
   const [tsSchool, setTsSchool] = useState<string>('');
   const [tsTeacher, setTsTeacher] = useState<string>('');
@@ -2394,24 +2397,35 @@ export default function App() {
     }
   }, [allPapers]);
 
+  // Global Lenis Smooth Scrolling (active on scrollable library, home, simulations & games pages)
+  useEffect(() => {
+    if (typeof window === 'undefined' || activePage === 'moha' || viewerPaper) {
+      return;
+    }
+    const lenis = new Lenis({
+      autoRaf: true,
+      lerp: 0.11,
+      smoothWheel: true,
+      wheelMultiplier: 0.95,
+    });
+    return () => {
+      lenis.destroy();
+    };
+  }, [activePage, viewerPaper]);
+
   function handleGoBack() {
+    // 1. Full-screen PDF Viewer -> back to Detail View
     if (viewerPaper) {
       setViewerPaper(null);
       return;
     }
-    if (selectedExamDetail) {
-      setSelectedExamDetail(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    // 2. Any open modal -> close modal first
+    if (legalModalType) {
+      setLegalModalType(null);
       return;
     }
-    if (selectedBookDetail) {
-      setSelectedBookDetail(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    if (selectedSyllabusDetail) {
-      setSelectedSyllabusDetail(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (whatsappModalOpen) {
+      setWhatsappModalOpen(false);
       return;
     }
     if (attachModalOpen || teacherStudioOpen) {
@@ -2419,15 +2433,110 @@ export default function App() {
       setTeacherStudioOpen(false);
       return;
     }
-    if (navHistoryStackRef.current.length > 1) {
-      try {
-        window.history.back();
+    // 3. Past Papers step-by-step: Exam Detail -> Step 3 (Exams) -> Step 2 (Subjects) -> Step 1 (Classes) -> Home
+    if (activePage === 'papers') {
+      if (selectedExamDetail) {
+        setSelectedExamDetail(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
-      } catch {
-        // fall through to manual step back
       }
+      if (step === 3) {
+        if (searchQuery.trim().length > 0) {
+          setSearchQuery('');
+          if (selectedClass) {
+            setStep(2);
+          } else {
+            setStep(1);
+          }
+        } else {
+          setStep(2);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (step === 2) {
+        setStep(1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
     }
-    stepBackFallback();
+    // 4. Books step-by-step: Book Detail -> Books List -> Home
+    if (activePage === 'books') {
+      if (selectedBookDetail) {
+        setSelectedBookDetail(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // 5. Syllabus step-by-step: Syllabus Detail -> Syllabus List -> Teacher Hub -> Home
+    if (activePage === 'syllabus') {
+      if (selectedSyllabusDetail) {
+        setSelectedSyllabusDetail(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setHomeTeacherHubOpen(true);
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // 5b. Schemes of Work or Lesson Plans -> back to Teacher Hub -> Home
+    if (activePage === 'schemes' || activePage === 'lesson_plans') {
+      setHomeTeacherHubOpen(true);
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // 5c. Teacher Hub on Home -> back to main 4 Home cards
+    if (activePage === 'home' && homeTeacherHubOpen) {
+      setHomeTeacherHubOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // 6. Simulations Hub step-by-step: Active Simulation -> Simulations Catalog -> Home
+    if (activePage === 'virtual_lab') {
+      if (typeof window !== 'undefined') {
+        const ev = new CustomEvent('elimika-sim-step-back', { cancelable: true });
+        const notCancelled = window.dispatchEvent(ev);
+        if (!notCancelled) {
+          return;
+        }
+      }
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // 7. Games Hub step-by-step: Active Game -> Games Hub -> Home
+    if (activePage === 'game') {
+      if (typeof window !== 'undefined') {
+        const ev = new CustomEvent('elimika-play-step-back', { cancelable: true });
+        const notCancelled = window.dispatchEvent(ev);
+        if (!notCancelled) {
+          return;
+        }
+      }
+      if (playRoute !== 'hub') {
+        setPlayRoute('hub');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // 8. Moha AI / Schemes / Lesson Plans / Daily Quiz -> Home
+    if (activePage === 'moha' && mohaViewMode !== 'chat') {
+      setMohaViewMode('chat');
+      return;
+    }
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    setActivePage('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -4770,32 +4879,69 @@ export default function App() {
       {/* UNIFIED FLOATING TOP GLASS NAVIGATION BAR */}
       {activePage !== 'moha' && activePage !== 'game' && (
       <header className="sticky top-0 z-40 px-3 sm:px-6 pt-2.5 pb-1 transition-colors print:hidden">
-        <div className="max-w-5xl mx-auto h-14 sm:h-16 px-4 sm:px-5 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/90 shadow-[0_8px_30px_rgba(15,23,42,0.06)] flex items-center justify-between gap-6">
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <a
-            href="#home"
-            onClick={(e) => {
-              e.preventDefault();
-              resetToStep1();
-            }}
-            className="flex items-center gap-2.5 sm:gap-3 shrink-0 group whitespace-nowrap"
-          >
-            <img
-              src="/pwa-192x192.png"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = '/pwa-192x192.png';
+        <div className="max-w-5xl mx-auto h-13 sm:h-15 px-3.5 sm:px-5 rounded-2xl elimika-glass-panel flex items-center justify-between gap-3 sm:gap-5">
+          {/* Zone 1: Step-by-Step Back Arrow + Brand Wordmark */}
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            {(activePage !== 'home' || homeTeacherHubOpen) && (
+              <button
+                type="button"
+                onClick={handleGoBack}
+                aria-label="Go Back to Previous Step"
+                title="Go Back to Previous Step"
+                className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl elimika-glass-card flex items-center gap-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>
+                  {activePage === 'home' && homeTeacherHubOpen
+                    ? 'Home'
+                    : activePage === 'papers'
+                      ? selectedExamDetail
+                        ? 'Exams'
+                        : step === 3
+                          ? 'Subjects'
+                          : step === 2
+                            ? 'Classes'
+                            : 'Home'
+                      : activePage === 'books'
+                        ? selectedBookDetail
+                          ? 'Books'
+                          : 'Home'
+                        : activePage === 'syllabus'
+                          ? selectedSyllabusDetail
+                            ? 'Syllabus'
+                            : 'Teacher'
+                          : activePage === 'schemes' || activePage === 'lesson_plans'
+                            ? 'Teacher'
+                            : 'Back'}
+                </span>
+              </button>
+            )}
+
+            <a
+              href="#home"
+              onClick={(e) => {
+                e.preventDefault();
+                resetToStep1();
               }}
-              alt="Elimika Logo"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl shadow-xs shrink-0 object-cover group-hover:scale-105 transition-transform duration-150"
-            />
-            <span className="text-base sm:text-xl font-black tracking-tight text-[#0A1E5E] dark:text-white whitespace-nowrap shrink-0">
-              ELIMIKA
-            </span>
-          </a>
+              className="flex items-center gap-2 sm:gap-2.5 shrink-0 group whitespace-nowrap"
+            >
+              <img
+                src="/pwa-192x192.png"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/pwa-192x192.png';
+                }}
+                alt="Elimika Logo"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-xs shrink-0 object-cover group-hover:scale-105 transition-transform duration-150"
+              />
+              <span className="text-sm sm:text-lg font-black tracking-tight text-[#0A1E5E] dark:text-white whitespace-nowrap shrink-0">
+                ELIMIKA
+              </span>
+            </a>
+          </div>
 
           {/* Zone 2: Clean Single-Line Text Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600 dark:text-slate-300">
+          <nav className="hidden lg:flex items-center gap-5 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
             <button
               onClick={() => resetToStep1()}
               className={`hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 py-1 ${
@@ -4805,17 +4951,17 @@ export default function App() {
                 activePage === 'syllabus' ||
                 activePage === 'schemes' ||
                 activePage === 'lesson_plans'
-                  ? 'text-blue-600 dark:text-blue-400 font-bold underline underline-offset-8 decoration-2'
+                  ? 'text-blue-600 dark:text-blue-400 font-extrabold underline underline-offset-8 decoration-2'
                   : ''
               }`}
             >
-              <Home className="w-4 h-4" />
+              <Home className="w-3.5 h-3.5" />
               <span>Home</span>
             </button>
             <button
               onClick={() => openDailyQuizPage()}
               className={`hover:text-violet-700 dark:hover:text-violet-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 py-1 ${
-                activePage === 'daily_quiz' ? 'text-violet-700 dark:text-violet-400 font-bold underline underline-offset-8 decoration-2' : ''
+                activePage === 'daily_quiz' ? 'text-violet-700 dark:text-violet-400 font-extrabold underline underline-offset-8 decoration-2' : ''
               }`}
             >
               <span>Daily Quiz</span>
@@ -4823,10 +4969,10 @@ export default function App() {
             <button
               onClick={() => openMwalimuModal()}
               className={`hover:text-violet-700 dark:hover:text-violet-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 py-1 ${
-                (activePage as string) === 'moha' ? 'text-violet-700 dark:text-violet-400 font-bold underline underline-offset-8 decoration-2' : ''
+                (activePage as string) === 'moha' ? 'text-violet-700 dark:text-violet-400 font-extrabold underline underline-offset-8 decoration-2' : ''
               }`}
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-3.5 h-3.5" />
               <span>Moha AI</span>
             </button>
             <button
@@ -4835,30 +4981,41 @@ export default function App() {
                 setActivePage('game');
               }}
               className={`hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 py-1 ${
-                (activePage as string) === 'game' ? 'text-emerald-700 dark:text-emerald-400 font-bold underline underline-offset-8 decoration-2' : ''
+                (activePage as string) === 'game' ? 'text-emerald-700 dark:text-emerald-400 font-extrabold underline underline-offset-8 decoration-2' : ''
               }`}
             >
               <span>Play</span>
             </button>
           </nav>
 
-          {/* Zone 3: Quick Actions */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Zone 3: Quick Actions (PWA, Legal & Policies Hub, Theme Switcher) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="hidden sm:block">
               <PWAInstallButton />
             </div>
 
             <button
               type="button"
+              onClick={() => setLegalModalType('privacy')}
+              aria-label="Privacy Policy, Terms & Official Info"
+              title="Privacy Policy, Terms, Disclaimer & Contact Info"
+              className="h-8 sm:h-9 px-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-400/60 flex items-center gap-1.5 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span className="hidden sm:inline">Policies &amp; Info</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => selectThemeMode(darkMode ? 'light' : 'dark')}
               aria-label={darkMode ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
               title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 hover:border-blue-400 dark:hover:border-amber-400/60 flex items-center justify-center text-[#0A1E5E] dark:text-amber-300 cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 hover:border-blue-400 dark:hover:border-amber-400/60 flex items-center justify-center text-[#0A1E5E] dark:text-amber-300 cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
             >
               {darkMode ? (
-                <Sun className="w-4 h-4 sm:w-5 sm:h-5" />
+                <Sun className="w-4 h-4" />
               ) : (
-                <Moon className="w-4 h-4 sm:w-5 sm:h-5 fill-[#0A1E5E]" />
+                <Moon className="w-4 h-4 fill-[#0A1E5E]" />
               )}
             </button>
           </div>
@@ -4869,7 +5026,7 @@ export default function App() {
       <OfflineIndicator />
 
       <AnimatePresence mode="wait">
-      {/* ==================== HOME: YOUR LEARNING LIBRARY HUB (BENTO LAYOUT & MICRO-INTERACTIONS) ==================== */}
+      {/* ==================== HOME: YOUR LEARNING LIBRARY HUB (FLOATING GLASS BENTO LAYOUT) ==================== */}
       {activePage === 'home' && (
         <motion.div
           key="view-home-library"
@@ -4877,233 +5034,471 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="relative flex-grow overflow-hidden bg-gradient-to-b from-[#E5F0FF] via-[#F2F7FF] to-[#F8FAFC] dark:from-[#080d1a] dark:via-[#0d1527] dark:to-[#090e1c] pb-28"
+          className="relative flex-grow overflow-hidden bg-gradient-to-b from-[#DBEAFE] via-[#EFF6FF] to-[#F8FAFC] dark:from-[#060b16] dark:via-[#0b1325] dark:to-[#070c18] pb-24"
         >
-          {/* Decorated Academic Mesh & Subtle Drafting Grid Background */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/10 blur-3xl" />
-            <div className="absolute top-16 -right-24 w-96 h-96 rounded-full bg-indigo-400/15 dark:bg-indigo-500/10 blur-3xl" />
-            <div className="absolute -bottom-24 left-1/3 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-emerald-500/10 blur-3xl" />
+          {/* ==================== CALM COOL MATH-BOARD & ARCHITECTURAL GRID BACKDROP ==================== */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
+            {/* Soft Cool Ambient Glows */}
+            <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/12 blur-3xl" />
+            <div className="absolute top-1/3 -right-28 w-96 h-96 rounded-full bg-blue-400/15 dark:bg-indigo-500/12 blur-3xl" />
+            <div className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-teal-500/10 blur-3xl" />
+
+            {/* Clean Mathematical Coordinate Board Grid */}
             <div
-              className="absolute inset-0 opacity-[0.35] dark:opacity-[0.18]"
+              className="absolute inset-0 opacity-[0.42] dark:opacity-[0.22]"
               style={{
-                backgroundImage:
-                  'radial-gradient(rgba(37, 99, 235, 0.18) 1px, transparent 1px)',
-                backgroundSize: '24px 24px',
+                backgroundImage: `
+                  linear-gradient(to right, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+                  linear-gradient(to bottom, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+                  linear-gradient(to right, rgba(37, 99, 235, 0.2) 1px, transparent 1px),
+                  linear-gradient(to bottom, rgba(37, 99, 235, 0.2) 1px, transparent 1px)
+                `,
+                backgroundSize: '28px 28px, 28px 28px, 140px 140px, 140px 140px',
               }}
             />
           </div>
 
-          <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8 pb-8 space-y-6">
-            {/* Hero Title & Curved Blue Underline */}
-            <div className="text-center space-y-2">
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-[#0A1E5E] dark:text-white text-balance">
-                Your Learning Library
-              </h1>
-              <p className="text-sm sm:text-base font-medium text-slate-600 dark:text-slate-300">
-                Everything you need to learn and teach.
-              </p>
-              <div className="flex justify-center pt-0.5">
-                <svg className="w-32 h-3 text-blue-600" viewBox="0 0 140 12" fill="none">
-                  <path
-                    d="M3 9.5C38 2.5 102 2.5 137 8.5"
-                    stroke="currentColor"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
+          <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-4">
+            {/* ==================== CLEAN COLORLESS GLASS HERO BANNER (NO 3D MATH / PLAY GAME BUTTONS) ==================== */}
+            <div className="elimika-glass-card relative overflow-hidden rounded-3xl p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/10 dark:bg-blue-400/15 border border-blue-500/25 text-[10px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-sky-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Form 1–4 &bull; NECTA &amp; TIE Curriculum
+                  </div>
+                  <h1 className="text-xl sm:text-2xl font-black tracking-tight text-[#0A1E5E] dark:text-white leading-tight">
+                    {homeTeacherHubOpen ? 'Teacher Studio Hub' : 'Your Learning Library'}
+                  </h1>
+                  <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
+                    {homeTeacherHubOpen
+                      ? 'Official TIE syllabuses, 4-stage lesson plans & 12-column schemes of work.'
+                      : 'Everything you need to learn and teach — sleek, fast & curriculum-aligned.'}
+                  </p>
+                </div>
+
+                {/* Animated Floating Academic Emblem inside Banner */}
+                <motion.div
+                  animate={{ y: [0, -5, 0], rotate: [0, 4, -3, 0] }}
+                  transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-blue-600/15 to-emerald-500/15 border border-blue-500/25 flex items-center justify-center shrink-0 text-blue-600 dark:text-sky-400"
+                >
+                  <GraduationCap className="w-6 h-6 sm:w-7 sm:h-7" />
+                </motion.div>
               </div>
             </div>
 
-            {/* BENTO-STYLE CATEGORY CARDS WITH MICRO-INTERACTIONS */}
+            {/* ==================== 4 LARGE COLORLESS GLASS CARDS (OR 3 TEACHER CARDS WHEN TEACHER HUB IS OPEN) ==================== */}
             {(() => {
               const papersCount = allPapers.filter((p) => !p.isBook && !p.isSyllabus).length;
               const booksCount = allPapers.filter((p) => p.isBook).length;
               const syllabusCount = allPapers.filter((p) => p.isSyllabus).length;
 
-              return (
-                <div className="space-y-3.5 sm:space-y-4">
-                  {/* Top Featured Bento Row: Past Papers & Simulations */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-                    {/* 1. Featured Bento: Past Papers */}
-                    <button
-                      type="button"
-                      onClick={() => openPastPapersPage()}
-                      className="relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_10px_28px_rgba(15,23,42,0.06)] hover:shadow-[0_14px_34px_rgba(37,99,235,0.16)] hover:border-blue-400/90 dark:hover:border-blue-500/80 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between gap-5 text-left cursor-pointer group"
-                    >
-                      <div className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-blue-500/10 dark:bg-blue-400/10 blur-2xl group-hover:bg-blue-500/20 transition-colors duration-200" />
-                      <div className="flex items-start justify-between gap-3 w-full">
-                        <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-sm flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-200">
-                          <FileText className="w-6 h-6 sm:w-7 sm:h-7" />
-                        </div>
-                        <span className="font-mono tabular-nums text-xs font-bold text-blue-600/80 dark:text-blue-400/80">
-                          {papersCount}+
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <span className="text-base sm:text-xl font-black text-[#0A1E5E] dark:text-white leading-tight truncate">
-                          Past Papers
-                        </span>
-                        <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-1 transition-all duration-200 shrink-0" />
-                      </div>
-                    </button>
-
-                    {/* 2. Featured Bento: Simulations */}
-                    <button
-                      type="button"
-                      onClick={() => openVirtualLabPage(selectedClass || savedClass || mohaActiveClass || 'Form 4', 'diagrams')}
-                      className="relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_10px_28px_rgba(15,23,42,0.06)] hover:shadow-[0_14px_34px_rgba(244,63,94,0.16)] hover:border-rose-400/90 dark:hover:border-rose-500/80 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between gap-5 text-left cursor-pointer group"
-                    >
-                      <div className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-rose-500/10 dark:bg-rose-400/10 blur-2xl group-hover:bg-rose-500/20 transition-colors duration-200" />
-                      <div className="flex items-start justify-between gap-3 w-full">
-                        <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-200">
-                          <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
-                            <path d="M8.5 2h7" />
-                            <path d="M7 16h10" />
-                          </svg>
-                        </div>
-                        <span className="font-mono tabular-nums text-xs font-bold text-rose-600/80 dark:text-rose-400/80">
-                          3D &middot; Labs
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <span className="text-base sm:text-xl font-black text-[#0A1E5E] dark:text-white leading-tight truncate">
-                          Simulations
-                        </span>
-                        <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-rose-600 dark:group-hover:text-rose-400 group-hover:translate-x-1 transition-all duration-200 shrink-0" />
-                      </div>
-                    </button>
-                  </div>
-
-                  {/* Secondary 2x2 Bento Grid: Books, Syllabus, Schemes of Work, Lesson Plans */}
-                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                    {/* 3. Books */}
-                    <button
-                      type="button"
-                      onClick={() => openBooksPage()}
-                      className="relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(16,185,129,0.14)] hover:border-emerald-400/90 dark:hover:border-emerald-500/80 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex items-center justify-between gap-2.5 text-left cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                        <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-emerald-400 to-green-600 text-white shadow-sm flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-200">
-                          <BookOpen className="w-6 h-6" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm sm:text-lg font-black text-[#0A1E5E] dark:text-white leading-tight truncate">
-                            Books
-                          </div>
-                          <div className="font-mono tabular-nums text-[11px] font-semibold text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">
-                            {booksCount}+
-                          </div>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
-                    </button>
-
-                    {/* 4. Syllabus */}
-                    <button
-                      type="button"
-                      onClick={() => openSyllabusPage()}
-                      className="relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(245,158,11,0.14)] hover:border-amber-400/90 dark:hover:border-amber-500/80 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex items-center justify-between gap-2.5 text-left cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                        <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-200">
-                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              if (homeTeacherHubOpen) {
+                return (
+                  <motion.div
+                    key="teacher-hub-cards"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="space-y-3.5"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      {/* Teacher Tool 1: Syllabus */}
+                      <button
+                        type="button"
+                        onClick={() => openSyllabusPage()}
+                        className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
+                      >
+                        {/* Animated Corner Watermark Icon */}
+                        <motion.div
+                          animate={{ y: [0, -6, 0], rotate: [0, 6, 0] }}
+                          transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
+                          className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-amber-500"
+                        >
+                          <svg className="w-24 h-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
                             <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" />
                             <path d="M19 17V5a2 2 0 0 0-2-2H4" />
                             <path d="M15 8h-5" />
                             <path d="M15 12h-5" />
                           </svg>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm sm:text-lg font-black text-[#0A1E5E] dark:text-white leading-tight truncate">
-                            Syllabus
-                          </div>
-                          <div className="font-mono tabular-nums text-[11px] font-semibold text-amber-600/80 dark:text-amber-400/80 mt-0.5">
-                            {syllabusCount}+
-                          </div>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
-                    </button>
+                        </motion.div>
 
-                    {/* 5. Schemes of Work */}
-                    <button
-                      type="button"
-                      onClick={() => openSchemesOfWorkPage()}
-                      className="relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(139,92,246,0.14)] hover:border-violet-400/90 dark:hover:border-violet-500/80 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex items-center justify-between gap-2.5 text-left cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                        <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-200">
-                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <div className="flex items-start justify-between gap-3 w-full">
+                          <motion.div
+                            animate={{ y: [0, -3, 0] }}
+                            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+                            className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
+                          >
+                            <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" />
+                              <path d="M19 17V5a2 2 0 0 0-2-2H4" />
+                              <path d="M15 8h-5" />
+                              <path d="M15 12h-5" />
+                            </svg>
+                          </motion.div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono tabular-nums text-[11px] font-bold">
+                            {syllabusCount}+ Guides
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <div>
+                            <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                              Syllabus
+                            </span>
+                            <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                              Official TIE curriculum guides
+                            </span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </div>
+                      </button>
+
+                      {/* Teacher Tool 2: Lesson Plan */}
+                      <button
+                        type="button"
+                        onClick={() => openLessonPlansPage()}
+                        className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
+                      >
+                        {/* Animated Corner Watermark Icon */}
+                        <motion.div
+                          animate={{ y: [0, 6, 0], rotate: [0, -5, 0] }}
+                          transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
+                          className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-teal-500"
+                        >
+                          <svg className="w-24 h-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                            <line x1="16" y1="13" x2="8" y2="13" />
+                            <line x1="16" y1="17" x2="8" y2="17" />
+                          </svg>
+                        </motion.div>
+
+                        <div className="flex items-start justify-between gap-3 w-full">
+                          <motion.div
+                            animate={{ y: [0, -3, 0] }}
+                            transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
+                            className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
+                          >
+                            <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M13 4h3a2 2 0 0 1 2 2v14" />
+                              <path d="M2 20h3" />
+                              <path d="M13 20h9" />
+                              <path d="M10 12v.01" />
+                              <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z" />
+                            </svg>
+                          </motion.div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 font-mono tabular-nums text-[11px] font-bold">
+                            4-Stage TIE
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <div>
+                            <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                              Lesson Plan
+                            </span>
+                            <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                              4-Stage TIE lesson plan matrix
+                            </span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-teal-500 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </div>
+                      </button>
+
+                      {/* Teacher Tool 3: Scheme of Work */}
+                      <button
+                        type="button"
+                        onClick={() => openSchemesOfWorkPage()}
+                        className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
+                      >
+                        {/* Animated Corner Watermark Icon */}
+                        <motion.div
+                          animate={{ y: [0, -6, 0], rotate: [0, 5, 0] }}
+                          transition={{ duration: 5.8, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
+                          className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-violet-500"
+                        >
+                          <svg className="w-24 h-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
                             <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
                             <line x1="16" x2="16" y1="2" y2="6" />
                             <line x1="8" x2="8" y1="2" y2="6" />
                             <line x1="3" x2="21" y1="10" y2="10" />
-                            <path d="M8 14h.01" />
-                            <path d="M12 14h.01" />
-                            <path d="M16 14h.01" />
-                            <path d="M8 18h.01" />
-                            <path d="M12 18h.01" />
-                            <path d="M16 18h.01" />
                           </svg>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm sm:text-lg font-black text-[#0A1E5E] dark:text-white leading-tight">
-                            Schemes of Work
-                          </div>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-violet-600 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
-                    </button>
+                        </motion.div>
 
-                    {/* 6. Lesson Plans */}
-                    <button
-                      type="button"
-                      onClick={() => openLessonPlansPage()}
-                      className="relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_24px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(20,184,166,0.14)] hover:border-teal-400/90 dark:hover:border-teal-500/80 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex items-center justify-between gap-2.5 text-left cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                        <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white shadow-sm flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-200">
-                          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M13 4h3a2 2 0 0 1 2 2v14" />
-                            <path d="M2 20h3" />
-                            <path d="M13 20h9" />
-                            <path d="M10 12v.01" />
-                            <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z" />
-                          </svg>
+                        <div className="flex items-start justify-between gap-3 w-full">
+                          <motion.div
+                            animate={{ y: [0, -3, 0] }}
+                            transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
+                            className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
+                          >
+                            <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+                              <line x1="16" x2="16" y1="2" y2="6" />
+                              <line x1="8" x2="8" y1="2" y2="6" />
+                              <line x1="3" x2="21" y1="10" y2="10" />
+                              <path d="M8 14h.01" />
+                              <path d="M12 14h.01" />
+                              <path d="M16 14h.01" />
+                            </svg>
+                          </motion.div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 font-mono tabular-nums text-[11px] font-bold">
+                            12-Col PDF/Word
+                          </span>
                         </div>
-                        <div className="min-w-0">
-                          <div className="text-sm sm:text-lg font-black text-[#0A1E5E] dark:text-white leading-tight truncate">
-                            Lesson Plans
+
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <div>
+                            <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                              Scheme
+                            </span>
+                            <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                              TIE 12-Column scheme of work
+                            </span>
                           </div>
+                          <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-violet-500 group-hover:translate-x-0.5 transition-all shrink-0" />
                         </div>
+                      </button>
+                    </div>
+                  </motion.div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* 1. Large Card: Past Papers */}
+                  <button
+                    type="button"
+                    onClick={() => openPastPapersPage()}
+                    className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
+                  >
+                    {/* Animated Background Corner Icon Watermark */}
+                    <motion.div
+                      animate={{ y: [0, -7, 0], rotate: [0, 5, -3, 0] }}
+                      transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                      className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-blue-600 dark:text-sky-400"
+                    >
+                      <FileText className="w-24 h-24" />
+                    </motion.div>
+
+                    <div className="flex items-start justify-between gap-3 w-full">
+                      <motion.div
+                        animate={{ y: [0, -3, 0], rotate: [0, -4, 4, 0] }}
+                        transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
+                      >
+                        <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
+                      </motion.div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-blue-500/12 text-blue-700 dark:text-blue-300 font-mono tabular-nums text-[11px] font-bold">
+                        {papersCount}+ Papers
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <div>
+                        <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                          Past Papers
+                        </span>
+                        <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                          NECTA &amp; Mock exams with solutions
+                        </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
-                    </button>
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                    </div>
+                  </button>
+
+                  {/* 2. Large Card: Simulations */}
+                  <button
+                    type="button"
+                    onClick={() => openVirtualLabPage(selectedClass || savedClass || mohaActiveClass || 'Form 4', 'diagrams')}
+                    className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
+                  >
+                    {/* Animated Background Corner Icon Watermark (Rotating Atom) */}
+                    <motion.div
+                      animate={{ rotate: [0, 360] }}
+                      transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
+                      className="pointer-events-none absolute -right-4 -bottom-4 opacity-18 dark:opacity-22 text-rose-500"
+                    >
+                      <svg className="w-24 h-24" viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="3.5">
+                        <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(30 50 50)" />
+                        <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(-30 50 50)" />
+                        <circle cx="50" cy="50" r="6" fill="currentColor" />
+                      </svg>
+                    </motion.div>
+
+                    <div className="flex items-start justify-between gap-3 w-full">
+                      <motion.div
+                        animate={{ y: [0, -3, 0], rotate: [0, 6, -5, 0] }}
+                        transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
+                      >
+                        <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
+                          <path d="M8.5 2h7" />
+                          <path d="M7 16h10" />
+                        </svg>
+                      </motion.div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-700 dark:text-rose-300 font-mono tabular-nums text-[11px] font-bold">
+                        3D &middot; Labs
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <div>
+                        <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                          Simulations
+                        </span>
+                        <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                          Interactive 3D STEM &amp; Geography labs
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-rose-600 dark:group-hover:text-rose-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                    </div>
+                  </button>
+
+                  {/* 3. Large Card: Books (Promoted to match Past Papers & Simulations) */}
+                  <button
+                    type="button"
+                    onClick={() => openBooksPage()}
+                    className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
+                  >
+                    {/* Animated Background Corner Icon Watermark */}
+                    <motion.div
+                      animate={{ y: [0, -6, 0], scale: [1, 1.06, 1] }}
+                      transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
+                      className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-emerald-600 dark:text-emerald-400"
+                    >
+                      <BookOpen className="w-24 h-24" />
+                    </motion.div>
+
+                    <div className="flex items-start justify-between gap-3 w-full">
+                      <motion.div
+                        animate={{ y: [0, -3, 0], rotate: [0, -4, 4, 0] }}
+                        transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-green-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
+                      >
+                        <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" />
+                      </motion.div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-mono tabular-nums text-[11px] font-bold">
+                        {booksCount}+ TIE PDFs
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <div>
+                        <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                          Books
+                        </span>
+                        <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                          Official TIE textbooks &amp; study notes
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                    </div>
+                  </button>
+
+                  {/* 4. Large Card: Teacher (Houses Syllabus, Lesson Plan & Scheme) */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setHomeTeacherHubOpen(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setHomeTeacherHubOpen(true);
+                      }
+                    }}
+                    className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-3.5 text-left cursor-pointer group"
+                  >
+                    {/* Animated Background Corner Icon Watermark */}
+                    <motion.div
+                      animate={{ y: [0, -6, 0], rotate: [0, -6, 4, 0] }}
+                      transition={{ duration: 6.2, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
+                      className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-violet-600 dark:text-violet-400"
+                    >
+                      <GraduationCap className="w-24 h-24" />
+                    </motion.div>
+
+                    <div className="flex items-start justify-between gap-3 w-full">
+                      <motion.div
+                        animate={{ y: [0, -3, 0], rotate: [0, 5, -4, 0] }}
+                        transition={{ duration: 4.4, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
+                      >
+                        <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6" />
+                      </motion.div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300 font-mono tabular-nums text-[11px] font-bold">
+                        3 Teacher Tools
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 w-full">
+                      <div className="flex items-center justify-between gap-2 w-full">
+                        <div>
+                          <span className="block text-base sm:text-lg font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
+                            Teacher
+                          </span>
+                          <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                            Syllabus, Lesson Plan &amp; Scheme
+                          </span>
+                        </div>
+                        <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                      </div>
+
+                      {/* Embedded Quick-Launch Pills for Syllabus, Lesson Plan & Scheme */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openSyllabusPage();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        >
+                          Syllabus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openLessonPlansPage();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-teal-500/12 hover:bg-teal-500/22 border border-teal-500/25 text-teal-800 dark:text-teal-300 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        >
+                          Lesson Plan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openSchemesOfWorkPage();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-violet-500/12 hover:bg-violet-500/22 border border-violet-500/25 text-violet-800 dark:text-violet-300 text-[10px] font-extrabold cursor-pointer transition-colors"
+                        >
+                          Scheme
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
             })()}
 
-            {/* Continue Learning Banner (Matches Reference Design) */}
+            {/* Floating Glass Continue Learning Banner */}
             {(() => {
               const latestPaper = recentPapers[0];
               const resumeSubject = latestPaper?.subject || selectedSubject || mohaActiveSubject || 'Mathematics';
               const resumeClass = latestPaper?.form || savedClass || selectedClass || mohaActiveClass || 'Form 4';
 
               return (
-                <div className="bg-gradient-to-r from-[#DCEBFF] via-[#E6F0FF] to-[#D5E6FF] dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 p-4 sm:p-5 rounded-3xl border border-blue-200/80 dark:border-slate-700 shadow-xs flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-blue-700/10 dark:bg-blue-500/20 text-[#0A1E5E] dark:text-blue-300 flex items-center justify-center shrink-0">
-                      <BookOpen className="w-6 h-6 sm:w-7 sm:h-7" />
+                <div className="elimika-glass-card p-3.5 sm:p-4 rounded-2xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-blue-600/10 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                      <BookOpen className="w-5 h-5" />
                     </div>
-                    <div className="h-9 w-px bg-blue-300/70 dark:bg-slate-700 shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-sm sm:text-base font-black text-[#0A1E5E] dark:text-white leading-tight">
+                      <div className="text-xs sm:text-sm font-extrabold text-[#0A1E5E] dark:text-white leading-tight">
                         Continue Learning
                       </div>
-                      <div className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 truncate mt-0.5">
+                      <div className="text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 truncate mt-0.5">
                         {resumeSubject} &bull; {resumeClass}
                       </div>
                     </div>
@@ -5135,7 +5530,7 @@ export default function App() {
                       }
                       selectClass(resumeClass);
                     }}
-                    className="px-4 sm:px-5 py-2.5 rounded-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-extrabold text-xs sm:text-sm shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-all"
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-2xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-all"
                   >
                     <span>Continue</span>
                     <span>&rarr;</span>
@@ -5410,11 +5805,19 @@ export default function App() {
               {step === 3 && (
                 <section className="space-y-4">
                   {selectedExamDetail ? (
-                    /* ==================== EXAM DETAIL VIEW (CLEAN PAGE, NO BACK ARROW — USE PHONE BACK BUTTON) ==================== */
+                    /* ==================== EXAM DETAIL VIEW (WITH STEP-BY-STEP BACK ARROW TO EXAMS LIST) ==================== */
                     <div className="space-y-5">
-                      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-                        {/* Clean Top Title & Share Bar (No Back Arrow on Last Step) */}
+                      <div className="elimika-glass-card rounded-3xl overflow-hidden">
+                        {/* Clean Top Title, Step-Back Arrow & Share Bar */}
                         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedExamDetail(null)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                            <span>Exams</span>
+                          </button>
                           <div className="text-xs sm:text-sm font-bold text-white truncate flex-1">
                             {selectedExamDetail.title}
                           </div>
@@ -5844,10 +6247,18 @@ export default function App() {
 
           <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 space-y-4">
             {selectedBookDetail ? (
-              /* ==================== TEXTBOOK DETAIL PAGE (CLEAN LAST STEP, NO BACK ARROW — USE PHONE BACK BUTTON) ==================== */
+              /* ==================== TEXTBOOK DETAIL PAGE (WITH STEP-BY-STEP BACK ARROW TO BOOKS LIST) ==================== */
               <div className="space-y-5">
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="elimika-glass-card rounded-3xl overflow-hidden">
                   <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBookDetail(null)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Books</span>
+                    </button>
                     <div className="text-xs sm:text-sm font-bold text-white truncate flex-1">
                       {selectedBookDetail.title}
                     </div>
@@ -6234,10 +6645,18 @@ export default function App() {
 
           <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 space-y-4">
             {selectedSyllabusDetail ? (
-              /* ==================== SYLLABUS DETAIL PAGE (CLEAN LAST STEP, NO BACK ARROW — USE PHONE BACK BUTTON) ==================== */
+              /* ==================== SYLLABUS DETAIL PAGE (WITH STEP-BY-STEP BACK ARROW TO SYLLABUS LIST) ==================== */
               <div className="space-y-5">
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="elimika-glass-card rounded-3xl overflow-hidden">
                   <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSyllabusDetail(null)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Syllabus</span>
+                    </button>
                     <div className="text-xs sm:text-sm font-bold text-white truncate flex-1">
                       {selectedSyllabusDetail.title}
                     </div>
@@ -7409,6 +7828,7 @@ export default function App() {
               onLaunchPracticalQuiz={(cls, subject, topic) => {
                 openDailyQuizPage(cls, subject, topic, 'ALL', 'ALL');
               }}
+              onBackToHome={() => resetToStep1()}
             />
           </Suspense>
         </motion.div>
@@ -7565,8 +7985,18 @@ export default function App() {
             role="dialog"
             aria-modal="true"
           >
-            {/* Clean Top Bar: PDF Filename + Direct Download Icon (No Back Arrow on Last Step) */}
-            <div className="h-14 bg-slate-900 text-white border-b border-slate-800 px-4 sm:px-5 flex items-center justify-between gap-3 shrink-0">
+            {/* Clean Top Bar: Back Arrow + PDF Filename + Direct Download Icon */}
+            <div className="h-14 bg-slate-900 text-white border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleGoBack}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                title="Back to Document Details"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back</span>
+              </button>
+
               <div className="min-w-0 flex-1">
                 <div className="text-xs sm:text-sm font-bold text-white truncate">
                   {activeDocFilename}
@@ -7644,9 +8074,18 @@ export default function App() {
           {/* Unified Navigation & Context Bar (Clean AI Chat Header) */}
           <div className="shrink-0 bg-white border-b border-slate-200 px-2.5 sm:px-4 py-1.5 shadow-2xs print:hidden">
             <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-1.5">
-              {/* Row 1 on Mobile / Left on Desktop: Brand + Class/Subject + Book/Chapter Selectors */}
+              {/* Row 1 on Mobile / Left on Desktop: Back Arrow + Brand + Class/Subject + Book/Chapter Selectors */}
               <div className="flex items-center justify-between md:justify-start gap-1.5 overflow-x-auto no-scrollbar">
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleGoBack}
+                    className="h-7 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    title="Back to Home"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Home</span>
+                  </button>
                   <div className="flex items-center gap-1 font-black text-slate-900 text-xs sm:text-sm shrink-0">
                     <span className="w-5 h-5 rounded-md bg-violet-600 text-white flex items-center justify-center text-[11px]">
                       🤖
@@ -8129,6 +8568,38 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            {/* Quick Standalone Legal & Compliance Document Links */}
+            <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-3 font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLegalModalType(null);
+                    setWhatsappModalOpen(true);
+                  }}
+                  className="text-emerald-600 hover:text-emerald-700 font-bold cursor-pointer"
+                >
+                  💬 WhatsApp Channel
+                </button>
+                <a href="/privacy.html" target="_blank" rel="noreferrer" className="hover:text-slate-900 underline">
+                  Privacy Policy ↗
+                </a>
+                <a href="/terms.html" target="_blank" rel="noreferrer" className="hover:text-slate-900 underline">
+                  Terms ↗
+                </a>
+                <a href="/disclaimer.html" target="_blank" rel="noreferrer" className="hover:text-slate-900 underline">
+                  Disclaimer ↗
+                </a>
+                <a href="/about.html" target="_blank" rel="noreferrer" className="hover:text-slate-900 underline">
+                  About Us ↗
+                </a>
+                <a href="/contact.html" target="_blank" rel="noreferrer" className="hover:text-slate-900 underline">
+                  Contact ↗
+                </a>
+              </div>
+              <span>© {new Date().getFullYear()} Elimika Tanzania</span>
+            </div>
           </div>
         </div>
       )}
@@ -9340,135 +9811,7 @@ export default function App() {
         </div>
       )}
 
-      {/* EDITORIAL STUDY GUIDES (SHOWN ONLY ON HOME STEP 1) & FOOTER */}
-      {activePage !== 'moha' && activePage !== 'game' && (
-        <>
-          {activePage === 'papers' && step === 1 && (
-          <section id="editorial-curriculum-guide" className="py-10 bg-white border-t border-slate-200">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
-              <div className="text-center max-w-3xl mx-auto space-y-2">
-                <span className="inline-block px-3 py-1 rounded-lg bg-blue-50 text-blue-700 font-extrabold text-[11px] uppercase tracking-wider border border-blue-200">
-                  Tanzania National Curriculum &amp; Examination Reference Guide
-                </span>
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  Comprehensive Guide to NECTA Examinations, Official TIE Textbooks &amp; Competency-Based Revision
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Structured academic guidance for Primary School (Standard 1–7 SFNA &amp; PSLE), Ordinary Secondary (Form 1–4 FTNA &amp; CSEE), and Advanced Secondary (Form 5–6 ACSEE) candidates and educators across Tanzania.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <article className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700">Primary Education · Standard 1–7</div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900">SFNA (Standard 4) &amp; PSLE (Standard 7)</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Builds core numeracy, literacy, and scientific foundations under the Tanzania Institute of Education (TIE) syllabus. Practicing past NECTA papers strengthens multiple-choice precision and structured problem solving in Mathematics, Science and Technology, English, Kiswahili, Social Studies, and Civic and Moral Education.
-                  </p>
-                </article>
-                <article className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700">Ordinary Level · Form 1–4</div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900">FTNA (Form 2) &amp; CSEE (Form 4) Mastery</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Covers core and elective subjects from Form 1 to Form 4. Combining official TIE student textbooks with NECTA Paper 1 theory and Paper 2 laboratory practical marking schemes prepares candidates for top divisions in the Certificate of Secondary Education Examination (CSEE).
-                  </p>
-                </article>
-                <article className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700">Advanced Level · Form 5–6</div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900">ACSEE Subject Combinations</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Supports Science (PCM, PCB, PGM, CBG), Business (EGM, ECA), and Humanities (HGL, HGK, HKL) combinations alongside General Studies and Basic Applied Mathematics (BAM) for university degree preparation.
-                  </p>
-                </article>
-              </div>
-            </div>
-          </section>
-          )}
-
-          <footer className="bg-slate-900 text-slate-400 py-8 border-t border-slate-800 text-xs text-center mt-auto">
-            <div className="max-w-5xl mx-auto px-4 space-y-4">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-3 text-left">
-                  <img
-                    src="/pwa-192x192.png"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = '/pwa-192x192.png';
-                    }}
-                    alt="Elimika Tanzania Icon"
-                    className="w-10 h-10 rounded-xl shadow-md shrink-0 object-cover"
-                  />
-                  <div>
-                    <div className="font-black text-white text-sm tracking-tight">ELIMIKA TANZANIA</div>
-                    <p className="text-slate-400 text-xs">
-                      Past Papers, Marking Schemes, TIE Books, Official Syllabuses &amp; Moha AI Teacher Studio.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold text-slate-300">
-                  <button
-                    type="button"
-                    onClick={() => setWhatsappModalOpen(true)}
-                    className="text-emerald-400 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
-                  >
-                    💬 WhatsApp Channel
-                  </button>
-                  <a
-                    href="/privacy.html"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    Privacy Policy
-                  </a>
-                  <a
-                    href="/terms.html"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    Terms of Service
-                  </a>
-                  <a
-                    href="/disclaimer.html"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    Disclaimer
-                  </a>
-                  <a
-                    href="/about.html"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    About Us
-                  </a>
-                  <a
-                    href="/contact.html"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    Contact Us
-                  </a>
-                  <a
-                    href="/ads.txt"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    ads.txt
-                  </a>
-                  <a
-                    href="/app-ads.txt"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:text-white underline underline-offset-4"
-                  >
-                    app-ads.txt
-                  </a>
-                </div>
-              </div>
-              <div className="pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
-                <span>© {new Date().getFullYear()} Elimika Tanzania · Contact: +255689511868 · All rights reserved.</span>
-                <span>100% English Interface · TIE &amp; NECTA Curriculum Aligned</span>
-              </div>
-            </div>
-          </footer>
-        </>
-      )}
+      {/* Bottom footer removed from Home & content flow — all Privacy Policy, Terms, Disclaimer, About & Contact links now reside in the Top Navigation "Policies & Info" modal */}
 
       {/* GLOBAL TEXTBOOK UPLOAD & PERSISTENT NON-REPEATING QUESTION BANK MODAL */}
       {textbookExtractorModalOpen && (
