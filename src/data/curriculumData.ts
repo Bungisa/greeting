@@ -1,4 +1,4 @@
-import { FULL_EXTRACTED_TEXTBOOK_BANK } from './extractedTextbookExerciseBank.ts';
+import { getLoadedTextbookBank } from './textbookBankLoader.ts';
 import { getPhysicsF2DiagramSvg } from './physicsF2Diagrams.ts';
 
 export interface PaperRecord {
@@ -1665,7 +1665,7 @@ export function getSyllabusTopicsForClassSubject(cls: string, subject: string): 
 
   // 1. Prioritize exact chapters from uploaded textbook banks (FULL_EXTRACTED_TEXTBOOK_BANK) whenever present for this Class & Subject
   const uploadedTopicsSet = new Set<string>();
-  for (const seed of FULL_EXTRACTED_TEXTBOOK_BANK) {
+  for (const seed of getLoadedTextbookBank()) {
     if (
       normalizeClassName(seed.cls) === cleanCls &&
       matchesSubjectQuery(seed.subject, cleanSub)
@@ -3989,7 +3989,7 @@ export function getSubTopicsForMainTopic(
     const chMatch = cleanMain.match(/^chapter\s+(\d+)\b/i);
     const mainCore = cleanMain.replace(/\s*\([^)]+\)\s*$/, '').trim().toLowerCase();
     const uploadedSubTopics = new Set<string>();
-    for (const seed of FULL_EXTRACTED_TEXTBOOK_BANK) {
+    for (const seed of getLoadedTextbookBank()) {
       if (explicitCls && normalizeClassName(seed.cls) !== explicitCls) continue;
       if (cleanSub && !matchesSubjectQuery(seed.subject, cleanSub)) continue;
       const seedTopicLower = (seed.topic || '').replace(/\s*\([^)]+\)\s*$/, '').trim().toLowerCase();
@@ -4058,7 +4058,7 @@ export function buildContentIntegratedQuizQuestions(
   const normCls = (cls || '').trim().toLowerCase();
   const normSubj = (subject || '').trim().toLowerCase();
 
-  let matching = FULL_EXTRACTED_TEXTBOOK_BANK.filter((seed) => {
+  let matching = getLoadedTextbookBank().filter((seed) => {
     const seedCls = seed.cls.trim().toLowerCase();
     const seedSubj = seed.subject.trim().toLowerCase();
     const classMatches = seedCls === normCls;

@@ -1,5 +1,4 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   ArrowLeft,
   Compass,
@@ -372,13 +371,9 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       btnClass: 'bg-blue-600 hover:bg-blue-500 text-white',
       renderAnimatedOverlay: () => (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div
-            animate={{ y: [0, -6, 0], rotate: [0, 8, -8, 0] }}
-            transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/75 border border-amber-400/50 text-amber-300 flex items-center justify-center shadow-lg"
-          >
+          <div className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/75 border border-amber-400/50 text-amber-300 flex items-center justify-center shadow-lg">
             <Compass className="w-5 h-5" />
-          </motion.div>
+          </div>
         </div>
       ),
     },
@@ -394,13 +389,9 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       btnClass: 'bg-emerald-600 hover:bg-emerald-500 text-white',
       renderAnimatedOverlay: () => (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div
-            animate={{ scale: [1, 1.08, 1], y: [0, -5, 0] }}
-            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/75 border border-emerald-400/50 text-amber-300 flex items-center justify-center shadow-lg"
-          >
+          <div className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/75 border border-emerald-400/50 text-amber-300 flex items-center justify-center shadow-lg">
             <Key className="w-4.5 h-4.5" />
-          </motion.div>
+          </div>
         </div>
       ),
     },
@@ -416,13 +407,9 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       btnClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950',
       renderAnimatedOverlay: () => (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div
-            animate={{ x: [-5, 5, -5] }}
-            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-3 right-3 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-amber-400/50 text-amber-300 font-black text-[11px] shadow-lg"
-          >
+          <div className="absolute top-3 right-3 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-amber-400/50 text-amber-300 font-black text-[11px] shadow-lg">
             BLUE ⚡ ORANGE
-          </motion.div>
+          </div>
         </div>
       ),
     },
@@ -438,11 +425,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       btnClass: 'bg-teal-600 hover:bg-teal-500 text-white',
       renderAnimatedOverlay: () => (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div
-            animate={{ x: [-8, 8, -8], y: [0, -4, 0] }}
-            transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 border border-white/60 shadow-[0_0_16px_rgba(251,191,36,0.75)]"
-          />
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-full bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 border border-white/60 shadow-[0_0_16px_rgba(251,191,36,0.75)]" />
         </div>
       ),
     },
@@ -458,13 +441,9 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       btnClass: 'bg-orange-600 hover:bg-orange-500 text-white',
       renderAnimatedOverlay: () => (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div
-            animate={{ rotate: [0, 360] }}
-            transition={{ duration: 12, repeat: Infinity, ease: 'linear' }}
-            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/80 border border-orange-400/50 text-amber-300 font-mono font-black text-xs flex items-center justify-center shadow-lg"
-          >
+          <div className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/80 border border-orange-400/50 text-amber-300 font-mono font-black text-xs flex items-center justify-center shadow-lg">
             +×÷
-          </motion.div>
+          </div>
         </div>
       ),
     },
@@ -480,13 +459,9 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       btnClass: 'bg-indigo-600 hover:bg-indigo-500 text-white',
       renderAnimatedOverlay: () => (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div
-            animate={{ y: [0, -5, 0], scale: [1, 1.06, 1] }}
-            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/80 border border-indigo-400/50 text-indigo-300 flex items-center justify-center shadow-lg"
-          >
+          <div className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-slate-950/80 border border-indigo-400/50 text-indigo-300 flex items-center justify-center shadow-lg">
             <Gamepad2 className="w-5 h-5" />
-          </motion.div>
+          </div>
         </div>
       ),
     },
@@ -593,13 +568,9 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
           <div className="flex items-center gap-3.5 min-w-0">
             {/* Animated Mystery Trophy & Team Battle Graphic */}
             <div className="relative w-16 h-16 sm:w-20 sm:h-16 rounded-xl bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900 border border-blue-400/30 flex items-center justify-center shrink-0 overflow-hidden shadow-md">
-              <motion.div
-                animate={{ scale: [1, 1.12, 1], rotate: [-4, 4, -4] }}
-                transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-md"
-              >
+              <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-md transition-transform duration-200 group-hover:scale-110">
                 <Users className="w-5 h-5" />
-              </motion.div>
+              </div>
             </div>
 
             <div className="min-w-0">
@@ -630,30 +601,22 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
           {gamesCatalog.map((game, idx) => {
             const imgFailed = failedImages[game.id];
             return (
-              <motion.div
+              <div
                 key={game.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: idx * 0.04 }}
                 onClick={() => navigateToGame(game.id)}
-                className="elimika-glass-card rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer group"
+                className="elimika-glass-card elimika-cv-card rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer group"
               >
-                {/* Animated 16:9 Game Visual Banner */}
+                {/* Crisp 16:9 Game Visual Banner */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900">
                   {!imgFailed ? (
-                    <motion.img
+                    <img
                       src={game.image}
                       alt={game.title}
                       referrerPolicy="no-referrer"
                       loading="lazy"
+                      decoding="async"
                       onError={() => setFailedImages((prev) => ({ ...prev, [game.id]: true }))}
-                      animate={{ scale: [1, 1.05, 1] }}
-                      transition={{
-                        duration: 9 + idx * 1.2,
-                        repeat: Infinity,
-                        ease: 'easeInOut',
-                      }}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
                     <div
@@ -702,7 +665,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
                     <span>{game.cta}</span>
                   </button>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </section>

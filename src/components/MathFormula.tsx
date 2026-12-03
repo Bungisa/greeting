@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ensureKatexLoaded, ensureMathJaxLoaded } from '../utils/mathRenderer';
 
 interface MathJaxInstance {
   typesetPromise?: (elements?: HTMLElement[]) => Promise<void>;
@@ -37,33 +38,37 @@ interface MathFormulaProps {
 }
 
 /**
- * Renders LaTeX mathematical expressions using MathJax 3 (with instant KaTeX fallback if MathJax is still initializing).
+ * Renders LaTeX mathematical expressions using MathJax 3 (lazy-loaded on demand with instant KaTeX fallback).
  */
-export const MathFormula: React.FC<MathFormulaProps> = ({
+export const MathFormula: React.FC<MathFormulaProps> = React.memo(({
   tex,
   display = false,
   className = '',
 }) => {
   const containerRef = useRef<HTMLSpanElement>(null);
-  const [mathJaxReady, setMathJaxReady] = useState<boolean>(
-    () => Boolean(getMathJax()?.typesetPromise || getMathJax()?.tex2chtml)
+  const [engineReady, setEngineReady] = useState<number>(() =>
+    getMathJax()?.typesetPromise || getMathJax()?.tex2chtml
+      ? 2
+      : getKatex()?.renderToString
+      ? 1
+      : 0
   );
 
   useEffect(() => {
-    if (mathJaxReady) return;
+    if (engineReady >= 2) return;
     let mounted = true;
-    const interval = window.setInterval(() => {
-      const mj = getMathJax();
-      if (mj?.typesetPromise || mj?.tex2chtml) {
-        if (mounted) setMathJaxReady(true);
-        window.clearInterval(interval);
-      }
-    }, 150);
+    if (engineReady === 0) {
+      void ensureKatexLoaded().then((ok) => {
+        if (ok && mounted) setEngineReady((prev) => Math.max(prev, 1));
+      });
+    }
+    void ensureMathJaxLoaded().then((ok) => {
+      if (ok && mounted) setEngineReady(2);
+    });
     return () => {
       mounted = false;
-      window.clearInterval(interval);
     };
-  }, [mathJaxReady]);
+  }, [engineReady]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -127,7 +132,7 @@ export const MathFormula: React.FC<MathFormulaProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [tex, display, mathJaxReady]);
+  }, [tex, display, engineReady]);
 
   return (
     <span
@@ -135,7 +140,7 @@ export const MathFormula: React.FC<MathFormulaProps> = ({
       className={`inline-flex items-center max-w-full overflow-x-auto align-middle ${className}`}
     />
   );
-};
+});
 
 export interface QuickSymbol {
   label: string;

@@ -1,6 +1,8 @@
 import { getPhysicsF2DiagramSvg } from '../data/physicsF2Diagrams.ts';
-import { getMathF1DiagramSvg } from '../data/mathF1Bank.ts';
-import { getAdvMathF6DiagramSvg } from '../data/advMathF6Bank.ts';
+import {
+  getLoadedMathF1DiagramSvg as getMathF1DiagramSvg,
+  getLoadedAdvMathF6DiagramSvg as getAdvMathF6DiagramSvg,
+} from '../data/textbookBankLoader';
 
 export interface QuestionDiagramSpec {
   title: string;

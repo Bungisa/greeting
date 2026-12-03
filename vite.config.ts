@@ -122,6 +122,35 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
+    build: {
+      target: 'es2020',
+      cssCodeSplit: true,
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('/three/')) return 'vendor-three';
+              if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
+              if (id.includes('/motion/') || id.includes('/framer-motion/')) return 'vendor-motion';
+              if (id.includes('/lucide-react/')) return 'vendor-icons';
+              if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
+                return 'vendor-react';
+              }
+            }
+            if (
+              id.includes('extractedTextbookExerciseBank') ||
+              id.includes('computerScienceF5Bank') ||
+              id.includes('advMathF6Bank') ||
+              id.includes('mathF1Bank') ||
+              id.includes('physicsF2Bank')
+            ) {
+              return 'data-question-bank';
+            }
+          },
+        },
+      },
+    },
     optimizeDeps: {
       include: [
         'react',
@@ -129,7 +158,6 @@ export default defineConfig(() => {
         'react-dom/client',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
-        'motion/react',
         'lucide-react',
         'firebase/app',
         'firebase/auth',

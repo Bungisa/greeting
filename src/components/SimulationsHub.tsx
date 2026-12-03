@@ -50,10 +50,6 @@ import imgMathBearingsElevation3D from '../assets/images/sim_math_bearings_eleva
 import imgChemElectrolysis3D from '../assets/images/sim_chem_electrolysis_3d_1796247359316.jpg';
 import imgMathSimultaneousSub3D from '../assets/images/sim_math_simultaneous_substitution_3d_1796287120275.jpg';
 
-import { GeographySimulationSuite } from './GeographySimulationSuite';
-import { SmartMathStudio } from './SmartMathStudio';
-import { TeacherSimulationSuggestModal } from './TeacherSimulationSuggestModal';
-
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
 ): React.LazyExoticComponent<T> {
@@ -69,6 +65,15 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   );
 }
 
+const GeographySimulationSuite = lazyWithRetry(() =>
+  import('./GeographySimulationSuite').then((m) => ({ default: m.GeographySimulationSuite }))
+);
+const SmartMathStudio = lazyWithRetry(() =>
+  import('./SmartMathStudio').then((m) => ({ default: m.SmartMathStudio }))
+);
+const TeacherSimulationSuggestModal = lazyWithRetry(() =>
+  import('./TeacherSimulationSuggestModal').then((m) => ({ default: m.TeacherSimulationSuggestModal }))
+);
 const InteractiveDiagramLab = lazyWithRetry(() =>
   import('./InteractiveDiagramLab').then((m) => ({ default: m.InteractiveDiagramLab }))
 );
@@ -1588,7 +1593,8 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                                   src={sim.previewImage}
                                   alt={sim.title}
                                   loading="lazy"
-                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                                  decoding="async"
+                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                                 />
                               </div>
 
@@ -1705,20 +1711,24 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
         </main>
       )}
 
-      {/* TEACHER SIMULATION SUGGESTION & UPVOTE MODAL */}
-      <TeacherSimulationSuggestModal
-        isOpen={suggestModalOpen}
-        onClose={() => setSuggestModalOpen(false)}
-        darkMode={darkMode}
-        initialSubject={
-          activeSimulation
-            ? SUBJECT_META.find((m) => m.key === activeSimulation.subject)?.label || 'Geography'
-            : selectedSubject !== 'all'
-            ? SUBJECT_META.find((m) => m.key === selectedSubject)?.label || 'Geography'
-            : 'Geography'
-        }
-        initialClass={activeClass}
-      />
+      {/* TEACHER SIMULATION SUGGESTION & UPVOTE MODAL (Lazy-loaded only when opened) */}
+      {suggestModalOpen && (
+        <Suspense fallback={null}>
+          <TeacherSimulationSuggestModal
+            isOpen={suggestModalOpen}
+            onClose={() => setSuggestModalOpen(false)}
+            darkMode={darkMode}
+            initialSubject={
+              activeSimulation
+                ? SUBJECT_META.find((m) => m.key === activeSimulation.subject)?.label || 'Geography'
+                : selectedSubject !== 'all'
+                ? SUBJECT_META.find((m) => m.key === selectedSubject)?.label || 'Geography'
+                : 'Geography'
+            }
+            initialClass={activeClass}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

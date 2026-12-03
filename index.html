@@ -12,12 +12,22 @@
           Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
           Boolean(window.ElimikaAdMob || window.AndroidAdMob);
         if (!isNativeAdMobShell) {
-          var s = document.createElement('script');
-          s.id = 'elimika-google-adsense-script';
-          s.async = true;
-          s.crossOrigin = 'anonymous';
-          s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7814843623545511';
-          document.head.appendChild(s);
+          var loadAds = function () {
+            if (document.getElementById('elimika-google-adsense-script')) return;
+            var s = document.createElement('script');
+            s.id = 'elimika-google-adsense-script';
+            s.async = true;
+            s.crossOrigin = 'anonymous';
+            s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7814843623545511';
+            document.head.appendChild(s);
+          };
+          window.addEventListener('load', function () {
+            if ('requestIdleCallback' in window) {
+              window.requestIdleCallback(loadAds, { timeout: 4000 });
+            } else {
+              setTimeout(loadAds, 2800);
+            }
+          });
         }
       })();
     </script>
@@ -122,34 +132,22 @@
     <link rel="icon" type="image/png" href="/pwa-192x192.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 
-    <!-- Google Fonts: Plus Jakarta Sans & Outfit -->
+    <!-- Google Fonts: Non-render-blocking load so first paint is instant on slow devices -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-    <!-- KaTeX & MathJax 3 for Mathematical Equations & Scientific Expressions -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
-    <script>
-      window.MathJax = {
-        tex: {
-          inlineMath: [['$', '$'], ['\\(', '\\)']],
-          displayMath: [['$$', '$$'], ['\\[', '\\]']],
-          processEscapes: true,
-        },
-        options: {
-          skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-        },
-        startup: {
-          typeset: false,
-        },
-      };
-    </script>
-    <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-
-    <!-- html2pdf.js for Direct Automatic PDF Download -->
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <!-- KaTeX & MathJax 3 are loaded lazily on demand only when math expressions are viewed -->
     <style>
       [data-aistudio-badge], #aistudio-badge, .aistudio-logo { display: none !important; }
       /* Critical inline fallback styles so images and SVG icons never blow up to full screen if an old PWA cache delays or drops external CSS */

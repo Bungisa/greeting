@@ -28,6 +28,9 @@ import {
   type TeacherMetadata,
 } from './src/data/curriculumData.ts';
 import { FULL_EXTRACTED_TEXTBOOK_BANK } from './src/data/extractedTextbookExerciseBank.ts';
+import { setLoadedTextbookBank } from './src/data/textbookBankLoader.ts';
+
+setLoadedTextbookBank(FULL_EXTRACTED_TEXTBOOK_BANK);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -1,6 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import Lenis from 'lenis';
+import React, { Suspense, useDeferredValue, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -73,8 +71,9 @@ import {
 import type { DiagramPreset } from './components/InteractiveDiagramLab';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import type { PlayGameRoute } from './components/ElimikaPlayHub';
-import { SimulationsHub } from './components/SimulationsHub';
-
+const SimulationsHub = React.lazy(() =>
+  import('./components/SimulationsHub').then((m) => ({ default: m.SimulationsHub }))
+);
 const ElimikaPlayHub = React.lazy(() =>
   import('./components/ElimikaPlayHub').then((m) => ({ default: m.ElimikaPlayHub }))
 );
@@ -108,6 +107,7 @@ import {
   markQuestionsBatchAsSeenByStudent,
   syncQuestionBankWithServer,
 } from './utils/questionBankManager';
+import { loadTextbookBank } from './data/textbookBankLoader';
 
 declare global {
   interface Window {
@@ -849,6 +849,19 @@ export default function App() {
   // Moha AI & Simulations State
   const [mohaOpen, setMohaOpen] = useState<boolean>(false);
   const [mohaViewMode, setMohaViewMode] = useState<'chat' | 'studio' | 'quiz' | 'diagram'>('chat');
+  const [, setTextbookBankVersion] = useState<number>(0);
+
+  useEffect(() => {
+    const onBankUpdated = () => setTextbookBankVersion((v) => v + 1);
+    window.addEventListener('elimika-question-bank-updated', onBankUpdated);
+    return () => window.removeEventListener('elimika-question-bank-updated', onBankUpdated);
+  }, []);
+
+  useEffect(() => {
+    if (mohaOpen) {
+      void loadTextbookBank();
+    }
+  }, [mohaOpen]);
   const [activeDiagramPreset, setActiveDiagramPreset] = useState<DiagramPreset>('physics_ohm');
   const [simulationsTab, setSimulationsTab] = useState<'diagrams' | 'labs'>('diagrams');
   const [mohaActiveClass, setMohaActiveClass] = useState<string>(() => {
@@ -1160,14 +1173,18 @@ export default function App() {
     meta.content = cleaned;
 
     const scriptId = 'elimika-google-adsense-script';
-    if (!document.getElementById(scriptId)) {
+    if (document.getElementById(scriptId)) return;
+    const injectAdSense = () => {
+      if (document.getElementById(scriptId)) return;
       const script = document.createElement('script');
       script.id = scriptId;
       script.async = true;
       script.crossOrigin = 'anonymous';
       script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(cleaned)}`;
       document.head.appendChild(script);
-    }
+    };
+    const timer = window.setTimeout(injectAdSense, 3000);
+    return () => window.clearTimeout(timer);
   }, [adsensePubId]);
 
   useEffect(() => {
@@ -1773,6 +1790,7 @@ export default function App() {
           setMohaActiveClass(ch.cls);
           setMohaActiveSubject(ch.subject);
           setSelectedQuizTopic(ch.topic);
+          await loadTextbookBank();
           const fallbackFifteen = buildContentIntegratedQuizQuestions(ch.cls, ch.subject, ch.topic);
           const loadedQns = Array.isArray(ch.questions) ? [...ch.questions] : [];
           for (const fq of fallbackFifteen) {
@@ -2397,21 +2415,7 @@ export default function App() {
     }
   }, [allPapers]);
 
-  // Global Lenis Smooth Scrolling (active on scrollable library, home, simulations & games pages)
-  useEffect(() => {
-    if (typeof window === 'undefined' || activePage === 'moha' || viewerPaper) {
-      return;
-    }
-    const lenis = new Lenis({
-      autoRaf: true,
-      lerp: 0.11,
-      smoothWheel: true,
-      wheelMultiplier: 0.95,
-    });
-    return () => {
-      lenis.destroy();
-    };
-  }, [activePage, viewerPaper]);
+  // Native compositor scrolling is used globally for zero main-thread overhead on low-end devices
 
   function handleGoBack() {
     // 1. Full-screen PDF Viewer -> back to Detail View
@@ -2540,26 +2544,21 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // Render MathJax 3 & KaTeX math formulas across Chat, Quiz, Daily Quiz, Flashcards & Lesson Notes Studio
+  // Scoped math typesetting only for active chat or printable studio container (never full document.body scans)
   useEffect(() => {
     if (activePage === 'moha' && mohaViewMode === 'chat' && chatContainerRef.current) {
-      chatContainerRef.current.scrollTo({
-        top: chatContainerRef.current.scrollHeight,
-        behavior: 'smooth',
-      });
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
       typesetMathInElement(chatContainerRef.current);
+      return;
     }
-    typesetMathInElement(document.body);
+    if (studioPreviewHtml && (activePage === 'lesson_plans' || activePage === 'moha')) {
+      const studioEl = document.getElementById('msg-body-studio-preview');
+      if (studioEl) typesetMathInElement(studioEl);
+    }
   }, [
     mohaMessages,
-    mohaOpen,
     mohaViewMode,
     activePage,
-    quizItems,
-    quizSelectedAnswers,
-    flashcards,
-    activeFlashcardIdx,
-    flashcardFlipped,
     studioPreviewHtml,
   ]);
 
@@ -3736,6 +3735,7 @@ export default function App() {
 
     // If user asked for a quiz/questions in chat, pre-load the interactive Quiz items for this exact Class, Subject & Topic
     if (/\b(quiz|questions|maswali|test me|exercise|practice)\b/i.test(displayPrompt)) {
+      await loadTextbookBank();
       const topicItems = buildContentIntegratedQuizQuestions(
         targetCls,
         targetSub,
@@ -3948,6 +3948,8 @@ export default function App() {
     const excludeSignatures = Array.from(seenSet);
     const variantOffset = incrementVariantOffsetForClassSubject(targetCls, targetSub);
 
+    // Ensure the textbook question bank chunk is loaded before reading stored/fallback questions
+    await loadTextbookBank();
     // Check if we already have rich unseen textbook exercise questions in the built-in/stored bank for this Class & Subject
     const storedForSubject = getStoredBankQuestionsForClassSubject(targetCls, targetSub, targetTopic);
     const fallbackPool = buildContentIntegratedQuizQuestions(
@@ -4679,10 +4681,14 @@ export default function App() {
       .map(([name, count]) => ({ name, count }));
   }, [allPapers, selectedClass]);
 
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const deferredBooksSearchQuery = useDeferredValue(booksSearchQuery);
+  const deferredSyllabusSearchQuery = useDeferredValue(syllabusSearchQuery);
+
   const { filteredPapers, availableYears } = React.useMemo(() => {
     let baseMatches: PaperRecord[] = [];
-    if (searchQuery.trim().length > 0) {
-      const q = searchQuery.trim();
+    if (deferredSearchQuery.trim().length > 0) {
+      const q = deferredSearchQuery.trim();
       baseMatches = allPapers.filter((p) => {
         if (p.isSyllabus || p.isBook) return false;
         return matchesSmartSearchTokens(
@@ -4717,7 +4723,7 @@ export default function App() {
     matches.sort((a, b) => (b.year || '').localeCompare(a.year || ''));
 
     return { filteredPapers: matches, availableYears: years };
-  }, [allPapers, searchQuery, selectedClass, selectedSubject, selectedCategory, selectedYear]);
+  }, [allPapers, deferredSearchQuery, selectedClass, selectedSubject, selectedCategory, selectedYear]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPapers.length / CONFIG.ITEMS_PER_PAGE));
   const paginatedPapers = filteredPapers.slice(
@@ -4726,7 +4732,7 @@ export default function App() {
   );
 
   const dedicatedBooks = React.useMemo(() => {
-    const q = booksSearchQuery.trim();
+    const q = deferredBooksSearchQuery.trim();
     const list = allPapers.filter((p) => {
       if (!p.isBook) return false;
       if (!matchesSyllabusTier(p.form, booksPageLevel)) return false;
@@ -4737,7 +4743,7 @@ export default function App() {
     });
     list.sort((a, b) => (b.paperUrl ? 1 : 0) - (a.paperUrl ? 1 : 0));
     return list;
-  }, [allPapers, booksPageLevel, booksPageSelectedClass, booksSearchQuery]);
+  }, [allPapers, booksPageLevel, booksPageSelectedClass, deferredBooksSearchQuery]);
 
   const availableUploadedBooks = React.useMemo(
     () => dedicatedBooks.filter((b) => Boolean(b.paperUrl || b.customContent)),
@@ -4776,7 +4782,7 @@ export default function App() {
   }, [booksPageLevel]);
 
   const dedicatedSyllabuses = React.useMemo(() => {
-    const q = syllabusSearchQuery.trim();
+    const q = deferredSyllabusSearchQuery.trim();
     const list = allPapers.filter((p) => {
       if (!p.isSyllabus) return false;
       if (!matchesSyllabusTier(p.form, syllabusPageLevel)) return false;
@@ -4785,7 +4791,7 @@ export default function App() {
     });
     list.sort((a, b) => (b.paperUrl ? 1 : 0) - (a.paperUrl ? 1 : 0));
     return list;
-  }, [allPapers, syllabusPageLevel, syllabusSearchQuery]);
+  }, [allPapers, syllabusPageLevel, deferredSyllabusSearchQuery]);
 
   const availableUploadedSyllabuses = React.useMemo(
     () => dedicatedSyllabuses.filter((s) => Boolean(s.paperUrl || s.customContent)),
@@ -4875,31 +4881,12 @@ export default function App() {
   }, [activePage, mohaViewMode, tsClass, mohaActiveClass, tsSubject, mohaActiveSubject, activeSiteResources, extractedBookChaptersMap]);
 
   return (
-    <div className="relative min-h-screen w-full max-w-full overflow-x-hidden flex flex-col elimika-home-bg text-[var(--text-primary)] transition-colors">
-      {/* ==================== GLOBAL CALM COOL MATH-BOARD & ARCHITECTURAL GRID BACKDROP (APPLIED THROUGHOUT APP) ==================== */}
+    <div className="relative min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-transparent text-[var(--text-primary)]">
+      {/* ==================== SINGLE GPU-COMPOSITED GLOBAL MATH-BOARD & AMBIENT GLOW BACKDROP ==================== */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none bg-gradient-to-b from-[#DBEAFE] via-[#EFF6FF] to-[#F8FAFC] dark:from-[#060b16] dark:via-[#0b1325] dark:to-[#070c18] print:hidden"
+        className="pointer-events-none fixed inset-0 z-0 select-none elimika-home-bg print:hidden"
         aria-hidden="true"
-      >
-        {/* Soft Cool Ambient Glows */}
-        <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/12 blur-3xl" />
-        <div className="absolute top-1/3 -right-28 w-96 h-96 rounded-full bg-blue-400/15 dark:bg-indigo-500/12 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-teal-500/10 blur-3xl" />
-
-        {/* Clean Mathematical Coordinate Board Grid */}
-        <div
-          className="absolute inset-0 opacity-[0.42] dark:opacity-[0.22]"
-          style={{
-            backgroundImage: `
-              linear-gradient(to right, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
-              linear-gradient(to bottom, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
-              linear-gradient(to right, rgba(37, 99, 235, 0.2) 1px, transparent 1px),
-              linear-gradient(to bottom, rgba(37, 99, 235, 0.2) 1px, transparent 1px)
-            `,
-            backgroundSize: '28px 28px, 28px 28px, 140px 140px, 140px 140px',
-          }}
-        />
-      </div>
+      />
 
       {/* UNIFIED FLOATING TOP GLASS NAVIGATION BAR */}
       {activePage !== 'moha' && activePage !== 'game' && (
@@ -5050,15 +5037,10 @@ export default function App() {
 
       <OfflineIndicator />
 
-      <AnimatePresence mode="wait">
       {/* ==================== HOME: YOUR LEARNING LIBRARY HUB (FLOATING GLASS BENTO LAYOUT) ==================== */}
       {activePage === 'home' && (
-        <motion.div
+        <div
           key="view-home-library"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
           className="relative z-10 flex-grow overflow-hidden bg-transparent pb-24"
         >
           <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-4">
@@ -5080,14 +5062,10 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Animated Floating Academic Emblem inside Banner */}
-                <motion.div
-                  animate={{ y: [0, -5, 0], rotate: [0, 4, -3, 0] }}
-                  transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-blue-600/15 to-emerald-500/15 border border-blue-500/25 flex items-center justify-center shrink-0 text-blue-600 dark:text-sky-400"
-                >
+                {/* Academic Emblem inside Banner */}
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-blue-600/15 to-emerald-500/15 border border-blue-500/25 flex items-center justify-center shrink-0 text-blue-600 dark:text-sky-400">
                   <GraduationCap className="w-6 h-6 sm:w-7 sm:h-7" />
-                </motion.div>
+                </div>
               </div>
             </div>
 
@@ -5099,11 +5077,8 @@ export default function App() {
 
               if (homeTeacherHubOpen) {
                 return (
-                  <motion.div
+                  <div
                     key="teacher-hub-cards"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.2 }}
                     className="space-y-3.5"
                   >
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -5113,33 +5088,24 @@ export default function App() {
                         onClick={() => openSyllabusPage()}
                         className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
                       >
-                        {/* Animated Corner Watermark Icon */}
-                        <motion.div
-                          animate={{ y: [0, -6, 0], rotate: [0, 6, 0] }}
-                          transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
-                          className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-amber-500"
-                        >
+                        <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-amber-500">
                           <svg className="w-24 h-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
                             <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" />
                             <path d="M19 17V5a2 2 0 0 0-2-2H4" />
                             <path d="M15 8h-5" />
                             <path d="M15 12h-5" />
                           </svg>
-                        </motion.div>
+                        </div>
 
                         <div className="flex items-start justify-between gap-3 w-full">
-                          <motion.div
-                            animate={{ y: [0, -3, 0] }}
-                            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-                            className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
-                          >
+                          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                             <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" />
                               <path d="M19 17V5a2 2 0 0 0-2-2H4" />
                               <path d="M15 8h-5" />
                               <path d="M15 12h-5" />
                             </svg>
-                          </motion.div>
+                          </div>
                           <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono tabular-nums text-[11px] font-bold">
                             {syllabusCount}+ Guides
                           </span>
@@ -5164,26 +5130,17 @@ export default function App() {
                         onClick={() => openLessonPlansPage()}
                         className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
                       >
-                        {/* Animated Corner Watermark Icon */}
-                        <motion.div
-                          animate={{ y: [0, 6, 0], rotate: [0, -5, 0] }}
-                          transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
-                          className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-teal-500"
-                        >
+                        <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-teal-500">
                           <svg className="w-24 h-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                             <polyline points="14 2 14 8 20 8" />
                             <line x1="16" y1="13" x2="8" y2="13" />
                             <line x1="16" y1="17" x2="8" y2="17" />
                           </svg>
-                        </motion.div>
+                        </div>
 
                         <div className="flex items-start justify-between gap-3 w-full">
-                          <motion.div
-                            animate={{ y: [0, -3, 0] }}
-                            transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
-                            className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
-                          >
+                          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                             <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M13 4h3a2 2 0 0 1 2 2v14" />
                               <path d="M2 20h3" />
@@ -5191,7 +5148,7 @@ export default function App() {
                               <path d="M10 12v.01" />
                               <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z" />
                             </svg>
-                          </motion.div>
+                          </div>
                           <span className="px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 font-mono tabular-nums text-[11px] font-bold">
                             4-Stage TIE
                           </span>
@@ -5216,26 +5173,17 @@ export default function App() {
                         onClick={() => openSchemesOfWorkPage()}
                         className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
                       >
-                        {/* Animated Corner Watermark Icon */}
-                        <motion.div
-                          animate={{ y: [0, -6, 0], rotate: [0, 5, 0] }}
-                          transition={{ duration: 5.8, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
-                          className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-violet-500"
-                        >
+                        <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-violet-500">
                           <svg className="w-24 h-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
                             <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
                             <line x1="16" x2="16" y1="2" y2="6" />
                             <line x1="8" x2="8" y1="2" y2="6" />
                             <line x1="3" x2="21" y1="10" y2="10" />
                           </svg>
-                        </motion.div>
+                        </div>
 
                         <div className="flex items-start justify-between gap-3 w-full">
-                          <motion.div
-                            animate={{ y: [0, -3, 0] }}
-                            transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
-                            className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
-                          >
+                          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                             <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                               <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
                               <line x1="16" x2="16" y1="2" y2="6" />
@@ -5245,7 +5193,7 @@ export default function App() {
                               <path d="M12 14h.01" />
                               <path d="M16 14h.01" />
                             </svg>
-                          </motion.div>
+                          </div>
                           <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 font-mono tabular-nums text-[11px] font-bold">
                             12-Col PDF/Word
                           </span>
@@ -5264,7 +5212,7 @@ export default function App() {
                         </div>
                       </button>
                     </div>
-                  </motion.div>
+                  </div>
                 );
               }
 
@@ -5276,23 +5224,15 @@ export default function App() {
                     onClick={() => openPastPapersPage()}
                     className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
                   >
-                    {/* Animated Background Corner Icon Watermark */}
-                    <motion.div
-                      animate={{ y: [0, -7, 0], rotate: [0, 5, -3, 0] }}
-                      transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                      className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-blue-600 dark:text-sky-400"
-                    >
+                    {/* Corner Icon Watermark */}
+                    <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-blue-600 dark:text-sky-400">
                       <FileText className="w-24 h-24" />
-                    </motion.div>
+                    </div>
 
                     <div className="flex items-start justify-between gap-3 w-full">
-                      <motion.div
-                        animate={{ y: [0, -3, 0], rotate: [0, -4, 4, 0] }}
-                        transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
-                      >
+                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-150">
                         <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </motion.div>
+                      </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-blue-500/12 text-blue-700 dark:text-blue-300 font-mono tabular-nums text-[11px] font-bold">
                         {papersCount}+ Papers
                       </span>
@@ -5306,7 +5246,7 @@ export default function App() {
                           NECTA &amp; Mock exams with solutions
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all duration-150 shrink-0" />
                     </div>
                   </button>
 
@@ -5316,31 +5256,22 @@ export default function App() {
                     onClick={() => openVirtualLabPage(selectedClass || savedClass || mohaActiveClass || 'Form 4', 'diagrams')}
                     className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
                   >
-                    {/* Animated Background Corner Icon Watermark (Rotating Atom) */}
-                    <motion.div
-                      animate={{ rotate: [0, 360] }}
-                      transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
-                      className="pointer-events-none absolute -right-4 -bottom-4 opacity-18 dark:opacity-22 text-rose-500"
-                    >
+                    <div className="pointer-events-none absolute -right-4 -bottom-4 opacity-18 dark:opacity-22 text-rose-500">
                       <svg className="w-24 h-24" viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="3.5">
                         <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(30 50 50)" />
                         <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(-30 50 50)" />
                         <circle cx="50" cy="50" r="6" fill="currentColor" />
                       </svg>
-                    </motion.div>
+                    </div>
 
                     <div className="flex items-start justify-between gap-3 w-full">
-                      <motion.div
-                        animate={{ y: [0, -3, 0], rotate: [0, 6, -5, 0] }}
-                        transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
-                      >
+                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-150">
                         <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
                           <path d="M8.5 2h7" />
                           <path d="M7 16h10" />
                         </svg>
-                      </motion.div>
+                      </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-700 dark:text-rose-300 font-mono tabular-nums text-[11px] font-bold">
                         3D &middot; Labs
                       </span>
@@ -5354,7 +5285,7 @@ export default function App() {
                           Interactive 3D STEM &amp; Geography labs
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-rose-600 dark:group-hover:text-rose-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-rose-600 dark:group-hover:text-rose-400 group-hover:translate-x-0.5 transition-all duration-150 shrink-0" />
                     </div>
                   </button>
 
@@ -5364,23 +5295,14 @@ export default function App() {
                     onClick={() => openBooksPage()}
                     className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-5 text-left cursor-pointer group"
                   >
-                    {/* Animated Background Corner Icon Watermark */}
-                    <motion.div
-                      animate={{ y: [0, -6, 0], scale: [1, 1.06, 1] }}
-                      transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
-                      className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-emerald-600 dark:text-emerald-400"
-                    >
+                    <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-emerald-600 dark:text-emerald-400">
                       <BookOpen className="w-24 h-24" />
-                    </motion.div>
+                    </div>
 
                     <div className="flex items-start justify-between gap-3 w-full">
-                      <motion.div
-                        animate={{ y: [0, -3, 0], rotate: [0, -4, 4, 0] }}
-                        transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-green-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
-                      >
+                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-green-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-150">
                         <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </motion.div>
+                      </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-mono tabular-nums text-[11px] font-bold">
                         {booksCount}+ TIE PDFs
                       </span>
@@ -5394,7 +5316,7 @@ export default function App() {
                           Official TIE textbooks &amp; study notes
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all duration-150 shrink-0" />
                     </div>
                   </button>
 
@@ -5411,23 +5333,14 @@ export default function App() {
                     }}
                     className="elimika-glass-card relative overflow-hidden p-4 sm:p-5 rounded-2xl flex flex-col justify-between gap-3.5 text-left cursor-pointer group"
                   >
-                    {/* Animated Background Corner Icon Watermark */}
-                    <motion.div
-                      animate={{ y: [0, -6, 0], rotate: [0, -6, 4, 0] }}
-                      transition={{ duration: 6.2, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
-                      className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-violet-600 dark:text-violet-400"
-                    >
+                    <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-15 dark:opacity-20 text-violet-600 dark:text-violet-400">
                       <GraduationCap className="w-24 h-24" />
-                    </motion.div>
+                    </div>
 
                     <div className="flex items-start justify-between gap-3 w-full">
-                      <motion.div
-                        animate={{ y: [0, -3, 0], rotate: [0, 5, -4, 0] }}
-                        transition={{ duration: 4.4, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200"
-                      >
+                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-150">
                         <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </motion.div>
+                      </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300 font-mono tabular-nums text-[11px] font-bold">
                         3 Teacher Tools
                       </span>
@@ -5542,17 +5455,13 @@ export default function App() {
               );
             })()}
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* ==================== DEDICATED PAST PAPERS PAGE (CLEAN, NO TOP CATEGORY SWITCHER) ==================== */}
       {activePage === 'papers' && (
-        <motion.div
+        <div
           key="view-papers"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
           className="relative z-10 flex-grow flex flex-col bg-transparent"
         >
           {/* Search Bar Header (Hidden on Final Step Exam Detail View) */}
@@ -6136,17 +6045,13 @@ export default function App() {
               )}
             </div>
           </main>
-        </motion.div>
+        </div>
       )}
 
       {/* ==================== DEDICATED BOOKS PAGE (CLEAN PAGE, NO CATEGORY SWITCHER OR LAST-STEP BACK ARROW) ==================== */}
       {activePage === 'books' && (
-        <motion.div
+        <div
           key="view-books"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
           className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
         >
           {!selectedBookDetail && (
@@ -6570,17 +6475,13 @@ export default function App() {
               </>
             )}
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* ==================== DEDICATED SYLLABUS PAGE (CLEAN PAGE, NO CATEGORY SWITCHER OR LAST-STEP BACK ARROW) ==================== */}
       {activePage === 'syllabus' && (
-        <motion.div
+        <div
           key="view-syllabus"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
           className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
         >
           {!selectedSyllabusDetail && (
@@ -6941,17 +6842,13 @@ export default function App() {
               </>
             )}
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* ==================== DEDICATED SCHEMES OF WORK (2027) PAGE (CLEAN PAGE, NO BACK ARROWS) ==================== */}
       {activePage === 'schemes' && (
-        <motion.div
+        <div
           key="view-schemes"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
           className="relative z-10 tie-print-unlock flex-grow bg-transparent min-h-screen pb-24"
         >
           <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 print:hidden">
@@ -6991,17 +6888,13 @@ export default function App() {
               />
             </Suspense>
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* ==================== DEDICATED LESSON PLANS PAGE (CLEAN PAGE, NO BACK ARROWS) ==================== */}
       {activePage === 'lesson_plans' && (
-        <motion.div
+        <div
           key="view-lesson-plans"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
           className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
         >
           <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 print:hidden">
@@ -7304,7 +7197,7 @@ export default function App() {
               </div>
             )}
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* DEDICATED SEPARATE DAILY QUIZ PAGE (SUBJECT + TOPIC + SUB-TOPIC + TEXTBOOK/PAST PAPER SOLVING) */}
@@ -7341,12 +7234,8 @@ export default function App() {
           TIE_CURRICULUM_SUBJECTS[mohaActiveClass] || TIE_CURRICULUM_SUBJECTS['Form 4'] || ['Basic Mathematics'];
 
         return (
-          <motion.div
+          <div
             key="view-daily-quiz"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
             className="relative z-10 flex-grow w-full max-w-full overflow-x-hidden py-6 pb-24 bg-transparent"
           >
             <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-4">
@@ -7789,18 +7678,14 @@ export default function App() {
                 )}
               </div>
             </div>
-          </motion.div>
+          </div>
         );
       })()}
 
       {/* ==================== DEDICATED SIMULATIONS PAGE (ALL INTERACTIVE DIAGRAMS & VIRTUAL SCIENCE LABS, NO BACK ARROWS) ==================== */}
       {activePage === 'virtual_lab' && (
-        <motion.div
+        <div
           key="view-virtual-lab"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
           className="relative z-10 flex-grow min-h-screen bg-transparent"
         >
           <Suspense
@@ -7830,9 +7715,8 @@ export default function App() {
               onBackToHome={() => resetToStep1()}
             />
           </Suspense>
-        </motion.div>
+        </div>
       )}
-      </AnimatePresence>
 
       {/* UNIFIED FLOATING BOTTOM GLASS NAVIGATION BAR (MOBILE) */}
       <nav
@@ -8056,37 +7940,11 @@ export default function App() {
       })()}
 
       {/* DEDICATED FULL-PAGE MOHA AI SITE (100% CLEAN AI CHAT WORKSPACE — NO STUDIO, DOCS OR DIAGRAMS) */}
-      <AnimatePresence mode="wait">
       {activePage === 'moha' && (
-        <motion.div
+        <div
           key="view-moha-portal"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
           className="fixed inset-x-0 top-0 bottom-16 lg:bottom-0 z-40 w-full max-w-full h-[calc(100dvh-4rem)] lg:h-[100dvh] elimika-home-bg flex flex-col overflow-hidden"
         >
-          {/* Home Mathematical Coordinate Grid & Ambient Glows inside Fixed Moha AI Workspace */}
-          <div
-            className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none bg-gradient-to-b from-[#DBEAFE] via-[#EFF6FF] to-[#F8FAFC] dark:from-[#060b16] dark:via-[#0b1325] dark:to-[#070c18] print:hidden"
-            aria-hidden="true"
-          >
-            <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/12 blur-3xl" />
-            <div className="absolute top-1/3 -right-28 w-96 h-96 rounded-full bg-blue-400/15 dark:bg-indigo-500/12 blur-3xl" />
-            <div className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-teal-500/10 blur-3xl" />
-            <div
-              className="absolute inset-0 opacity-[0.42] dark:opacity-[0.22]"
-              style={{
-                backgroundImage: `
-                  linear-gradient(to right, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
-                  linear-gradient(to bottom, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
-                  linear-gradient(to right, rgba(37, 99, 235, 0.2) 1px, transparent 1px),
-                  linear-gradient(to bottom, rgba(37, 99, 235, 0.2) 1px, transparent 1px)
-                `,
-                backgroundSize: '28px 28px, 28px 28px, 140px 140px, 140px 140px',
-              }}
-            />
-          </div>
 
           {/* Unified Navigation & Context Bar (Clean AI Chat Header) */}
           <div className="relative z-10 shrink-0 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 px-2.5 sm:px-4 py-1.5 shadow-2xs print:hidden">
@@ -8366,9 +8224,8 @@ export default function App() {
               inputRef={chatInputRef}
             />
           </div>
-        </motion.div>
+        </div>
       )}
-      </AnimatePresence>
 
       {/* FULL-VIEWPORT ELIMIKA PLAY ARCADE (NECTA TREASURE HUNT, ESCAPE THE CLASSROOM & ORIGINAL STEM ARENA) */}
       {activePage === 'game' && (

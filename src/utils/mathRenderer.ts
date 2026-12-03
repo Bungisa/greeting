@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 
 const FORBIDDEN_HTML_TAGS = [
@@ -95,9 +95,126 @@ declare global {
     };
     MathJax?: {
       typesetPromise?: (elements?: HTMLElement[]) => Promise<void>;
+      typesetClear?: (elements?: HTMLElement[]) => void;
+      tex2chtml?: (tex: string, options?: { display?: boolean }) => HTMLElement;
       texReset?: () => void;
+      startup?: {
+        promise?: Promise<void>;
+        document?: {
+          clear?: () => void;
+          updateDocument?: () => void;
+        };
+      };
     };
   }
+}
+
+let katexLoadPromise: Promise<boolean> | null = null;
+let mathJaxLoadPromise: Promise<boolean> | null = null;
+
+function injectScriptOnce(id: string, src: string): Promise<boolean> {
+  if (typeof document === 'undefined') return Promise.resolve(false);
+  const existing = document.getElementById(id) as HTMLScriptElement | null;
+  if (existing) {
+    if (existing.dataset.loaded === '1') return Promise.resolve(true);
+    return new Promise((resolve) => {
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+    });
+  }
+  return new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.id = id;
+    s.src = src;
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.onload = () => {
+      s.dataset.loaded = '1';
+      resolve(true);
+    };
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+}
+
+function injectStylesheetOnce(id: string, href: string): void {
+  if (typeof document === 'undefined' || document.getElementById(id)) return;
+  const link = document.createElement('link');
+  link.id = id;
+  link.rel = 'stylesheet';
+  link.href = href;
+  link.crossOrigin = 'anonymous';
+  document.head.appendChild(link);
+}
+
+/**
+ * Lazily loads lightweight KaTeX (~120KB) on demand only when a view contains math.
+ */
+export function ensureKatexLoaded(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.katex?.renderToString && window.renderMathInElement) {
+    return Promise.resolve(true);
+  }
+  if (!katexLoadPromise) {
+    injectStylesheetOnce(
+      'elimika-katex-css',
+      'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css'
+    );
+    katexLoadPromise = injectScriptOnce(
+      'elimika-katex-js',
+      'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js'
+    ).then(async (ok) => {
+      if (!ok) return false;
+      await injectScriptOnce(
+        'elimika-katex-autorender',
+        'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js'
+      );
+      return Boolean(window.katex?.renderToString);
+    });
+  }
+  return katexLoadPromise;
+}
+
+/**
+ * Lazily loads MathJax 3 on demand only when components like MathFormula request it.
+ */
+export function ensureMathJaxLoaded(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.MathJax?.typesetPromise || window.MathJax?.tex2chtml) {
+    return Promise.resolve(true);
+  }
+  if (!mathJaxLoadPromise) {
+    if (!window.MathJax) {
+      (window as unknown as { MathJax?: Record<string, unknown> }).MathJax = {
+        tex: {
+          inlineMath: [['$', '$'], ['\\(', '\\)']],
+          displayMath: [['$$', '$$'], ['\\[', '\\]']],
+          processEscapes: true,
+        },
+        options: {
+          skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
+        },
+        startup: {
+          typeset: false,
+        },
+      };
+    }
+    mathJaxLoadPromise = injectScriptOnce(
+      'elimika-mathjax-js',
+      'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js'
+    ).then(async (ok) => {
+      if (!ok) return false;
+      try {
+        if (window.MathJax?.startup?.promise) {
+          await window.MathJax.startup.promise;
+        }
+      } catch {
+        // ignore startup error
+      }
+      return Boolean(window.MathJax?.typesetPromise || window.MathJax?.tex2chtml);
+    });
+  }
+  return mathJaxLoadPromise;
 }
 
 const SUPERSCRIPT_MAP: Record<string, string> = {
@@ -397,51 +514,85 @@ export function renderMathTextToHtml(raw: string): string {
 }
 
 /**
- * Triggers both KaTeX auto-render and MathJax 3 typesetting on a DOM container.
+ * Triggers lightweight KaTeX auto-render (loaded lazily on demand) on a DOM container
+ * only when the container actually contains undelimited/delimited math markers.
  */
 export function typesetMathInElement(element: HTMLElement | null): void {
   if (!element || typeof window === 'undefined') return;
+  const txt = element.textContent || '';
+  const hasMathDelimiters =
+    txt.includes('$') || txt.includes('\\(') || txt.includes('\\[');
+  if (!hasMathDelimiters) return;
 
-  if (window.renderMathInElement) {
-    try {
-      window.renderMathInElement(element, {
-        delimiters: [
-          { left: '$$', right: '$$', display: true },
-          { left: '\\[', right: '\\]', display: true },
-          { left: '$', right: '$', display: false },
-          { left: '\\(', right: '\\)', display: false },
-        ],
-        throwOnError: false,
-      });
-    } catch {
-      // ignore katex error
+  const runTypeset = () => {
+    if (!element.isConnected) return;
+    if (window.renderMathInElement) {
+      try {
+        window.renderMathInElement(element, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+          ],
+          throwOnError: false,
+        });
+        return;
+      } catch {
+        // ignore katex error
+      }
     }
-  }
+    if (window.MathJax?.typesetPromise) {
+      window.MathJax.typesetPromise([element]).catch(() => {
+        // ignore mathjax error
+      });
+    }
+  };
 
-  if (window.MathJax?.typesetPromise) {
-    window.MathJax.typesetPromise([element]).catch(() => {
-      // ignore mathjax error
+  if (window.renderMathInElement || window.MathJax?.typesetPromise) {
+    runTypeset();
+  } else {
+    void ensureKatexLoaded().then((ok) => {
+      if (ok) runTypeset();
     });
   }
 }
 
 /**
- * Reusable React component that renders any text/question/option/explanation
- * with automatic MathJax & KaTeX formatting.
+ * Memoized React component that renders any text/question/option/explanation
+ * with automatic on-demand KaTeX formatting (zero startup overhead on non-math pages).
  */
 export const MathText: React.FC<{
   text: string;
   className?: string;
   as?: 'span' | 'div';
-}> = ({ text, className = '', as = 'span' }) => {
+}> = React.memo(({ text, className = '', as = 'span' }) => {
   const ref = useRef<HTMLElement | null>(null);
-  const html = renderMathTextToHtml(text);
+  const [katexTick, setKatexTick] = useState(0);
+
+  const html = useMemo(() => renderMathTextToHtml(text), [text, katexTick]);
 
   useEffect(() => {
+    const hasDelimiters =
+      html.includes('$') || html.includes('\\(') || html.includes('\\[');
+    if (!hasDelimiters) return;
+
+    if (!window.katex?.renderToString) {
+      let active = true;
+      void ensureKatexLoaded().then((ok) => {
+        if (ok && active) {
+          setKatexTick((n) => n + 1);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     if (ref.current) {
       typesetMathInElement(ref.current);
     }
-  }, [text]);
+  }, [html]);
 
   return React.createElement(as, {
     ref: (el: HTMLElement | null) => {
@@ -450,7 +601,7 @@ export const MathText: React.FC<{
     className,
     dangerouslySetInnerHTML: { __html: html },
   });
-};
+});
 
 // ============================================================================
 // MATHJAX-STYLE 2D CANVAS TYPESETTER FOR WHITE-BACKGROUND PDF EXPORT

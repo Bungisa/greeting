@@ -1,5 +1,5 @@
 import { QuizItem } from '../data/curriculumData';
-import { FULL_EXTRACTED_TEXTBOOK_BANK } from '../data/extractedTextbookExerciseBank';
+import { getLoadedTextbookBank, loadTextbookBank } from '../data/textbookBankLoader';
 
 export interface StoredTextbookQuestion {
   id: string;
@@ -184,60 +184,73 @@ export function computeQuestionTemplateSkeleton(questionText: string): string {
     .slice(0, 180);
 }
 
-const BUILTIN_EXTRACTED_BANK: StoredTextbookQuestion[] = FULL_EXTRACTED_TEXTBOOK_BANK.map(
-  (seed) => ({
-    id: seed.id,
-    signature: computeQuestionSignature(seed.question),
-    cls: seed.cls,
-    subject: seed.subject,
-    topic: seed.topic,
-    subTopic: seed.subTopic,
-    question: seed.question,
-    options: [...seed.options],
-    correctIndex: seed.correctIndex,
-    explanation: seed.explanation,
-    hint: seed.hint,
-    sourceRef: `📘 ${seed.textbookTitle} — ${seed.exerciseRef}`,
-    textbookTitle: seed.textbookTitle,
-    createdAt: '2026-10-30',
-    isMultipleChoice: seed.isMultipleChoice,
-  })
-);
+let _cachedBuiltinBank: StoredTextbookQuestion[] | null = null;
+let _cachedUploadedClassSubjectKeys: Set<string> | null = null;
+let _cachedUploadedSubjectKeys: Set<string> | null = null;
 
-const UPLOADED_CLASS_SUBJECT_KEYS = new Set<string>(
-  BUILTIN_EXTRACTED_BANK.map((q) => normalizeClassSubjectKey(q.cls, q.subject))
-);
+function ensureBuiltinBankInitialized(): StoredTextbookQuestion[] {
+  if (_cachedBuiltinBank) return _cachedBuiltinBank;
 
-const UPLOADED_SUBJECT_KEYS = new Set<string>(
-  BUILTIN_EXTRACTED_BANK.map((q) => normalizeClassSubjectKey(q.cls, q.subject).split('::')[1])
-);
-
-export function isUploadedTextbookSubject(subject: string, cls?: string): boolean {
-  if (cls && cls.trim()) {
-    return UPLOADED_CLASS_SUBJECT_KEYS.has(normalizeClassSubjectKey(cls, subject));
+  const rawBank = getLoadedTextbookBank();
+  if (rawBank.length === 0) {
+    // Trigger background lazy load without locking an empty cache
+    void loadTextbookBank();
+    if (!_cachedUploadedClassSubjectKeys) _cachedUploadedClassSubjectKeys = new Set<string>();
+    if (!_cachedUploadedSubjectKeys) _cachedUploadedSubjectKeys = new Set<string>();
+    return [];
   }
-  const normSub = normalizeClassSubjectKey('Form 1', subject).split('::')[1];
-  return UPLOADED_SUBJECT_KEYS.has(normSub);
-}
 
-export function loadStoredQuestionBank(): StoredTextbookQuestion[] {
   const combined: StoredTextbookQuestion[] = [];
   const seenKeys = new Set<string>();
+  const classSubKeys = new Set<string>();
+  const subKeys = new Set<string>();
 
-  for (const item of BUILTIN_EXTRACTED_BANK) {
-    if (!item || !item.question) continue;
-    const sig = computeQuestionSignature(item.question);
+  for (const seed of rawBank) {
+    if (!seed || !seed.question) continue;
+    const sig = computeQuestionSignature(seed.question);
     if (!sig || sig.length < 8) continue;
-    const key = `${normalizeClassSubjectKey(item.cls, item.subject)}::${sig}`;
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
+    const csKey = normalizeClassSubjectKey(seed.cls, seed.subject);
+    classSubKeys.add(csKey);
+    subKeys.add(csKey.split('::')[1]);
+    const dedupKey = `${csKey}::${sig}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
     combined.push({
-      ...item,
+      id: seed.id,
       signature: sig,
+      cls: seed.cls,
+      subject: seed.subject,
+      topic: seed.topic,
+      subTopic: seed.subTopic,
+      question: seed.question,
+      options: [...seed.options],
+      correctIndex: seed.correctIndex,
+      explanation: seed.explanation,
+      hint: seed.hint,
+      sourceRef: `📘 ${seed.textbookTitle} — ${seed.exerciseRef}`,
+      textbookTitle: seed.textbookTitle,
+      createdAt: '2026-10-30',
+      isMultipleChoice: seed.isMultipleChoice,
     });
   }
 
+  _cachedBuiltinBank = combined;
+  _cachedUploadedClassSubjectKeys = classSubKeys;
+  _cachedUploadedSubjectKeys = subKeys;
   return combined;
+}
+
+export function isUploadedTextbookSubject(subject: string, cls?: string): boolean {
+  ensureBuiltinBankInitialized();
+  if (cls && cls.trim()) {
+    return _cachedUploadedClassSubjectKeys!.has(normalizeClassSubjectKey(cls, subject));
+  }
+  const normSub = normalizeClassSubjectKey('Form 1', subject).split('::')[1];
+  return _cachedUploadedSubjectKeys!.has(normSub);
+}
+
+export function loadStoredQuestionBank(): StoredTextbookQuestion[] {
+  return ensureBuiltinBankInitialized();
 }
 
 export function saveStoredQuestionBank(items: StoredTextbookQuestion[]): void {
