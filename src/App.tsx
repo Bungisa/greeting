@@ -721,10 +721,10 @@ const MohaChatInputDock = React.memo<MohaChatInputDockProps>(
     };
 
     return (
-      <div className="shrink-0 bg-white border-t border-slate-200 px-3 sm:px-5 py-2">
+      <div className="shrink-0 elimika-glass-panel border-t border-slate-200/80 dark:border-slate-800/80 px-3 sm:px-5 py-2">
         <div className="flex items-center gap-1.5">
           <label
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer shrink-0"
+            className="p-2 rounded-xl elimika-glass-card text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
             title="Attach PDF or Photo"
           >
             <Camera className="w-4 h-4" />
@@ -738,7 +738,7 @@ const MohaChatInputDock = React.memo<MohaChatInputDockProps>(
           <button
             type="button"
             onClick={onVoiceDictation}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer shrink-0"
+            className="p-2 rounded-xl elimika-glass-card text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
             title="Voice Input"
           >
             <Mic className="w-4 h-4" />
@@ -755,7 +755,7 @@ const MohaChatInputDock = React.memo<MohaChatInputDockProps>(
               }
             }}
             placeholder="Ask a question..."
-            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 focus:border-violet-600 focus:outline-none text-xs sm:text-sm font-medium bg-white"
+            className="flex-1 px-3 py-2 rounded-xl elimika-glass-panel focus:border-violet-600 focus:outline-none text-xs sm:text-sm font-medium bg-transparent text-slate-900 dark:text-white"
           />
           <button
             type="button"
@@ -4875,7 +4875,32 @@ export default function App() {
   }, [activePage, mohaViewMode, tsClass, mohaActiveClass, tsSubject, mohaActiveSubject, activeSiteResources, extractedBookChaptersMap]);
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors">
+    <div className="relative min-h-screen w-full max-w-full overflow-x-hidden flex flex-col elimika-home-bg text-[var(--text-primary)] transition-colors">
+      {/* ==================== GLOBAL CALM COOL MATH-BOARD & ARCHITECTURAL GRID BACKDROP (APPLIED THROUGHOUT APP) ==================== */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none bg-gradient-to-b from-[#DBEAFE] via-[#EFF6FF] to-[#F8FAFC] dark:from-[#060b16] dark:via-[#0b1325] dark:to-[#070c18] print:hidden"
+        aria-hidden="true"
+      >
+        {/* Soft Cool Ambient Glows */}
+        <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/12 blur-3xl" />
+        <div className="absolute top-1/3 -right-28 w-96 h-96 rounded-full bg-blue-400/15 dark:bg-indigo-500/12 blur-3xl" />
+        <div className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-teal-500/10 blur-3xl" />
+
+        {/* Clean Mathematical Coordinate Board Grid */}
+        <div
+          className="absolute inset-0 opacity-[0.42] dark:opacity-[0.22]"
+          style={{
+            backgroundImage: `
+              linear-gradient(to right, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+              linear-gradient(to bottom, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+              linear-gradient(to right, rgba(37, 99, 235, 0.2) 1px, transparent 1px),
+              linear-gradient(to bottom, rgba(37, 99, 235, 0.2) 1px, transparent 1px)
+            `,
+            backgroundSize: '28px 28px, 28px 28px, 140px 140px, 140px 140px',
+          }}
+        />
+      </div>
+
       {/* UNIFIED FLOATING TOP GLASS NAVIGATION BAR */}
       {activePage !== 'moha' && activePage !== 'game' && (
       <header className="sticky top-0 z-40 px-3 sm:px-6 pt-2.5 pb-1 transition-colors print:hidden">
@@ -4999,7 +5024,7 @@ export default function App() {
               onClick={() => setLegalModalType('privacy')}
               aria-label="Privacy Policy, Terms & Official Info"
               title="Privacy Policy, Terms, Disclaimer & Contact Info"
-              className="h-8 sm:h-9 px-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-400/60 flex items-center gap-1.5 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
+              className="h-8 sm:h-9 px-2.5 rounded-xl elimika-glass-card flex items-center gap-1.5 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               <span className="hidden sm:inline">Policies &amp; Info</span>
@@ -5010,7 +5035,7 @@ export default function App() {
               onClick={() => selectThemeMode(darkMode ? 'light' : 'dark')}
               aria-label={darkMode ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
               title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 hover:border-blue-400 dark:hover:border-amber-400/60 flex items-center justify-center text-[#0A1E5E] dark:text-amber-300 cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl elimika-glass-card flex items-center justify-center text-[#0A1E5E] dark:text-amber-300 cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
             >
               {darkMode ? (
                 <Sun className="w-4 h-4" />
@@ -5034,30 +5059,8 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="relative flex-grow overflow-hidden bg-gradient-to-b from-[#DBEAFE] via-[#EFF6FF] to-[#F8FAFC] dark:from-[#060b16] dark:via-[#0b1325] dark:to-[#070c18] pb-24"
+          className="relative z-10 flex-grow overflow-hidden bg-transparent pb-24"
         >
-          {/* ==================== CALM COOL MATH-BOARD & ARCHITECTURAL GRID BACKDROP ==================== */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
-            {/* Soft Cool Ambient Glows */}
-            <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/12 blur-3xl" />
-            <div className="absolute top-1/3 -right-28 w-96 h-96 rounded-full bg-blue-400/15 dark:bg-indigo-500/12 blur-3xl" />
-            <div className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-teal-500/10 blur-3xl" />
-
-            {/* Clean Mathematical Coordinate Board Grid */}
-            <div
-              className="absolute inset-0 opacity-[0.42] dark:opacity-[0.22]"
-              style={{
-                backgroundImage: `
-                  linear-gradient(to right, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
-                  linear-gradient(to bottom, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
-                  linear-gradient(to right, rgba(37, 99, 235, 0.2) 1px, transparent 1px),
-                  linear-gradient(to bottom, rgba(37, 99, 235, 0.2) 1px, transparent 1px)
-                `,
-                backgroundSize: '28px 28px, 28px 28px, 140px 140px, 140px 140px',
-              }}
-            />
-          </div>
-
           <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-4">
             {/* ==================== CLEAN COLORLESS GLASS HERO BANNER (NO 3D MATH / PLAY GAME BUTTONS) ==================== */}
             <div className="elimika-glass-card relative overflow-hidden rounded-3xl p-4 sm:p-5">
@@ -5550,11 +5553,11 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="flex-grow flex flex-col bg-slate-50 dark:bg-slate-950"
+          className="relative z-10 flex-grow flex flex-col bg-transparent"
         >
           {/* Search Bar Header (Hidden on Final Step Exam Detail View) */}
           {!selectedExamDetail && (
-            <section className="py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+            <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80">
               <div className="max-w-4xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
@@ -5572,7 +5575,7 @@ export default function App() {
 
                 {/* Smart Search + Voice Search */}
                 <div ref={searchBoxContainerRef} className="relative flex-1 max-w-md">
-                  <div className="flex items-center bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 focus-within:border-blue-600 focus-within:bg-white transition-colors">
+                  <div className="flex items-center elimika-glass-card rounded-xl px-3 py-1.5 focus-within:border-blue-600 transition-colors">
                     <Search className="w-4 h-4 text-slate-400 shrink-0 mr-2" />
                     <input
                       type="text"
@@ -5608,7 +5611,7 @@ export default function App() {
                     )}
                     <button
                       onClick={startVoiceSearch}
-                      className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center shrink-0 cursor-pointer"
+                      className="p-1.5 rounded-lg elimika-glass-card text-blue-700 dark:text-sky-300 font-bold text-xs flex items-center shrink-0 cursor-pointer"
                       title="Voice Search"
                     >
                       <Mic className="w-3.5 h-3.5" />
@@ -5623,14 +5626,14 @@ export default function App() {
             <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-4">
               {/* Show Step Navigation Bar ONLY when inside Step 2 or Step 3 List (Hidden on Final Step Exam Detail View) */}
               {step > 1 && !selectedExamDetail && (
-                <div className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200">
+                <div className="flex items-center justify-between gap-2 elimika-glass-panel px-3 py-2 rounded-xl">
                   <nav className="flex items-center gap-1.5 text-xs font-bold text-slate-500 overflow-x-auto">
                     <button
                       onClick={() => {
                         setSelectedExamDetail(null);
                         setStep(1);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg elimika-glass-card text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       All Classes
                     </button>
@@ -5643,7 +5646,7 @@ export default function App() {
                         }
                       }}
                       className={`px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                        step === 2 ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-800'
+                        step === 2 ? 'bg-blue-600 text-white' : 'elimika-glass-card text-blue-800 dark:text-sky-300'
                       }`}
                     >
                       {selectedClass || 'Subject'}
@@ -5662,8 +5665,8 @@ export default function App() {
 
               {/* Network Error Banner */}
               {syncStatus === 'error' && (
-                <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-rose-900">Unable to sync online papers.</span>
+                <div className="p-4 elimika-glass-panel rounded-xl flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-rose-900 dark:text-rose-300">Unable to sync online papers.</span>
                   <button
                     onClick={() => fetchSheetData()}
                     className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
@@ -5678,8 +5681,8 @@ export default function App() {
                 <section className="space-y-4">
                   {/* Slim 1-Line Quick Resume Bar */}
                   {savedClass && (
-                    <div className="px-3.5 py-2.5 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between gap-2">
-                      <span className="text-xs sm:text-sm font-bold text-emerald-950 truncate">
+                    <div className="px-3.5 py-2.5 elimika-glass-card rounded-xl flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-bold text-emerald-950 dark:text-emerald-300 truncate">
                         Continue with <strong>{savedClass}</strong>
                       </span>
                       <button
@@ -5692,13 +5695,13 @@ export default function App() {
                   )}
 
                   {/* 1. COMPACT CLASS LEVEL CARD */}
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3.5">
+                  <div className="elimika-glass-panel p-4 rounded-2xl space-y-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-sm sm:text-base font-black text-slate-900">
+                      <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                         Choose Your Class
                       </h2>
 
-                      <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0">
+                      <div className="inline-flex items-center p-0.5 rounded-lg elimika-glass-panel shrink-0">
                         {[
                           { id: 'ALL' as const, label: 'All' },
                           { id: 'Secondary' as const, label: 'Form 1–6' },
@@ -5711,7 +5714,7 @@ export default function App() {
                             className={`px-2.5 py-1 rounded-md font-bold text-xs transition-all cursor-pointer whitespace-nowrap ${
                               classTierFilter === tab.id
                                 ? 'bg-blue-600 text-white'
-                                : 'text-slate-600 hover:text-slate-900'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
                             {tab.label}
@@ -5727,7 +5730,7 @@ export default function App() {
                           <button
                             key={cls}
                             onClick={() => selectClass(cls)}
-                            className="py-3 px-2.5 rounded-xl text-center font-black text-sm transition-all cursor-pointer border bg-slate-50 hover:bg-blue-600 hover:text-white hover:border-blue-600 border-slate-200 text-slate-900 shadow-2xs"
+                            className="py-3 px-2.5 rounded-xl text-center font-black text-sm transition-all cursor-pointer elimika-glass-card hover:bg-blue-600 hover:text-white text-slate-900 dark:text-white"
                           >
                             {cls}
                           </button>
@@ -5737,14 +5740,14 @@ export default function App() {
 
                     {/* Primary School (Standard 1-7) */}
                     {(classTierFilter === 'ALL' || classTierFilter === 'Primary') && (
-                      <div className={`grid grid-cols-3 sm:grid-cols-7 gap-2 ${classTierFilter === 'ALL' ? 'pt-2 border-t border-slate-100' : ''}`}>
+                      <div className={`grid grid-cols-3 sm:grid-cols-7 gap-2 ${classTierFilter === 'ALL' ? 'pt-2 border-t border-slate-200/60 dark:border-slate-700/60' : ''}`}>
                         {['Standard 1', 'Standard 2', 'Standard 3', 'Standard 4', 'Standard 5', 'Standard 6', 'Standard 7'].map((cls) => {
                           const shortLabel = cls.replace('Standard ', 'Std ');
                           return (
                             <button
                               key={cls}
                               onClick={() => selectClass(cls)}
-                              className="py-2.5 px-2 rounded-xl text-center font-bold text-xs sm:text-sm transition-all cursor-pointer border bg-slate-50 hover:bg-blue-600 hover:text-white hover:border-blue-600 border-slate-200 text-slate-900 shadow-2xs"
+                              className="py-2.5 px-2 rounded-xl text-center font-bold text-xs sm:text-sm transition-all cursor-pointer elimika-glass-card hover:bg-blue-600 hover:text-white text-slate-900 dark:text-white"
                             >
                               {shortLabel}
                             </button>
@@ -5759,16 +5762,16 @@ export default function App() {
               {/* STEP 2: CHOOSE SUBJECT */}
               {step === 2 && (
                 <section className="space-y-5">
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                      Select Subject — <span className="text-blue-600">{selectedClass}</span>
+                  <div className="elimika-glass-panel p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+                      Select Subject — <span className="text-blue-600 dark:text-sky-400">{selectedClass}</span>
                     </h2>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => copyShareableSubjectLink(selectedClass)}
-                        className="px-3 py-2 rounded-xl font-bold text-xs border border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="px-3 py-2 rounded-xl font-bold text-xs elimika-glass-card text-blue-900 dark:text-sky-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         title="Copy direct shareable link for this class"
                       >
                         📲 Share Class
@@ -5781,15 +5784,15 @@ export default function App() {
                       <button
                         key={name}
                         onClick={() => selectSubject(name)}
-                        className="p-4 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-500 rounded-2xl text-left shadow-sm flex items-center justify-between transition-colors group cursor-pointer"
+                        className="p-4 elimika-glass-card rounded-2xl text-left flex items-center justify-between transition-colors group cursor-pointer"
                       >
                         <div className="flex items-center gap-3">
                           <span className="text-2xl">{getSubjectIcon(name)}</span>
                           <div>
-                            <span className="block text-base font-bold text-slate-900 group-hover:text-blue-700">
+                            <span className="block text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300">
                               {name}
                             </span>
-                            <span className="text-xs font-medium text-slate-500 tabular-nums">
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                               {count} {count === 1 ? 'paper' : 'papers'} · Read, Download &amp; Solution
                             </span>
                           </div>
@@ -5832,12 +5835,12 @@ export default function App() {
                         </div>
 
                         {/* First-Page / Cover Preview (with clean fallback banner) */}
-                        <div className="bg-slate-50 p-4 sm:p-6 text-center border-b border-slate-200 flex flex-col items-center justify-center">
+                        <div className="elimika-glass-panel p-4 sm:p-6 text-center border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col items-center justify-center">
                           {getDocCoverImageUrl(selectedExamDetail) ? (
                             <img
                               src={getDocCoverImageUrl(selectedExamDetail) || ''}
                               alt={cleanShareDocTitle(selectedExamDetail.title)}
-                              className="max-h-72 sm:max-h-80 w-auto object-contain rounded-xl border border-slate-200 shadow-sm bg-white"
+                              className="max-h-72 sm:max-h-80 w-auto object-contain rounded-xl border border-slate-200/80 shadow-sm elimika-glass-card"
                               loading="eager"
                             />
                           ) : (
@@ -5861,7 +5864,7 @@ export default function App() {
                         {/* Exam Information & Two Options (Paper in PDF + Marking Scheme) */}
                         <div className="p-5 sm:p-6 space-y-4">
                           <div className="space-y-1.5">
-                            <h2 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
+                            <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">
                               {cleanShareDocTitle(selectedExamDetail.title)}
                             </h2>
                             <div className="text-xs font-semibold text-slate-500 flex flex-wrap items-center gap-2">
@@ -5873,7 +5876,7 @@ export default function App() {
                             </div>
                           </div>
 
-                          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                          <div className="elimika-glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
                             <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                               Select an option to open in Full Screen &amp; Download:
                             </div>
@@ -5907,7 +5910,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => shareLibraryDocument(selectedExamDetail)}
-                                className="w-full px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                                className="w-full px-4 py-2.5 rounded-xl elimika-glass-card text-slate-800 dark:text-slate-100 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
                               >
                                 <span>📲 Share Link</span>
                               </button>
@@ -5950,15 +5953,15 @@ export default function App() {
                             <div className="text-xs font-black uppercase tracking-wider text-slate-500 px-1">
                               RECOMMENDED
                             </div>
-                            <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
+                            <div className="elimika-glass-panel rounded-2xl divide-y divide-slate-200/60 dark:divide-slate-700/60 overflow-hidden">
                               {fallbackOthers.map((rec) => (
                                 <button
                                   key={rec.id}
                                   type="button"
                                   onClick={() => openExamDetailView(rec)}
-                                  className="w-full p-3.5 sm:p-4 hover:bg-blue-50/60 transition-colors flex items-center justify-between gap-3.5 text-left cursor-pointer group"
+                                  className="w-full p-3.5 sm:p-4 hover:bg-blue-500/10 transition-colors flex items-center justify-between gap-3.5 text-left cursor-pointer group"
                                 >
-                                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0 flex flex-col items-center justify-center p-1 text-center">
+                                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl elimika-glass-card shrink-0 flex flex-col items-center justify-center p-1 text-center">
                                     <span className="text-[7px] sm:text-[8px] font-black leading-none text-blue-600 uppercase">
                                       SOLVING
                                     </span>
@@ -5974,7 +5977,7 @@ export default function App() {
                                   </div>
 
                                   <div className="flex-1 min-w-0">
-                                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-700 line-clamp-2 leading-snug">
+                                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300 line-clamp-2 leading-snug">
                                       {rec.title}
                                     </h4>
                                     <div className="text-[11px] font-medium text-slate-500 mt-1">
@@ -5993,10 +5996,10 @@ export default function App() {
                   ) : (
                     /* ==================== EXAMS LIST VIEW (CLICKING AN EXAM OPENS EXAM DETAIL VIEW) ==================== */
                     <>
-                      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                      <div className="elimika-glass-panel p-4 rounded-2xl space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
-                            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                               {searchQuery.trim().length > 0
                                 ? `Search Results for "${searchQuery}"`
                                 : `${selectedClass} · ${selectedSubject} (${filteredPapers.length})`}
@@ -6028,8 +6031,8 @@ export default function App() {
                       </div>
 
                       {paginatedPapers.length === 0 ? (
-                        <div className="py-10 text-center bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-                          <h4 className="font-bold text-slate-800">
+                        <div className="py-10 text-center elimika-glass-panel rounded-2xl p-6 space-y-3">
+                          <h4 className="font-bold text-slate-800 dark:text-white">
                             No {selectedCategory !== 'ALL' ? selectedCategory : ''} papers found for{' '}
                             {selectedYear !== 'ALL' ? selectedYear : 'this selection'} yet.
                           </h4>
@@ -6067,9 +6070,9 @@ export default function App() {
                               key={p.id}
                               type="button"
                               onClick={() => openExamDetailView(p)}
-                              className="w-full bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 hover:border-blue-500 shadow-xs transition-all flex items-center justify-between gap-3.5 text-left cursor-pointer group"
+                              className="w-full elimika-glass-card p-3.5 sm:p-4 rounded-2xl transition-all flex items-center justify-between gap-3.5 text-left cursor-pointer group"
                             >
-                              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0 flex flex-col items-center justify-center p-1.5 text-center">
+                              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl elimika-glass-panel shrink-0 flex flex-col items-center justify-center p-1.5 text-center">
                                 <span className="text-[8px] sm:text-[9px] font-black leading-none text-blue-600 uppercase tracking-tight">
                                   SOLVING
                                 </span>
@@ -6085,19 +6088,19 @@ export default function App() {
                               </div>
 
                               <div className="flex-1 min-w-0">
-                                <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-blue-700 line-clamp-2 leading-snug">
+                                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300 line-clamp-2 leading-snug">
                                   {p.title}
                                 </h3>
                                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mt-1 tabular-nums">
                                   <span className="font-bold text-blue-600">{p.category}</span>
                                   <span aria-hidden="true">·</span>
-                                  <span className="font-semibold text-slate-700">{p.year}</span>
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">{p.year}</span>
                                   <span aria-hidden="true">·</span>
                                   <span>{p.subject}</span>
                                 </div>
                               </div>
 
-                              <div className="shrink-0 p-2 rounded-xl bg-slate-50 group-hover:bg-blue-50 text-slate-400 group-hover:text-blue-600 transition-colors">
+                              <div className="shrink-0 p-2 rounded-xl elimika-glass-panel text-slate-400 group-hover:text-blue-600 transition-colors">
                                 <ChevronRight className="w-5 h-5" />
                               </div>
                             </button>
@@ -6107,21 +6110,21 @@ export default function App() {
 
                       {/* Pagination */}
                       {filteredPapers.length > CONFIG.ITEMS_PER_PAGE && (
-                        <div className="flex items-center justify-between bg-white p-3 rounded-2xl border border-slate-200">
+                        <div className="flex items-center justify-between elimika-glass-panel p-3 rounded-2xl">
                           <button
                             disabled={page === 1}
                             onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            className="px-3.5 py-2 text-xs font-bold border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                            className="px-3.5 py-2 text-xs font-bold elimika-glass-card rounded-xl text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
                           >
                             Previous
                           </button>
-                          <span className="text-xs font-bold text-slate-600 tabular-nums">
+                          <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
                             Page {page} of {totalPages}
                           </span>
                           <button
                             disabled={page === totalPages}
                             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            className="px-3.5 py-2 text-xs font-bold border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                            className="px-3.5 py-2 text-xs font-bold elimika-glass-card rounded-xl text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
                           >
                             Next
                           </button>
@@ -6144,10 +6147,10 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="flex-grow bg-slate-50 min-h-screen pb-24"
+          className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
         >
           {!selectedBookDetail && (
-            <section className="py-3.5 bg-white border-b border-slate-200">
+            <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80">
               <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5">
@@ -6170,7 +6173,7 @@ export default function App() {
                       value={booksSearchQuery}
                       onChange={(e) => setBooksSearchQuery(e.target.value)}
                       placeholder="Search textbook or subject..."
-                      className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 focus:border-emerald-600 focus:outline-none text-xs sm:text-sm font-medium bg-slate-50"
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl elimika-glass-card focus:border-emerald-600 focus:outline-none text-xs sm:text-sm font-medium bg-transparent text-slate-900 dark:text-white"
                     />
                     <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2" />
                   </div>
@@ -6194,7 +6197,7 @@ export default function App() {
                           setBooksPageLevel('Secondary');
                         }
                       }}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold text-xs cursor-pointer focus:outline-none focus:border-emerald-600"
+                      className="px-3 py-1.5 rounded-xl elimika-glass-card bg-transparent text-slate-900 dark:text-white font-bold text-xs cursor-pointer focus:outline-none focus:border-emerald-600"
                     >
                       <option value="ALL">All Classes (Std 1 – Form 6)</option>
                       <optgroup label="Secondary (Form 1–6)">
@@ -6209,7 +6212,7 @@ export default function App() {
                       </optgroup>
                     </select>
 
-                    <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+                    <div className="inline-flex items-center p-0.5 rounded-lg elimika-glass-panel">
                       {(['ALL', 'Secondary', 'Primary', 'Advanced'] as const).map((lvl) => (
                         <button
                           key={lvl}
@@ -6220,7 +6223,7 @@ export default function App() {
                           className={`px-2.5 py-1 rounded-md font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                             booksPageLevel === lvl
                               ? 'bg-emerald-600 text-white'
-                              : 'text-slate-600 hover:text-slate-900'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           {lvl === 'ALL' ? 'All' : lvl === 'Primary' ? 'Primary' : lvl === 'Secondary' ? 'O-Level' : 'A-Level'}
@@ -6234,7 +6237,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowUpcomingBooks((prev) => !prev)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg elimika-glass-card text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer"
                       >
                         {showUpcomingBooks ? 'Hide Request List' : `+ Request Book (${upcomingPlaceholderBooks.length})`}
                       </button>
@@ -6272,12 +6275,12 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="bg-slate-50 p-4 sm:p-6 text-center border-b border-slate-200 flex flex-col items-center justify-center">
+                  <div className="elimika-glass-panel p-4 sm:p-6 text-center border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col items-center justify-center">
                     {getDocCoverImageUrl(selectedBookDetail) ? (
                       <img
                         src={getDocCoverImageUrl(selectedBookDetail) || ''}
                         alt={cleanShareDocTitle(selectedBookDetail.title)}
-                        className="max-h-72 sm:max-h-80 w-auto object-contain rounded-xl border border-slate-200 shadow-sm bg-white"
+                        className="max-h-72 sm:max-h-80 w-auto object-contain rounded-xl border border-slate-200/80 shadow-sm elimika-glass-card"
                         loading="eager"
                       />
                     ) : (
@@ -6300,7 +6303,7 @@ export default function App() {
 
                   <div className="p-5 sm:p-6 space-y-4">
                     <div className="space-y-1.5">
-                      <h2 className="text-lg sm:text-xl font-black text-slate-900 leading-snug flex items-center gap-2">
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug flex items-center gap-2">
                         <span>{getSubjectIcon(selectedBookDetail.subject)}</span>
                         <span>{cleanShareDocTitle(selectedBookDetail.title)}</span>
                       </h2>
@@ -6315,11 +6318,11 @@ export default function App() {
                       </div>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       Read online in full screen, download PDF to your device, or share <strong>{selectedBookDetail.title}</strong> with students and teachers for free.
                     </p>
 
-                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="elimika-glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
                       <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                         Choose an option for this textbook:
                       </div>
@@ -6358,7 +6361,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => shareLibraryDocument(selectedBookDetail)}
-                          className="w-full px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl elimika-glass-card text-slate-800 dark:text-slate-100 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
                         >
                           <span>📲 Share Link</span>
                         </button>
@@ -6399,15 +6402,15 @@ export default function App() {
                       <div className="text-xs font-black uppercase tracking-wider text-slate-500 px-1">
                         RECOMMENDED TEXTBOOKS
                       </div>
-                      <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
+                      <div className="elimika-glass-panel rounded-2xl divide-y divide-slate-200/60 dark:divide-slate-700/60 overflow-hidden">
                         {recommendedBooks.map((rec) => (
                           <button
                             key={rec.id}
                             type="button"
                             onClick={() => openBookDetailView(rec)}
-                            className="w-full p-3.5 sm:p-4 hover:bg-emerald-50/60 transition-colors flex items-center justify-between gap-3.5 text-left cursor-pointer group"
+                            className="w-full p-3.5 sm:p-4 hover:bg-emerald-500/10 transition-colors flex items-center justify-between gap-3.5 text-left cursor-pointer group"
                           >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0 flex flex-col items-center justify-center p-1 text-center">
+                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl elimika-glass-card shrink-0 flex flex-col items-center justify-center p-1 text-center">
                               <span className="text-[7px] sm:text-[8px] font-black leading-none text-emerald-700 uppercase">
                                 TIE
                               </span>
@@ -6423,7 +6426,7 @@ export default function App() {
                             </div>
 
                             <div className="flex-1 min-w-0">
-                              <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-700 line-clamp-2 leading-snug">
+                              <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 line-clamp-2 leading-snug">
                                 {getSubjectIcon(rec.subject)} {rec.title}
                               </h4>
                               <div className="text-[11px] font-medium text-slate-500 mt-1">
@@ -6443,8 +6446,8 @@ export default function App() {
               /* ==================== CLEAN TEXTBOOKS LIST VIEW ==================== */
               <>
                 {availableUploadedBooks.length === 0 ? (
-                  <div className="py-10 text-center bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-                    <h3 className="text-base font-bold text-slate-900">
+                  <div className="py-10 text-center elimika-glass-panel rounded-2xl p-6 space-y-3">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
                       No uploaded TIE PDF Books match this filter yet
                     </h3>
                     <p className="text-xs text-slate-500 max-w-md mx-auto">
@@ -6483,9 +6486,9 @@ export default function App() {
                         key={p.id}
                         type="button"
                         onClick={() => openBookDetailView(p)}
-                        className="w-full bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 hover:border-emerald-500 shadow-xs transition-all flex items-center justify-between gap-3.5 text-left cursor-pointer group"
+                        className="w-full elimika-glass-card p-3.5 sm:p-4 rounded-2xl transition-all flex items-center justify-between gap-3.5 text-left cursor-pointer group"
                       >
-                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0 flex flex-col items-center justify-center p-1.5 text-center">
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl elimika-glass-panel shrink-0 flex flex-col items-center justify-center p-1.5 text-center">
                           <span className="text-[8px] sm:text-[9px] font-black leading-none text-emerald-700 uppercase tracking-tight">
                             OFFICIAL
                           </span>
@@ -6501,13 +6504,13 @@ export default function App() {
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-emerald-700 line-clamp-2 leading-snug">
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 line-clamp-2 leading-snug">
                             {getSubjectIcon(p.subject)} {p.title}
                           </h3>
                           <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mt-1 tabular-nums">
                             <span className="font-bold text-emerald-700">{p.category}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-slate-700">{p.form}</span>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">{p.form}</span>
                             <span aria-hidden="true">·</span>
                             <span>{p.subject}</span>
                             <span aria-hidden="true">·</span>
@@ -6515,7 +6518,7 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="shrink-0 p-2 rounded-xl bg-slate-50 group-hover:bg-emerald-50 text-slate-400 group-hover:text-emerald-600 transition-colors">
+                        <div className="shrink-0 p-2 rounded-xl elimika-glass-panel text-slate-400 group-hover:text-emerald-600 transition-colors">
                           <ChevronRight className="w-5 h-5" />
                         </div>
                       </button>
@@ -6524,9 +6527,9 @@ export default function App() {
                 )}
 
                 {upcomingPlaceholderBooks.length > 0 && showUpcomingBooks && (
-                  <div className="space-y-3 pt-4 border-t border-slate-200">
+                  <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-slate-700/60">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-black text-slate-700">
+                      <h3 className="text-sm font-black text-slate-700 dark:text-slate-200">
                         ⏳ Upcoming TIE Curriculum Books — Coming Soon ({upcomingPlaceholderBooks.length})
                       </h3>
                       <button
@@ -6541,13 +6544,13 @@ export default function App() {
                       {upcomingPlaceholderBooks.map((p) => (
                         <article
                           key={p.id}
-                          className="bg-white/80 p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-3"
+                          className="elimika-glass-card p-4 rounded-2xl flex items-center justify-between gap-3"
                         >
                           <div className="min-w-0">
                             <div className="text-[11px] font-semibold text-slate-500">
                               {p.form} · {p.subject}
                             </div>
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-800 truncate">
+                            <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-white truncate">
                               {getSubjectIcon(p.subject)} {p.title}
                             </h4>
                           </div>
@@ -6555,7 +6558,7 @@ export default function App() {
                             href={getRequestPaperWhatsAppUrl(p.form, p.subject, p.title)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[11px] whitespace-nowrap shrink-0"
+                            className="px-3 py-1.5 rounded-xl elimika-glass-card text-amber-900 dark:text-amber-300 font-bold text-[11px] whitespace-nowrap shrink-0"
                           >
                             📩 Request Book
                           </a>
@@ -6578,10 +6581,10 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="flex-grow bg-slate-50 min-h-screen pb-24"
+          className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
         >
           {!selectedSyllabusDetail && (
-            <section className="py-3.5 bg-white border-b border-slate-200">
+            <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80">
               <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5">
@@ -6604,14 +6607,14 @@ export default function App() {
                       value={syllabusSearchQuery}
                       onChange={(e) => setSyllabusSearchQuery(e.target.value)}
                       placeholder="Search syllabus subject..."
-                      className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 focus:border-amber-500 focus:outline-none text-xs sm:text-sm font-medium bg-slate-50"
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl elimika-glass-card focus:border-amber-500 focus:outline-none text-xs sm:text-sm font-medium bg-transparent text-slate-900 dark:text-white"
                     />
                     <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2" />
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+                  <div className="inline-flex items-center p-0.5 rounded-lg elimika-glass-panel">
                     {(['ALL', 'Secondary', 'Primary', 'Advanced'] as const).map((lvl) => (
                       <button
                         key={lvl}
@@ -6619,7 +6622,7 @@ export default function App() {
                         className={`px-2.5 py-1 rounded-md font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                           syllabusPageLevel === lvl
                             ? 'bg-amber-500 text-slate-950'
-                            : 'text-slate-600 hover:text-slate-900'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         {lvl === 'ALL' ? 'All Levels' : lvl === 'Primary' ? 'Primary' : lvl === 'Secondary' ? 'O-Level' : 'A-Level'}
@@ -6632,7 +6635,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowUpcomingSyllabuses((prev) => !prev)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg elimika-glass-card text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer"
                       >
                         {showUpcomingSyllabuses ? 'Hide Request List' : `+ Request Syllabus (${upcomingPlaceholderSyllabuses.length})`}
                       </button>
@@ -6671,12 +6674,12 @@ export default function App() {
                   </div>
 
                   {/* First-Page / Cover Preview (with clean fallback banner) */}
-                  <div className="bg-slate-50 p-4 sm:p-6 text-center border-b border-slate-200 flex flex-col items-center justify-center">
+                  <div className="elimika-glass-panel p-4 sm:p-6 text-center border-b border-slate-200/70 dark:border-slate-800/70 flex flex-col items-center justify-center">
                     {getDocCoverImageUrl(selectedSyllabusDetail) ? (
                       <img
                         src={getDocCoverImageUrl(selectedSyllabusDetail) || ''}
                         alt={cleanShareDocTitle(selectedSyllabusDetail.title)}
-                        className="max-h-72 sm:max-h-80 w-auto object-contain rounded-xl border border-slate-200 shadow-sm bg-white"
+                        className="max-h-72 sm:max-h-80 w-auto object-contain rounded-xl border border-slate-200/80 shadow-sm elimika-glass-card"
                         loading="eager"
                       />
                     ) : (
@@ -6684,13 +6687,13 @@ export default function App() {
                         <div className="text-3xl sm:text-4xl font-black tracking-tight text-amber-600 leading-none uppercase">
                           OFFICIAL TIE
                         </div>
-                        <div className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 leading-none uppercase mt-1">
+                        <div className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white leading-none uppercase mt-1">
                           SYLLABUS
                         </div>
                         <div className="mt-3 px-6 py-2.5 sm:py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-black text-2xl sm:text-4xl uppercase tracking-tight shadow-sm w-full max-w-md">
                           {selectedSyllabusDetail.form}
                         </div>
-                        <div className="mt-2.5 text-xs sm:text-sm font-extrabold text-amber-800">
+                        <div className="mt-2.5 text-xs sm:text-sm font-extrabold text-amber-800 dark:text-amber-400">
                           Competence-Based Curriculum · {selectedSyllabusDetail.subject}
                         </div>
                       </>
@@ -6700,14 +6703,14 @@ export default function App() {
                   {/* Syllabus Information & Action Options (Read, Download, Share) */}
                   <div className="p-5 sm:p-6 space-y-4">
                     <div className="space-y-1.5">
-                      <h2 className="text-lg sm:text-xl font-black text-slate-900 leading-snug flex items-center gap-2">
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug flex items-center gap-2">
                         <span>{getSubjectIcon(selectedSyllabusDetail.subject)}</span>
                         <span>{cleanShareDocTitle(selectedSyllabusDetail.title)}</span>
                       </h2>
                       <div className="text-xs font-semibold text-slate-500 flex flex-wrap items-center gap-2">
                         <span>📅 {selectedSyllabusDetail.year}</span>
                         <span>•</span>
-                        <span className="text-amber-800 font-bold">{selectedSyllabusDetail.category}</span>
+                        <span className="text-amber-800 dark:text-amber-400 font-bold">{selectedSyllabusDetail.category}</span>
                         <span>•</span>
                         <span>{selectedSyllabusDetail.subject}</span>
                         <span>•</span>
@@ -6715,11 +6718,11 @@ export default function App() {
                       </div>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       Read online in full screen, download PDF to your device, or share <strong>{selectedSyllabusDetail.title}</strong> with teachers and students for free.
                     </p>
 
-                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="elimika-glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
                       <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                         Choose an option for this syllabus:
                       </div>
@@ -6774,7 +6777,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => shareLibraryDocument(selectedSyllabusDetail)}
-                          className="w-full px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl elimika-glass-card text-slate-800 dark:text-slate-100 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
                         >
                           <span>📲 Share Link</span>
                         </button>
@@ -6804,19 +6807,19 @@ export default function App() {
                       <div className="text-xs font-black uppercase tracking-wider text-slate-500 px-1">
                         RECOMMENDED SYLLABUSES
                       </div>
-                      <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
+                      <div className="elimika-glass-panel rounded-2xl divide-y divide-slate-200/60 dark:divide-slate-700/60 overflow-hidden">
                         {recommendedSyllabuses.map((rec) => (
                           <button
                             key={rec.id}
                             type="button"
                             onClick={() => openSyllabusDetailView(rec)}
-                            className="w-full p-3.5 sm:p-4 hover:bg-amber-50/60 transition-colors flex items-center justify-between gap-3.5 text-left cursor-pointer group"
+                            className="w-full p-3.5 sm:p-4 hover:bg-amber-500/10 transition-colors flex items-center justify-between gap-3.5 text-left cursor-pointer group"
                           >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0 flex flex-col items-center justify-center p-1 text-center">
+                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl elimika-glass-card shrink-0 flex flex-col items-center justify-center p-1 text-center">
                               <span className="text-[7px] sm:text-[8px] font-black leading-none text-amber-700 uppercase">
                                 TIE
                               </span>
-                              <span className="text-[7px] sm:text-[8px] font-black leading-none text-slate-900 uppercase mt-0.5">
+                              <span className="text-[7px] sm:text-[8px] font-black leading-none text-slate-900 dark:text-white uppercase mt-0.5">
                                 SYLLABUS
                               </span>
                               <span className="w-full py-0.5 px-1 my-0.5 rounded bg-gradient-to-r from-amber-500 to-orange-600 text-white font-black text-[8px] sm:text-[9px] uppercase tracking-tight truncate">
@@ -6828,7 +6831,7 @@ export default function App() {
                             </div>
 
                             <div className="flex-1 min-w-0">
-                              <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-amber-800 line-clamp-2 leading-snug">
+                              <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-800 dark:group-hover:text-amber-300 line-clamp-2 leading-snug">
                                 {getSubjectIcon(rec.subject)} {rec.title}
                               </h4>
                               <div className="text-[11px] font-medium text-slate-500 mt-1">
@@ -6848,8 +6851,8 @@ export default function App() {
               /* ==================== CLEAN SYLLABUS LIST ONLY (CLICK TO OPEN DETAIL PAGE) ==================== */
               <>
                 {availableUploadedSyllabuses.length === 0 && !showUpcomingSyllabuses ? (
-                  <div className="py-10 text-center bg-white rounded-3xl border border-slate-200 p-6 space-y-3">
-                    <h3 className="text-base font-bold text-slate-900">
+                  <div className="py-10 text-center elimika-glass-panel rounded-3xl p-6 space-y-3">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
                       Official TIE Competence-Based Syllabuses
                     </h3>
                     <p className="text-xs text-slate-500 max-w-md mx-auto">
@@ -6884,14 +6887,14 @@ export default function App() {
                           key={p.id}
                           type="button"
                           onClick={() => openSyllabusDetailView(p)}
-                          className="w-full bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 hover:border-amber-500 shadow-xs transition-all flex items-center justify-between gap-3.5 text-left cursor-pointer group"
+                          className="w-full elimika-glass-card p-3.5 sm:p-4 rounded-2xl transition-all flex items-center justify-between gap-3.5 text-left cursor-pointer group"
                         >
                           {/* Square "TIE SYLLABUS" Badge Thumbnail */}
-                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0 flex flex-col items-center justify-center p-1.5 text-center">
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl elimika-glass-panel shrink-0 flex flex-col items-center justify-center p-1.5 text-center">
                             <span className="text-[8px] sm:text-[9px] font-black leading-none text-amber-700 uppercase tracking-tight">
                               OFFICIAL
                             </span>
-                            <span className="text-[8px] sm:text-[9px] font-black leading-none text-slate-900 uppercase tracking-tight mt-0.5">
+                            <span className="text-[8px] sm:text-[9px] font-black leading-none text-slate-900 dark:text-white uppercase tracking-tight mt-0.5">
                               SYLLABUS
                             </span>
                             <span className="w-full py-0.5 px-1 my-1 rounded bg-gradient-to-r from-amber-500 to-orange-600 text-white font-black text-[9px] sm:text-[10px] uppercase tracking-tight truncate">
@@ -6904,22 +6907,22 @@ export default function App() {
 
                           {/* Syllabus Title & Metadata Only */}
                           <div className="flex-1 min-w-0">
-                            <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-amber-800 line-clamp-2 leading-snug">
+                            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-amber-800 dark:group-hover:text-amber-300 line-clamp-2 leading-snug">
                               {getSubjectIcon(p.subject)} {p.title}
                             </h3>
                             <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mt-1 tabular-nums">
-                              <span className="font-bold text-amber-800">{p.category}</span>
+                              <span className="font-bold text-amber-800 dark:text-amber-400">{p.category}</span>
                               <span aria-hidden="true">·</span>
-                              <span className="font-semibold text-slate-700">{p.form}</span>
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">{p.form}</span>
                               <span aria-hidden="true">·</span>
                               <span>{p.year}</span>
                               <span aria-hidden="true">·</span>
                               <span>{p.subject}</span>
                               <span
-                                className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${
+                                className={`px-1.5 py-0.5 rounded font-bold text-[10px] elimika-glass-card ${
                                   hasUrl
-                                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    ? 'text-emerald-800 dark:text-emerald-300'
+                                    : 'text-amber-800 dark:text-amber-300'
                                 }`}
                               >
                                 {hasUrl ? 'PDF Ready ✓' : 'Coming Soon'}
@@ -6927,7 +6930,7 @@ export default function App() {
                             </div>
                           </div>
 
-                          <div className="shrink-0 p-2 rounded-xl bg-slate-50 group-hover:bg-amber-50 text-slate-400 group-hover:text-amber-700 transition-colors">
+                          <div className="shrink-0 p-2 rounded-xl elimika-glass-panel text-slate-400 group-hover:text-amber-700 transition-colors">
                             <ChevronRight className="w-5 h-5" />
                           </div>
                         </button>
@@ -6949,9 +6952,9 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="tie-print-unlock flex-grow bg-slate-50 min-h-screen pb-24"
+          className="relative z-10 tie-print-unlock flex-grow bg-transparent min-h-screen pb-24"
         >
-          <section className="py-3.5 bg-white border-b border-slate-200 print:hidden">
+          <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 print:hidden">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
@@ -6999,9 +7002,9 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="flex-grow bg-slate-50 min-h-screen pb-24"
+          className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
         >
-          <section className="py-3.5 bg-white border-b border-slate-200 print:hidden">
+          <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 print:hidden">
             <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
@@ -7019,7 +7022,7 @@ export default function App() {
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {/* Class & Subject Selector */}
-                <div className="flex items-center gap-1 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200">
+                <div className="flex items-center gap-1 elimika-glass-card rounded-xl px-2.5 py-1.5">
                   <select
                     value={mohaActiveClass}
                     onChange={(e) => {
@@ -7035,7 +7038,7 @@ export default function App() {
                       setTsTopic(firstChap);
                       setTsSubTopic(firstChap);
                     }}
-                    className="bg-transparent text-slate-900 font-bold focus:outline-none cursor-pointer"
+                    className="bg-transparent text-slate-900 dark:text-white font-bold focus:outline-none cursor-pointer"
                   >
                     {Object.keys(TIE_CURRICULUM_SUBJECTS).map((c) => (
                       <option key={c} value={c}>
@@ -7055,7 +7058,7 @@ export default function App() {
                       setTsTopic(firstChap);
                       setTsSubTopic(firstChap);
                     }}
-                    className="bg-transparent text-teal-700 font-bold focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[180px] truncate"
+                    className="bg-transparent text-teal-700 dark:text-teal-300 font-bold focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[180px] truncate"
                   >
                     {(TIE_CURRICULUM_SUBJECTS[mohaActiveClass] || ['Basic Mathematics']).map((s) => (
                       <option key={s} value={s}>
@@ -7070,10 +7073,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setTeacherStudioOpen((v) => !v)}
-                      className={`px-2.5 py-1.5 rounded-xl font-bold text-[11px] border cursor-pointer whitespace-nowrap ${
+                      className={`px-2.5 py-1.5 rounded-xl font-bold text-[11px] cursor-pointer whitespace-nowrap ${
                         teacherStudioOpen
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
+                          ? 'bg-teal-600 text-white'
+                          : 'elimika-glass-card text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       {teacherStudioOpen ? '✕ Hide Form' : '✏️ Edit Details'}
@@ -7100,15 +7103,15 @@ export default function App() {
 
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 space-y-4">
             {(teacherStudioOpen || !studioPreviewHtml) && (
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="elimika-glass-panel rounded-2xl p-4 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-700/60 pb-3">
                   <div>
-                    <h3 className="text-sm sm:text-base font-black text-slate-900">
+                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                       📋 Lesson Plan Details
                     </h3>
                     <p className="text-xs text-slate-500">
                       Fill in the teacher, topic, and student attendance details below to generate your Lesson Plan for{' '}
-                      <span className="font-bold text-slate-800">
+                      <span className="font-bold text-slate-800 dark:text-slate-100">
                         {mohaActiveClass} • {mohaActiveSubject}
                       </span>
                       .
@@ -7118,7 +7121,7 @@ export default function App() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Teacher&apos;s Name
                     </label>
                     <input
@@ -7126,12 +7129,12 @@ export default function App() {
                       value={tsTeacher}
                       onChange={(e) => setTsTeacher(e.target.value)}
                       placeholder="e.g. Mr. J. Nyerere"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-teal-600 focus:outline-none font-semibold text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                       School Name
                     </label>
                     <input
@@ -7139,12 +7142,12 @@ export default function App() {
                       value={tsSchool}
                       onChange={(e) => setTsSchool(e.target.value)}
                       placeholder="e.g. Azania Secondary School"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-teal-600 focus:outline-none font-semibold text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Main Topic
                     </label>
                     {activeSyllabusTopics.length > 0 && (
@@ -7153,7 +7156,7 @@ export default function App() {
                         onChange={(e) => {
                           if (e.target.value) setTsTopic(e.target.value);
                         }}
-                        className="w-full mb-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-xs text-slate-700"
+                        className="w-full mb-1.5 px-3 py-1.5 rounded-xl elimika-glass-card bg-transparent font-semibold text-xs text-slate-700 dark:text-slate-200"
                       >
                         <option value="">-- Choose from Syllabus Topics (or type below) --</option>
                         {activeSyllabusTopics.map((topic) => (
@@ -7168,12 +7171,12 @@ export default function App() {
                       value={tsTopic}
                       onChange={(e) => setTsTopic(e.target.value)}
                       placeholder={activeSyllabusTopics[0] || 'Enter Main Topic'}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-teal-600 focus:outline-none font-semibold text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Sub-Topic
                     </label>
                     <input
@@ -7181,7 +7184,7 @@ export default function App() {
                       value={tsSubTopic}
                       onChange={(e) => setTsSubTopic(e.target.value)}
                       placeholder="e.g. Solving Quadratic Equations"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-teal-600 focus:outline-none font-semibold text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                     />
                     <div className="grid grid-cols-2 gap-2 mt-2">
                       <div>
@@ -7193,7 +7196,7 @@ export default function App() {
                           value={tsDuration}
                           onChange={(e) => setTsDuration(e.target.value)}
                           placeholder="80 Minutes"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold text-xs bg-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                         />
                       </div>
                       <div>
@@ -7204,7 +7207,7 @@ export default function App() {
                           type="date"
                           value={tsDate}
                           onChange={(e) => setTsDate(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold text-xs bg-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                         />
                       </div>
                     </div>
@@ -7212,19 +7215,19 @@ export default function App() {
                 </div>
 
                 {/* Number of Students Section */}
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="p-3.5 rounded-xl elimika-glass-panel space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-800">
+                    <span className="text-xs font-black text-slate-800 dark:text-white">
                       👥 Number of Students (Attendance)
                     </span>
-                    <span className="text-[11px] font-bold text-slate-600">
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                       Registered: {(Number(tsRegG) || 0) + (Number(tsRegB) || 0)} • Present:{' '}
                       {(Number(tsPresG) || 0) + (Number(tsPresB) || 0)}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
                         Registered Girls
                       </label>
                       <input
@@ -7232,11 +7235,11 @@ export default function App() {
                         min={0}
                         value={tsRegG}
                         onChange={(e) => setTsRegG(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-xs bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
                         Registered Boys
                       </label>
                       <input
@@ -7244,11 +7247,11 @@ export default function App() {
                         min={0}
                         value={tsRegB}
                         onChange={(e) => setTsRegB(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-xs bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
                         Present Girls
                       </label>
                       <input
@@ -7256,11 +7259,11 @@ export default function App() {
                         min={0}
                         value={tsPresG}
                         onChange={(e) => setTsPresG(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-xs bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
                         Present Boys
                       </label>
                       <input
@@ -7268,7 +7271,7 @@ export default function App() {
                         min={0}
                         value={tsPresB}
                         onChange={(e) => setTsPresB(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-xs bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
@@ -7344,13 +7347,13 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="flex-grow w-full max-w-full overflow-x-hidden py-6 pb-24 bg-slate-50"
+            className="relative z-10 flex-grow w-full max-w-full overflow-x-hidden py-6 pb-24 bg-transparent"
           >
             <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-4">
               {/* Simplified Student Selection Card: Class -> Subject -> Topic -> Question Source */}
-              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+              <div className="elimika-glass-panel p-4 sm:p-5 rounded-2xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-black text-slate-900">
+                  <h2 className="text-sm font-black text-slate-900 dark:text-white">
                     Select Class, Subject &amp; Topic
                   </h2>
                 </div>
@@ -7358,7 +7361,7 @@ export default function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   {/* 1. Class Level */}
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">1. Class Level</label>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">1. Class Level</label>
                     <select
                       value={mohaActiveClass}
                       onChange={(e) => {
@@ -7377,7 +7380,7 @@ export default function App() {
                           true
                         );
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold bg-white text-slate-900"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card font-bold bg-transparent text-slate-900 dark:text-white"
                     >
                       {allClassLevels.map((c) => (
                         <option key={c} value={c}>
@@ -7389,7 +7392,7 @@ export default function App() {
 
                   {/* 2. Subject */}
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">2. Subject</label>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">2. Subject</label>
                     <select
                       value={mohaActiveSubject}
                       onChange={(e) => {
@@ -7406,7 +7409,7 @@ export default function App() {
                           true
                         );
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold bg-white text-slate-900"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card font-bold bg-transparent text-slate-900 dark:text-white"
                     >
                       {availableSubjectsForDaily.map((s) => (
                         <option key={s} value={s}>
@@ -7418,7 +7421,7 @@ export default function App() {
 
                   {/* 3. Main Topic */}
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">3. Main Topic</label>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">3. Main Topic</label>
                     <select
                       value={selectedQuizTopic}
                       onChange={(e) => {
@@ -7432,7 +7435,7 @@ export default function App() {
                           true
                         );
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold bg-white text-slate-900"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card font-bold bg-transparent text-slate-900 dark:text-white"
                     >
                       <option value="ALL">All Syllabus Topics ({mohaActiveSubject})</option>
                       <optgroup label="📜 Official TIE Syllabus Topics">
@@ -7464,7 +7467,7 @@ export default function App() {
 
                   {/* 4. Question Source (Textbook vs Past Papers) */}
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">4. Question Source</label>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">4. Question Source</label>
                     <select
                       value={selectedQuizSourceFilter}
                       onChange={(e) => {
@@ -7478,7 +7481,7 @@ export default function App() {
                           true
                         );
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold bg-white text-slate-900"
+                      className="w-full px-3 py-2 rounded-xl elimika-glass-card font-bold bg-transparent text-slate-900 dark:text-white"
                     >
                       <option value="ALL">📚 Both (Textbook + Past Papers)</option>
                       <option value="textbook">📘 TIE Textbook Only</option>
@@ -7489,21 +7492,21 @@ export default function App() {
               </div>
 
               {/* Solving Questions List */}
-              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="elimika-glass-panel p-4 sm:p-5 rounded-2xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-700/60 pb-3">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase tracking-wider text-violet-700">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase tracking-wider text-violet-700 dark:text-violet-300">
                       <span>{mohaActiveClass} · {mohaActiveSubject}</span>
                       <span>•</span>
                       <span>{selectedQuizTopic === 'ALL' ? 'All Topics' : selectedQuizTopic}</span>
                       {selectedQuizSubTopic !== 'ALL' && (
                         <>
                           <span>•</span>
-                          <span className="text-emerald-700">{selectedQuizSubTopic}</span>
+                          <span className="text-emerald-700 dark:text-emerald-300">{selectedQuizSubTopic}</span>
                         </>
                       )}
                     </div>
-                    <h3 className="text-base font-black text-slate-900 mt-0.5">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white mt-0.5">
                       Step-by-Step Solving Questions ({selectedQuizSourceFilter === 'textbook' ? 'TIE Textbook Exercises' : selectedQuizSourceFilter === 'past_paper' ? 'NECTA Past Papers' : 'TIE Textbook & NECTA Past Papers'})
                     </h3>
                   </div>
@@ -7546,7 +7549,7 @@ export default function App() {
                       >
                         📚 Show All Chapter/Bank Qns
                       </button>
-                      <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-black tabular-nums">
+                      <div className="px-3 py-1.5 rounded-xl elimika-glass-card text-emerald-900 dark:text-emerald-300 text-xs font-black tabular-nums">
                         Score: {correctCount} / {totalQuestions} ({completionPercentage}% Solved)
                       </div>
                     </div>
@@ -7554,9 +7557,9 @@ export default function App() {
                 </div>
 
                 {quizLoading ? (
-                  <div className="p-10 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center gap-2">
+                  <div className="p-10 elimika-glass-panel rounded-xl flex flex-col items-center justify-center gap-2">
                     <div className="w-7 h-7 border-2 border-violet-600 border-t-transparent rounded-full animate-spin" />
-                    <p className="text-xs font-bold text-slate-600">
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                       Loading step-by-step solving questions for {mohaActiveClass} {mohaActiveSubject}...
                     </p>
                   </div>
@@ -7601,7 +7604,7 @@ export default function App() {
                       return (
                         <div
                           key={qIdx}
-                          className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3"
+                          className="elimika-glass-card p-4 rounded-2xl space-y-3"
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-black shadow-2xs">
@@ -7609,13 +7612,13 @@ export default function App() {
                             </span>
                           </div>
 
-                          <div className="font-bold text-sm text-slate-900 leading-relaxed bg-white p-3.5 rounded-xl border border-slate-200">
+                          <div className="font-bold text-sm text-slate-900 dark:text-white leading-relaxed elimika-glass-panel p-3.5 rounded-xl">
                             <MathText as="div" text={q.question} className="space-y-1" />
                           </div>
 
                           {diagramSpec && (
-                            <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-1.5">
-                              <div className="text-[11px] font-black text-slate-700 flex items-center justify-between">
+                            <div className="p-3 rounded-xl elimika-glass-panel space-y-1.5">
+                              <div className="text-[11px] font-black text-slate-700 dark:text-slate-200 flex items-center justify-between">
                                 <span>📐 {diagramSpec.title}</span>
                                 <span className="text-[10px] font-semibold text-slate-500">SVG Figure</span>
                               </div>
@@ -7638,16 +7641,16 @@ export default function App() {
                                 const isSelected = selectedIdx === oIdx;
                                 const isCorrectOpt = oIdx === q.correctIndex;
                                 let optStyle =
-                                  'bg-white hover:bg-violet-50 border-slate-200 text-slate-800';
+                                  'elimika-glass-card text-slate-800 dark:text-slate-100';
                                 if (hasAnswered) {
                                   if (isCorrectOpt) {
                                     optStyle =
-                                      'bg-emerald-50 border-emerald-500 text-emerald-950 ring-1 ring-emerald-400';
+                                      'elimika-glass-card border-emerald-500 text-emerald-950 dark:text-emerald-300 ring-1 ring-emerald-400';
                                   } else if (isSelected) {
                                     optStyle =
-                                      'bg-rose-50 border-rose-400 text-rose-900 ring-1 ring-rose-300';
+                                      'elimika-glass-card border-rose-400 text-rose-900 dark:text-rose-300 ring-1 ring-rose-300';
                                   } else {
-                                    optStyle = 'bg-slate-50 border-slate-200 text-slate-500 opacity-85';
+                                    optStyle = 'elimika-glass-panel text-slate-500 opacity-85';
                                   }
                                 }
                                 return (
@@ -7663,7 +7666,7 @@ export default function App() {
                                           ? 'bg-emerald-600 text-white'
                                           : hasAnswered && isSelected
                                           ? 'bg-rose-600 text-white'
-                                          : 'bg-violet-100 text-violet-900'
+                                          : 'bg-violet-500/15 text-violet-900 dark:text-violet-200'
                                       }`}
                                     >
                                       {optLetter}
@@ -7703,14 +7706,14 @@ export default function App() {
                           </div>
 
                           {hasAnswered && (
-                            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">
-                              <div className="p-2.5 rounded-lg bg-white border border-emerald-300 flex flex-wrap items-center gap-2">
+                            <div className="p-3 rounded-xl elimika-glass-panel text-xs text-emerald-950 dark:text-emerald-200">
+                              <div className="p-2.5 rounded-lg elimika-glass-card flex flex-wrap items-center gap-2">
                                 <span className="px-2 py-0.5 rounded bg-emerald-600 text-white font-black text-[11px]">
                                   Answer
                                 </span>
                                 <MathText
                                   text={finalAnswerText || q.explanation}
-                                  className="font-black text-emerald-950 text-xs sm:text-sm"
+                                  className="font-black text-emerald-950 dark:text-emerald-200 text-xs sm:text-sm"
                                 />
                               </div>
                             </div>
@@ -7721,8 +7724,8 @@ export default function App() {
 
                         {/* Bottom Next / Remaining Questions Navigation Bar */}
                         {quizItems.length > 0 && (
-                          <div className="p-4 rounded-2xl bg-violet-50 border border-violet-200 flex flex-wrap items-center justify-between gap-3">
-                            <div className="text-xs font-bold text-slate-800">
+                          <div className="p-4 rounded-2xl elimika-glass-panel flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                               <span>
                                 Showing Questions {quizSliceStart + 1}–{quizSliceEnd} of {quizItems.length}
                               </span>
@@ -7741,7 +7744,7 @@ export default function App() {
                                     setQuizPageIndex((p) => Math.max(0, p - 1));
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                   }}
-                                  className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-black text-xs cursor-pointer transition-all"
+                                  className="px-4 py-2 rounded-xl elimika-glass-card text-slate-800 dark:text-slate-100 font-black text-xs cursor-pointer transition-all"
                                 >
                                   ← Previous Questions ({Math.max(1, (quizPageIndex - 1) * 20 + 1)}–{quizPageIndex * 20})
                                 </button>
@@ -7798,15 +7801,11 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className={`flex-grow min-h-screen ${darkMode ? 'bg-[#080b13]' : 'bg-slate-50'}`}
+          className="relative z-10 flex-grow min-h-screen bg-transparent"
         >
           <Suspense
             fallback={
-              <div
-                className={`min-h-screen flex items-center justify-center ${
-                  darkMode ? 'bg-[#080b13]' : 'bg-slate-50'
-                }`}
-              >
+              <div className="min-h-screen flex items-center justify-center bg-transparent">
                 <div className="w-8 h-8 border-3 border-cyan-500 border-t-transparent rounded-full animate-spin" />
               </div>
             }
@@ -7838,11 +7837,7 @@ export default function App() {
       {/* UNIFIED FLOATING BOTTOM GLASS NAVIGATION BAR (MOBILE) */}
       <nav
         aria-label="Mobile Primary Navigation"
-        className={`fixed bottom-2.5 inset-x-3 z-[70] h-15 px-2 flex items-center justify-around lg:hidden shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18)] rounded-2xl border print:hidden ${
-          darkMode
-            ? 'bg-slate-900/85 backdrop-blur-xl border-slate-800/90'
-            : 'bg-white/85 backdrop-blur-xl border-slate-200/85'
-        }`}
+        className="fixed bottom-2.5 inset-x-3 z-[70] h-15 px-2 flex items-center justify-around lg:hidden elimika-glass-panel rounded-2xl print:hidden"
       >
         <button
           type="button"
@@ -8069,10 +8064,32 @@ export default function App() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-x-0 top-0 bottom-16 lg:bottom-0 z-40 w-full max-w-full h-[calc(100dvh-4rem)] lg:h-[100dvh] bg-slate-50 flex flex-col overflow-hidden"
+          className="fixed inset-x-0 top-0 bottom-16 lg:bottom-0 z-40 w-full max-w-full h-[calc(100dvh-4rem)] lg:h-[100dvh] elimika-home-bg flex flex-col overflow-hidden"
         >
+          {/* Home Mathematical Coordinate Grid & Ambient Glows inside Fixed Moha AI Workspace */}
+          <div
+            className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none bg-gradient-to-b from-[#DBEAFE] via-[#EFF6FF] to-[#F8FAFC] dark:from-[#060b16] dark:via-[#0b1325] dark:to-[#070c18] print:hidden"
+            aria-hidden="true"
+          >
+            <div className="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-400/20 dark:bg-sky-500/12 blur-3xl" />
+            <div className="absolute top-1/3 -right-28 w-96 h-96 rounded-full bg-blue-400/15 dark:bg-indigo-500/12 blur-3xl" />
+            <div className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/15 dark:bg-teal-500/10 blur-3xl" />
+            <div
+              className="absolute inset-0 opacity-[0.42] dark:opacity-[0.22]"
+              style={{
+                backgroundImage: `
+                  linear-gradient(to right, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+                  linear-gradient(to bottom, rgba(37, 99, 235, 0.1) 1px, transparent 1px),
+                  linear-gradient(to right, rgba(37, 99, 235, 0.2) 1px, transparent 1px),
+                  linear-gradient(to bottom, rgba(37, 99, 235, 0.2) 1px, transparent 1px)
+                `,
+                backgroundSize: '28px 28px, 28px 28px, 140px 140px, 140px 140px',
+              }}
+            />
+          </div>
+
           {/* Unified Navigation & Context Bar (Clean AI Chat Header) */}
-          <div className="shrink-0 bg-white border-b border-slate-200 px-2.5 sm:px-4 py-1.5 shadow-2xs print:hidden">
+          <div className="relative z-10 shrink-0 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 px-2.5 sm:px-4 py-1.5 shadow-2xs print:hidden">
             <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-1.5">
               {/* Row 1 on Mobile / Left on Desktop: Back Arrow + Brand + Class/Subject + Book/Chapter Selectors */}
               <div className="flex items-center justify-between md:justify-start gap-1.5 overflow-x-auto no-scrollbar">
@@ -8080,13 +8097,13 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleGoBack}
-                    className="h-7 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    className="h-7 px-2 rounded-lg elimika-glass-card text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
                     title="Back to Home"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Home</span>
                   </button>
-                  <div className="flex items-center gap-1 font-black text-slate-900 text-xs sm:text-sm shrink-0">
+                  <div className="flex items-center gap-1 font-black text-slate-900 dark:text-white text-xs sm:text-sm shrink-0">
                     <span className="w-5 h-5 rounded-md bg-violet-600 text-white flex items-center justify-center text-[11px]">
                       🤖
                     </span>
@@ -8094,7 +8111,7 @@ export default function App() {
                   </div>
 
                   {/* Class & Subject Selector Pill */}
-                  <div className="flex items-center gap-1 bg-slate-100 rounded-lg px-2 py-1 text-xs border border-slate-200 shrink-0">
+                  <div className="flex items-center gap-1 elimika-glass-card rounded-lg px-2 py-1 text-xs shrink-0">
                     <select
                       value={mohaActiveClass}
                       onChange={(e) => {
@@ -8114,7 +8131,7 @@ export default function App() {
                         setTsSubTopic(firstChap);
                         setFlashcards(getDefaultFlashcardsForSubject(newCls, nextSub));
                       }}
-                      className="bg-transparent text-slate-900 font-bold focus:outline-none cursor-pointer"
+                      className="bg-transparent text-slate-900 dark:text-white font-bold focus:outline-none cursor-pointer"
                     >
                       {Object.keys(TIE_CURRICULUM_SUBJECTS).map((c) => (
                         <option key={c} value={c}>
@@ -8138,7 +8155,7 @@ export default function App() {
                         setTsSubTopic(firstChap);
                         setFlashcards(getDefaultFlashcardsForSubject(mohaActiveClass, nextSub));
                       }}
-                      className="bg-transparent text-violet-700 font-bold focus:outline-none cursor-pointer max-w-[115px] sm:max-w-[150px] truncate"
+                      className="bg-transparent text-violet-700 dark:text-violet-300 font-bold focus:outline-none cursor-pointer max-w-[115px] sm:max-w-[150px] truncate"
                     >
                       {(TIE_CURRICULUM_SUBJECTS[mohaActiveClass] || ['Basic Mathematics']).map((s) => (
                         <option key={s} value={s}>
@@ -8150,7 +8167,7 @@ export default function App() {
                 </div>
 
                 {/* Compact Book & Chapter Selectors */}
-                <div className="flex items-center gap-1 bg-slate-50 rounded-lg px-1.5 py-0.5 border border-slate-200 text-xs shrink-0">
+                <div className="flex items-center gap-1 elimika-glass-card rounded-lg px-1.5 py-0.5 text-xs shrink-0">
                   <select
                     value={mohaFocusedResourceId}
                     onChange={(e) => {
@@ -8169,7 +8186,7 @@ export default function App() {
                       }
                     }}
                     title="Select TIE Textbook or Past Paper"
-                    className="max-w-[95px] sm:max-w-[125px] lg:max-w-[175px] bg-transparent text-slate-800 font-semibold text-[11px] truncate focus:outline-none cursor-pointer"
+                    className="max-w-[95px] sm:max-w-[125px] lg:max-w-[175px] bg-transparent text-slate-800 dark:text-slate-100 font-semibold text-[11px] truncate focus:outline-none cursor-pointer"
                   >
                     <option value="ALL">
                       📘 TIE {mohaActiveClass} ({classSubjectResourcesList.length})
@@ -8215,7 +8232,7 @@ export default function App() {
                       setTsSubTopic(chosenChap);
                     }}
                     title="Select Syllabus Chapter / Topic"
-                    className="max-w-[95px] sm:max-w-[125px] lg:max-w-[175px] bg-transparent text-slate-800 font-semibold text-[11px] truncate focus:outline-none cursor-pointer"
+                    className="max-w-[95px] sm:max-w-[125px] lg:max-w-[175px] bg-transparent text-slate-800 dark:text-slate-100 font-semibold text-[11px] truncate focus:outline-none cursor-pointer"
                   >
                     {activeSyllabusTopics.map((rawChap, cIdx) => {
                       const cleanChap = rawChap.replace(/^\d+\.\d+\s*/, '').trim();
@@ -8244,7 +8261,7 @@ export default function App() {
                       },
                     ])
                   }
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-lg elimika-glass-card text-slate-600 dark:text-slate-300 hover:text-rose-600 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
                   title="Clear Chat"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -8253,11 +8270,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectThemeMode(darkMode ? 'light' : 'dark')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 ${
-                    darkMode
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-slate-900 text-white'
-                  }`}
+                  className="px-2.5 py-1 rounded-lg elimika-glass-card text-[#0A1E5E] dark:text-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
                   title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 >
                   {darkMode ? <Sun className="w-3.5 h-3.5 shrink-0" /> : <Moon className="w-3.5 h-3.5 shrink-0" />}
@@ -8268,11 +8281,11 @@ export default function App() {
           </div>
 
           {/* ==================== CLEAN AI CHAT WORKSPACE ==================== */}
-          <div className="flex-1 min-h-0 flex flex-col max-w-5xl w-full mx-auto overflow-hidden">
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col max-w-5xl w-full mx-auto overflow-hidden">
             {/* Scrollable Messages Viewport */}
             <div
               ref={chatContainerRef}
-              className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 space-y-3 bg-slate-50"
+              className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 space-y-3 bg-transparent"
             >
               {mohaMessages.map((m) =>
                 m.role === 'user' ? (
@@ -8290,9 +8303,9 @@ export default function App() {
                   </div>
                 ) : (
                   <div key={m.id} className="flex justify-start">
-                    <div className="max-w-[96%] w-full bg-white border border-slate-200 p-3.5 rounded-2xl rounded-bl-xs shadow-2xs space-y-2">
+                    <div className="max-w-[96%] w-full elimika-glass-panel p-3.5 rounded-2xl rounded-bl-xs space-y-2">
                       {m.loading ? (
-                        <div className="flex items-center gap-2 font-bold text-violet-700 text-xs">
+                        <div className="flex items-center gap-2 font-bold text-violet-700 dark:text-violet-300 text-xs">
                           <span className="w-3.5 h-3.5 border-2 border-violet-600 border-t-transparent rounded-full animate-spin" />
                           <span>{m.text}</span>
                         </div>
@@ -8300,14 +8313,14 @@ export default function App() {
                         <>
                           <div
                             id={`msg-body-${m.id}`}
-                            className="text-xs sm:text-sm text-slate-800 leading-relaxed overflow-x-auto"
+                            className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed overflow-x-auto"
                           >
                             <div dangerouslySetInnerHTML={{ __html: formatMwalimuHtml(m.text) }} />
                           </div>
-                          <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-100">
+                          <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
                             <button
                               onClick={() => speakMwalimuText(m.id, m.text)}
-                              className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                              className="px-2 py-1 rounded-md elimika-glass-card text-slate-700 dark:text-slate-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                             >
                               <Volume2 className="w-3 h-3" />
                               <span>{speakingMsgId === m.id ? 'Stop' : 'Listen'}</span>
@@ -8359,16 +8372,18 @@ export default function App() {
 
       {/* FULL-VIEWPORT ELIMIKA PLAY ARCADE (NECTA TREASURE HUNT, ESCAPE THE CLASSROOM & ORIGINAL STEM ARENA) */}
       {activePage === 'game' && (
-        <Suspense fallback={<div className="py-16 flex justify-center"><div className="w-8 h-8 border-3 border-violet-600 border-t-transparent rounded-full animate-spin" /></div>}>
-          <ElimikaPlayHub
-            initialRoute={playRoute}
-            initialClass={selectedClass || mohaActiveClass || 'Form 3'}
-            initialSubject={selectedSubject || mohaActiveSubject || 'Basic Mathematics'}
-            initialTopic={selectedQuizTopic && selectedQuizTopic !== 'ALL' ? selectedQuizTopic : 'ALL'}
-            allPapers={allPapers}
-            onExitPlay={handleGoBack}
-          />
-        </Suspense>
+        <div className="relative z-10 flex-grow">
+          <Suspense fallback={<div className="py-16 flex justify-center"><div className="w-8 h-8 border-3 border-violet-600 border-t-transparent rounded-full animate-spin" /></div>}>
+            <ElimikaPlayHub
+              initialRoute={playRoute}
+              initialClass={selectedClass || mohaActiveClass || 'Form 3'}
+              initialSubject={selectedSubject || mohaActiveSubject || 'Basic Mathematics'}
+              initialTopic={selectedQuizTopic && selectedQuizTopic !== 'ALL' ? selectedQuizTopic : 'ALL'}
+              allPapers={allPapers}
+              onExitPlay={handleGoBack}
+            />
+          </Suspense>
+        </div>
       )}
 
       {/* TOAST NOTIFICATION */}

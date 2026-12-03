@@ -1719,44 +1719,6 @@ export const OhmsLaw3DSimulation: React.FC<OhmsLaw3DSimulationProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* O-Level / A-Level Depth Switcher */}
-          <div
-            className={`inline-flex items-center p-0.5 rounded-full border text-xs ${
-              darkMode ? 'bg-[#1a1f2d] border-white/[0.1]' : 'bg-slate-100 border-slate-200'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setLevel('o_level')}
-              className={`px-3 py-1 rounded-full font-bold cursor-pointer transition-colors ${
-                level === 'o_level'
-                  ? darkMode
-                    ? 'bg-white text-slate-950'
-                    : 'bg-slate-900 text-white'
-                  : darkMode
-                  ? 'text-slate-400 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              O-Level
-            </button>
-            <button
-              type="button"
-              onClick={() => setLevel('a_level')}
-              className={`px-3 py-1 rounded-full font-bold cursor-pointer transition-colors ${
-                level === 'a_level'
-                  ? darkMode
-                    ? 'bg-white text-slate-950'
-                    : 'bg-slate-900 text-white'
-                  : darkMode
-                  ? 'text-slate-400 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              A-Level
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={handleToggleFullscreen}

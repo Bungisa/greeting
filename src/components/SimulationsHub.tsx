@@ -12,6 +12,7 @@ import {
   Globe,
   Heart,
   Leaf,
+  Lightbulb,
   Microscope,
   Search,
   Sigma,
@@ -38,17 +39,20 @@ import imgPlantOsmosis3D from '../assets/images/sim_plant_osmosis_3d_17952793698
 import imgHumanHeart3D from '../assets/images/sim_human_heart_3d_1795283136171.jpg';
 import imgSolidFigures3D from '../assets/images/sim_3d_figures_nets_1795692464162.jpg';
 import imgGraphSketcherXY from '../assets/images/sim_graph_sketcher_xy_1795697295076.jpg';
-import imgGeoMapSurveying from '../assets/images/sim_geo_map_surveying_1795742496940.jpg';
-import imgGeoEarthWeather from '../assets/images/sim_geo_earth_weather_1795742496693.jpg';
-import imgGeoTectonicsRivers from '../assets/images/sim_geo_tectonics_rivers_1795742498641.jpg';
-import imgGeoStatsSoil from '../assets/images/sim_geo_stats_soil_1795742499483.jpg';
+import imgGeoContour3D from '../assets/images/sim_geo_contour_3d_1796245169900.jpg';
+import imgGeoTectonics3D from '../assets/images/sim_geo_tectonics_3d_1796245172101.jpg';
+import imgGeoEarthSeasons3D from '../assets/images/sim_geo_earth_seasons_3d_1796245174738.jpg';
+import imgGeoRiversWeather3D from '../assets/images/sim_geo_rivers_weather_3d_1796245174050.jpg';
 import imgMathGeometryCircles from '../assets/images/sim_math_geometry_circles_1796141599902.jpg';
 import imgMathProbabilityStats from '../assets/images/sim_math_probability_stats_1796141601357.jpg';
 import imgMathEarthSphere3D from '../assets/images/sim_math_earth_sphere_3d_1796146383362.jpg';
 import imgMathBearingsElevation3D from '../assets/images/sim_math_bearings_elevation_3d_1796146384523.jpg';
+import imgChemElectrolysis3D from '../assets/images/sim_chem_electrolysis_3d_1796247359316.jpg';
+import imgMathSimultaneousSub3D from '../assets/images/sim_math_simultaneous_substitution_3d_1796287120275.jpg';
 
 import { GeographySimulationSuite } from './GeographySimulationSuite';
 import { SmartMathStudio } from './SmartMathStudio';
+import { TeacherSimulationSuggestModal } from './TeacherSimulationSuggestModal';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -107,6 +111,19 @@ const MathEarthSphereLab = lazyWithRetry(() =>
 const MathBearingsElevationLab = lazyWithRetry(() =>
   import('./MathBearingsElevationLab').then((m) => ({ default: m.MathBearingsElevationLab }))
 );
+const Electrolysis3DSimulation = lazyWithRetry(() =>
+  import('./Electrolysis3DSimulation').then((m) => ({ default: m.Electrolysis3DSimulation }))
+);
+const QualitativeAnalysis3DSimulation = lazyWithRetry(() =>
+  import('./QualitativeAnalysis3DSimulation').then((m) => ({
+    default: m.QualitativeAnalysis3DSimulation,
+  }))
+);
+const SimultaneousSubstitution3DSimulation = lazyWithRetry(() =>
+  import('./SimultaneousSubstitution3DSimulation').then((m) => ({
+    default: m.SimultaneousSubstitution3DSimulation,
+  }))
+);
 
 export type SimulationSubjectKey = 'biology' | 'physics' | 'chemistry' | 'mathematics' | 'geography';
 
@@ -135,6 +152,9 @@ export interface SimulationItem {
     | 'probstats'
     | 'earthsphere3d'
     | 'bearings3d'
+    | 'electrolysis3d'
+    | 'qualitative3d'
+    | 'simultaneous3d'
     | 'geography';
   diagramPreset?: DiagramPreset;
   labSubject?: VirtualLabSubject;
@@ -353,12 +373,12 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     ],
   },
 
-  // PHYSICS (3)
+  // PHYSICS (2 — Multi-Bench 3D Flagship Labs)
   {
     id: 'phys-ohm-diagram',
-    title: "Ohm's Law DC Circuit",
+    title: "Ohm's Law & Rheostat V–I Bench",
     shortDesc:
-      'Step through open and closed circuits in 3D, click the switch, dial or resistor directly, plot V–I points and test Ohm’s Law live.',
+      'Step through open and closed DC circuits in 3D, click the switch, dial or resistor directly, slide the 3D laboratory rheostat, log ammeter/voltmeter readings and deduce resistance R from the V–I gradient.',
     subject: 'physics',
     subtopicId: 'phys_electricity',
     subtopicLabel: 'Electricity & Circuits',
@@ -366,23 +386,7 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     previewImage: imgOhmCircuit,
     engine: 'ohms3d',
     has3D: true,
-    keywords: ['ohm', 'circuit', 'voltage', 'current', 'resistance', 'ammeter', 'voltmeter', 'power', '3d'],
-  },
-  {
-    id: 'phys-ohm-lab',
-    title: 'Rheostat & V–I Slope Bench',
-    shortDesc:
-      'Slide a 3D laboratory rheostat, log ammeter and voltmeter readings and deduce the unknown resistance Rₓ from the V–I gradient.',
-    subject: 'physics',
-    subtopicId: 'phys_electricity',
-    subtopicLabel: 'Electricity & Circuits',
-    categoryTag: 'QUANTITATIVE LAB',
-    previewImage: imgOhmRheostat,
-    engine: 'lab',
-    labSubject: 'physics',
-    labSubMode: 'ohm',
-    has3D: true,
-    keywords: ['rheostat', 'ohm', 'practical', 'voltage', 'current', 'slope', 'resistor', 'necta'],
+    keywords: ['ohm', 'circuit', 'rheostat', 'voltage', 'current', 'resistance', 'ammeter', 'voltmeter', 'slope', 'power', '3d'],
   },
   {
     id: 'phys-pendulum',
@@ -399,12 +403,12 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     keywords: ['pendulum', 'gravity', 'oscillation', 'period', 'mechanics', 'retort stand', 'graph', 'energy', '3d'],
   },
 
-  // CHEMISTRY (3)
+  // CHEMISTRY (3 — Multi-Bench 3D Flagship Labs)
   {
     id: 'chem-titration-diagram',
-    title: 'Acid–Base Titration & pH Curve',
+    title: 'Acid–Base Titration & Volumetric Analysis',
     shortDesc:
-      'Step through pipetting, meniscus reading, tap control and drop-by-drop end-point detection in 3D with a zoomed meniscus loupe and live pH curve.',
+      'Step through pipetting, zoomed 3D meniscus reading, burette tap control, Methyl Orange / Phenolphthalein indicator end-point detection, live pH curve and concordant titre molarity calculations.',
     subject: 'chemistry',
     subtopicId: 'chem_volumetric',
     subtopicLabel: 'Volumetric Analysis & Acids',
@@ -413,42 +417,82 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     engine: 'titration3d',
     diagramPreset: 'chem_titration',
     has3D: true,
-    keywords: ['titration', 'ph', 'acid', 'base', 'naoh', 'hcl', 'burette', 'meniscus', 'equivalence', '3d'],
-  },
-  {
-    id: 'chem-titration-lab',
-    title: 'Volumetric Titration Practical',
-    shortDesc:
-      'Dispense drops from a 3D burette using Methyl Orange or Phenolphthalein, record concordant titres and compute unknown molarity.',
-    subject: 'chemistry',
-    subtopicId: 'chem_volumetric',
-    subtopicLabel: 'Volumetric Analysis & Acids',
-    categoryTag: 'QUANTITATIVE LAB',
-    previewImage: imgTitrationLab,
-    engine: 'lab',
-    labSubject: 'chemistry',
-    labSubMode: 'titration',
-    has3D: true,
-    keywords: ['volumetric', 'burette', 'pipette', 'methyl orange', 'phenolphthalein', 'molarity', 'titration'],
+    keywords: ['titration', 'volumetric', 'ph', 'acid', 'base', 'naoh', 'hcl', 'burette', 'pipette', 'meniscus', 'phenolphthalein', 'methyl orange', 'molarity', '3d'],
   },
   {
     id: 'chem-qualitative',
-    title: 'Qualitative Salt Analysis (Q1–Q4)',
+    title: '3D Qualitative Salt & Flame Analysis',
     shortDesc:
-      'Perform dry heating, NaOH, NH₃(aq), BaCl₂ and AgNO₃ confirmatory tests to identify cations and anions in unknown salt samples.',
+      '3-bench 3D chemistry lab: perform 3D Bunsen flame emission tests (Cu²⁺, Fe³⁺, Ca²⁺, Zn²⁺), add NaOH(aq) & NH₃(aq) drop-by-drop and in excess to observe 3D flocculent precipitates, test CO₃²⁻/SO₄²⁻/Cl⁻ anions, and identify Unknown Salt X.',
     subject: 'chemistry',
     subtopicId: 'chem_qualitative',
     subtopicLabel: 'Qualitative Salt Analysis',
     categoryTag: '3D VISUALISATION',
     previewImage: imgQualitativeSalt,
-    engine: 'lab',
-    labSubject: 'chemistry',
-    labSubMode: 'qualitative',
+    engine: 'qualitative3d',
     has3D: true,
-    keywords: ['qualitative', 'salt', 'cation', 'anion', 'precipitate', 'cuso4', 'feso4', 'znco3', 'nh4cl'],
+    keywords: ['qualitative', 'salt', 'flame test', 'bunsen', 'cation', 'anion', 'precipitate', 'naoh', 'ammonia', 'cuso4', 'fecl3', 'znso4', 'caco3', '3d'],
+  },
+  {
+    id: 'chem-electrolysis-3d',
+    title: '3D Electrolysis, Electroplating & Galvanic Cells',
+    shortDesc:
+      '3-bench 3D electrochemistry suite: step through CuSO₄, Brine & Molten PbBr₂ electrolysis with 3D ion migration, electroplate a 3D steel key with pure copper, and pair half-cells with a KNO₃ salt bridge in a 3D Galvanic Daniell Cell.',
+    subject: 'chemistry',
+    subtopicId: 'chem_electrochemistry',
+    subtopicLabel: 'Electrochemistry & Ion Migration',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgChemElectrolysis3D,
+    engine: 'electrolysis3d',
+    has3D: true,
+    keywords: [
+      'electrolysis',
+      'electroplating',
+      'galvanic cell',
+      'daniell cell',
+      'salt bridge',
+      'ion migration',
+      'cation',
+      'anion',
+      'cathode',
+      'anode',
+      'copper sulphate',
+      'cuso4',
+      'brine',
+      'nacl',
+      'pbbr2',
+      'faraday',
+      '3d',
+    ],
   },
 
-  // MATHEMATICS (2 — Zero-Duplication Flagship Suite)
+  // MATHEMATICS
+  {
+    id: 'math-simultaneous-substitution-3d',
+    title: '3D Simultaneous Equations by Substitution (Box-Swap & Balance Machine)',
+    shortDesc:
+      'Built for students who get stuck on substitution: see y as a 3D amber mystery box, physically swap the [y] box on a 3D balance scale for a glowing (2x + 1) tray, unpack brackets without missing terms, let the student test each move, or type any problem from your board.',
+    subject: 'mathematics',
+    subtopicId: 'math_algebra',
+    subtopicLabel: 'Algebra & Simultaneous Equations',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgMathSimultaneousSub3D,
+    engine: 'simultaneous3d',
+    has3D: true,
+    keywords: [
+      'simultaneous',
+      'simultaneous equations',
+      'substitution',
+      'substitute',
+      'algebra',
+      'linear equations',
+      'two unknowns',
+      'x and y',
+      'brackets',
+      'balance scale',
+      '3d',
+    ],
+  },
   {
     id: 'math-smart-studio',
     title: 'Smart Math Studio: Graphing, Relations & Calculus',
@@ -712,149 +756,54 @@ const SIMULATION_CATALOG: SimulationItem[] = [
     ],
   },
 
-  // GEOGRAPHY (8 — Aligned with TIE Syllabus & NECTA FTNA/CSEE/ACSEE)
+  // GEOGRAPHY (4 — 100% Interactive 3D Spatial & Physical Geography Visualizations)
   {
-    id: 'geo-map-reading',
-    title: 'Map Reading, Grid Reference & Cross-Section Lab',
+    id: 'geo-contour-terrain-3d',
+    title: '3D Relief Terrain, Contour Slice Projector & Intervisibility',
     shortDesc:
-      'Drag points A and B across a 1:50,000 East African topographic sheet to measure 4- and 6-figure grid references, forward/back bearings, scale distance, irregular forest area, gradient, vertical exaggeration, and live relief cross-sections with line-of-sight intervisibility.',
+      'Morph a 3D East African mountain block into a 2D contour sheet, slide a glowing 3D elevation laser plane from 150 m to 750 m, and test 3D line-of-sight intervisibility, bearings, and relief cross-sections between peaks A and B.',
     subject: 'geography',
     subtopicId: 'geo_map_surveying',
-    subtopicLabel: 'Map Reading & Elementary Surveying',
-    categoryTag: 'QUANTITATIVE LAB',
-    previewImage: imgGeoMapSurveying,
+    subtopicLabel: '3D Relief, Contours & Map Reading',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgGeoContour3D,
     engine: 'geography',
-    geoMode: 'map_reading',
-    has3D: false,
+    geoMode: 'contour_terrain_3d',
+    has3D: true,
     keywords: [
       'geography',
+      '3d',
+      'contour',
       'map reading',
       'topographic map',
       'grid reference',
-      '4 figure',
       '6 figure',
-      'easting',
-      'northing',
       'bearing',
       'forward bearing',
       'back bearing',
-      'scale',
       'cross section',
       'intervisibility',
       'gradient',
-      'vertical exaggeration',
-      'contour',
+      'relief',
       'necta',
     ],
   },
   {
-    id: 'geo-surveying-lab',
-    title: 'Elementary Surveying: Chain, Compass & Levelling',
+    id: 'geo-tectonics-volcano-3d',
+    title: '3D Crustal Block: Rift Valley, Folding, Horst & Cutaway Volcano',
     shortDesc:
-      'Practice chain & tape right-angle offsets around pond obstacles, check prismatic compass traverses for local attraction (|FB - BB| = 180°), and sight a Sopwith levelling staff to compute Reduced Levels via Rise & Fall and Height of Collimation.',
-    subject: 'geography',
-    subtopicId: 'geo_map_surveying',
-    subtopicLabel: 'Map Reading & Elementary Surveying',
-    categoryTag: 'QUANTITATIVE LAB',
-    previewImage: imgGeoMapSurveying,
-    engine: 'geography',
-    geoMode: 'surveying_lab',
-    has3D: false,
-    keywords: [
-      'geography',
-      'surveying',
-      'chain surveying',
-      'prismatic compass',
-      'levelling',
-      'leveling',
-      'back sight',
-      'fore sight',
-      'intermediate sight',
-      'rise and fall',
-      'collimation',
-      'reduced level',
-      'local attraction',
-      'offset',
-      'obstacle',
-    ],
-  },
-  {
-    id: 'geo-earth-time-seasons',
-    title: 'Earth Movements, Local Time & Seasons Orbit',
-    shortDesc:
-      'Calculate local time between any two longitudes using 15° = 1 hr (1° = 4 min) and East Gain Add / West Lose Subtract, and orbit a 23.5°-tilted Earth around the Sun to inspect solstices, equinoxes, day length, and solar/lunar eclipses.',
-    subject: 'geography',
-    subtopicId: 'geo_earth_climate',
-    subtopicLabel: 'Earth Movements, Weather & Climate',
-    categoryTag: 'INTERACTIVE DIAGRAM',
-    previewImage: imgGeoEarthWeather,
-    engine: 'geography',
-    geoMode: 'earth_time',
-    has3D: true,
-    keywords: [
-      'geography',
-      'earth',
-      'rotation',
-      'revolution',
-      'longitude',
-      'local time',
-      'greenwich',
-      'seasons',
-      'solstice',
-      'equinox',
-      'eclipse',
-      'solar eclipse',
-      'lunar eclipse',
-      'perihelion',
-      'aphelion',
-    ],
-  },
-  {
-    id: 'geo-weather-climographs',
-    title: 'Weather Station Instruments & Climograph Plotter',
-    shortDesc:
-      "Read Six's Maximum & Minimum thermometer and Wet & Dry bulb hygrometer (Relative Humidity), and explore interactive combined temperature & rainfall climographs for Dodoma, Dar es Salaam, Lake Victoria, Sahara Desert, and Cape Town.",
-    subject: 'geography',
-    subtopicId: 'geo_earth_climate',
-    subtopicLabel: 'Earth Movements, Weather & Climate',
-    categoryTag: 'QUANTITATIVE LAB',
-    previewImage: imgGeoEarthWeather,
-    engine: 'geography',
-    geoMode: 'weather_climate',
-    has3D: false,
-    keywords: [
-      'geography',
-      'weather',
-      'climate',
-      'climograph',
-      'stevenson screen',
-      'six thermometer',
-      'hygrometer',
-      'relative humidity',
-      'diurnal range',
-      'annual temperature range',
-      'rainfall',
-      'equatorial',
-      'savanna',
-      'desert',
-      'mediterranean',
-    ],
-  },
-  {
-    id: 'geo-tectonics-vulcanicity',
-    title: 'Internal Forces: Folding, Rift Valley Faulting & Vulcanicity',
-    shortDesc:
-      'Apply compressional and tensional forces to crustal strata to form anticlines, synclines, overthrust folds, the East African Rift Valley (Graben), Block Mountains (Horst), intrusive dykes/sills/batholiths, composite volcanoes, and P/S/L seismic waves.',
+      'Deform a 5-layer 3D geological crust block under compressional and tensional forces to form anticlines, the East African Rift Valley (Graben), Horst block mountains, and an erupting 3D cutaway volcano with glowing batholith, dykes, sills, and laccoliths.',
     subject: 'geography',
     subtopicId: 'geo_landforms',
-    subtopicLabel: 'Internal & External Landforms',
+    subtopicLabel: '3D Internal Earth Forces & Vulcanicity',
     categoryTag: '3D VISUALISATION',
-    previewImage: imgGeoTectonicsRivers,
+    previewImage: imgGeoTectonics3D,
     engine: 'geography',
-    geoMode: 'tectonics_vulcanicity',
+    geoMode: 'tectonics_volcano_3d',
     has3D: true,
     keywords: [
       'geography',
+      '3d',
       'folding',
       'faulting',
       'rift valley',
@@ -870,101 +819,66 @@ const SIMULATION_CATALOG: SimulationItem[] = [
       'dyke',
       'laccolith',
       'earthquake',
-      'focus',
-      'epicenter',
     ],
   },
   {
-    id: 'geo-rivers-coasts',
-    title: 'External Forces: River Profile, Ox-Bow Lakes & Coasts',
+    id: 'geo-earth-seasons-3d',
+    title: '3D Earth Rotation, Longitude Time (E.G.A./W.L.S.), Seasons & Eclipses',
     shortDesc:
-      'Step through Youthful waterfalls and plunge pools, Mature meander river cliffs and slip-off slopes, Old-stage meander neck narrowing into an Ox-Bow Lake and floodplain delta, plus coastal wave cliffs, arches, stacks, and coral reefs.',
+      'Rotate a 3D Earth tilted at 23.5° to watch the day/night terminator cross Africa, calculate local time between any two longitudes (15° = 1 hr, 1° = 4 min), switch through Solstices and Equinoxes, and inspect 3D Solar and Lunar eclipse shadow cones.',
     subject: 'geography',
-    subtopicId: 'geo_landforms',
-    subtopicLabel: 'Internal & External Landforms',
-    categoryTag: 'INTERACTIVE DIAGRAM',
-    previewImage: imgGeoTectonicsRivers,
+    subtopicId: 'geo_earth_climate',
+    subtopicLabel: '3D Earth Movements, Time & Eclipses',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgGeoEarthSeasons3D,
     engine: 'geography',
-    geoMode: 'rivers_coasts',
-    has3D: false,
+    geoMode: 'earth_seasons_3d',
+    has3D: true,
     keywords: [
       'geography',
+      '3d',
+      'earth',
+      'rotation',
+      'revolution',
+      'longitude',
+      'local time',
+      'greenwich',
+      'seasons',
+      'solstice',
+      'equinox',
+      'eclipse',
+      'solar eclipse',
+      'lunar eclipse',
+    ],
+  },
+  {
+    id: 'geo-river-rainfall-3d',
+    title: '3D River Basin (Waterfall, Ox-Bow Lake & Delta) + Orographic Rain',
+    shortDesc:
+      'Orbit a 3D drainage basin from a highland waterfall and plunge pool through a winding meander that cuts off into an Ox-Bow Lake and coastal delta, while moist winds condense rain on the windward slope and leave a dry leeward rain shadow.',
+    subject: 'geography',
+    subtopicId: 'geo_landforms',
+    subtopicLabel: '3D River Systems & Orographic Climate',
+    categoryTag: '3D VISUALISATION',
+    previewImage: imgGeoRiversWeather3D,
+    engine: 'geography',
+    geoMode: 'river_rainfall_3d',
+    has3D: true,
+    keywords: [
+      'geography',
+      '3d',
       'river',
       'waterfall',
       'plunge pool',
       'meander',
-      'river cliff',
-      'slip off slope',
       'ox bow lake',
       'floodplain',
-      'levee',
       'delta',
-      'coastal',
-      'cave',
-      'arch',
-      'stack',
-      'stump',
-      'coral reef',
-    ],
-  },
-  {
-    id: 'geo-statistical-graphs',
-    title: 'Statistical Graphs, Pie Charts & Population Pyramids',
-    shortDesc:
-      'Plot and edit Tanzania cash crop production data across Comparative Bar Graphs, Compound (Divided) Bar Graphs, Divided Circles (360° Pie Charts), and interactive Age–Sex Population Pyramids with live Dependency Ratio calculations.',
-    subject: 'geography',
-    subtopicId: 'geo_stats_soil',
-    subtopicLabel: 'Statistics, Soils & Rock Cycle',
-    categoryTag: 'QUANTITATIVE LAB',
-    previewImage: imgGeoStatsSoil,
-    engine: 'geography',
-    geoMode: 'statistical_graphs',
-    has3D: false,
-    keywords: [
-      'geography',
-      'statistics',
-      'bar graph',
-      'comparative bar',
-      'divided bar',
-      'compound bar',
-      'pie chart',
-      'divided circle',
-      'population pyramid',
-      'dependency ratio',
-      'demography',
-      'tanzania',
-    ],
-  },
-  {
-    id: 'geo-soil-rocks',
-    title: 'Soil Profile Horizons (O–A–B–C–R) & Rock Cycle Lab',
-    shortDesc:
-      'Simulate rainfall percolation and leaching (eluviation & illuviation) across soil horizons O, A, B, C, and R, mix sand/silt/clay percentages to classify Loam soil, and trace transformations among Igneous, Sedimentary, and Metamorphic rocks.',
-    subject: 'geography',
-    subtopicId: 'geo_stats_soil',
-    subtopicLabel: 'Statistics, Soils & Rock Cycle',
-    categoryTag: 'INTERACTIVE DIAGRAM',
-    previewImage: imgGeoStatsSoil,
-    engine: 'geography',
-    geoMode: 'soil_rocks',
-    has3D: false,
-    keywords: [
-      'geography',
-      'soil',
-      'soil profile',
-      'horizon',
-      'leaching',
-      'eluviation',
-      'illuviation',
-      'loam',
-      'soil texture',
-      'rock cycle',
-      'igneous',
-      'sedimentary',
-      'metamorphic',
-      'granite',
-      'limestone',
-      'marble',
+      'orographic',
+      'relief rainfall',
+      'rain shadow',
+      'windward',
+      'leeward',
     ],
   },
 ];
@@ -987,6 +901,8 @@ function getSubtopicIcon(subtopicId: string) {
       return <FlaskConical className="w-4 h-4 text-emerald-500" />;
     case 'chem_qualitative':
       return <Sparkles className="w-4 h-4 text-teal-500" />;
+    case 'chem_electrochemistry':
+      return <Zap className="w-4 h-4 text-emerald-500" />;
     case 'math_functions':
       return <TrendingUp className="w-4 h-4 text-amber-500" />;
     case 'math_trig':
@@ -1039,6 +955,7 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
   const [selectedSubtopic, setSelectedSubtopic] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeSimulationId, setActiveSimulationId] = useState<string | null>(null);
+  const [suggestModalOpen, setSuggestModalOpen] = useState<boolean>(false);
 
   const activeSimulation = useMemo(
     () => SIMULATION_CATALOG.find((s) => s.id === activeSimulationId) || null,
@@ -1191,16 +1108,16 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
 
   return (
     <div
-      className={`min-h-screen pb-24 transition-colors ${
-        darkMode ? 'bg-[#080b13] text-slate-100' : 'bg-slate-50 text-slate-900'
+      className={`min-h-screen pb-24 transition-colors bg-transparent ${
+        darkMode ? 'text-slate-100' : 'text-slate-900'
       }`}
     >
-      {/* TOP NAVIGATION STRIP (Maintains App Light/Dark Mode) */}
+      {/* TOP NAVIGATION STRIP (Maintains App Light/Dark Mode with Shared Glass Panel) */}
       <header
-        className={`sticky top-0 z-30 border-b print:hidden transition-colors ${
+        className={`sticky top-0 z-30 elimika-glass-panel border-b print:hidden transition-colors ${
           darkMode
-            ? 'bg-[#0b101b]/95 border-white/[0.08]'
-            : 'bg-white/95 border-slate-200'
+            ? 'border-white/[0.08]'
+            : 'border-slate-200/80'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -1216,10 +1133,8 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                     onBackToHome();
                   }
                 }}
-                className={`h-8 px-2.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  darkMode
-                    ? 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-200'
-                    : 'bg-slate-100 hover:bg-slate-200/80 border-slate-200 text-slate-800'
+                className={`elimika-glass-card h-8 px-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  darkMode ? 'text-slate-200' : 'text-slate-800'
                 }`}
                 title={activeSimulation ? 'Back to All Simulations' : 'Back to Home'}
               >
@@ -1255,8 +1170,8 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                 className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   selectedSubject === 'all' && !activeSimulation
                     ? darkMode
-                      ? 'text-white bg-white/[0.08]'
-                      : 'text-slate-950 bg-slate-100'
+                      ? 'elimika-glass-card text-white'
+                      : 'elimika-glass-card text-slate-950'
                     : darkMode
                     ? 'text-slate-400 hover:text-slate-200'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1276,8 +1191,8 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                     className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
                         ? darkMode
-                          ? `${subj.textActiveDark} bg-white/[0.07]`
-                          : `${subj.textActiveLight} bg-slate-100`
+                          ? `${subj.textActiveDark} elimika-glass-card`
+                          : `${subj.textActiveLight} elimika-glass-card`
                         : darkMode
                         ? 'text-slate-400 hover:text-slate-200'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1300,35 +1215,24 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search simulations..."
-                  className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs focus:outline-none focus:border-cyan-500 ${
+                  className={`elimika-glass-card w-full pl-8 pr-3 py-1.5 rounded-xl text-xs focus:outline-none focus:border-cyan-500 ${
                     darkMode
-                      ? 'bg-[#111726] border-white/[0.1] text-white placeholder-slate-500'
-                      : 'bg-slate-100 border-slate-200 text-slate-900 placeholder-slate-500'
+                      ? 'text-white placeholder-slate-400'
+                      : 'text-slate-900 placeholder-slate-500'
                   }`}
                 />
               </div>
             )}
 
-            <select
-              aria-label="Class Level"
-              value={activeClass}
-              onChange={(e) => onChangeClass(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-cyan-500 cursor-pointer shrink-0 ${
-                darkMode
-                  ? 'bg-[#111726] border-white/[0.1] text-slate-200'
-                  : 'bg-slate-100 border-slate-200 text-slate-900'
-              }`}
+            <button
+              type="button"
+              onClick={() => setSuggestModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors shadow-xs"
+              title="Teachers: Suggest a missing 3D simulation"
             >
-              {Object.keys(TIE_CURRICULUM_SUBJECTS).map((cls) => (
-                <option
-                  key={cls}
-                  value={cls}
-                  className={darkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}
-                >
-                  {cls}
-                </option>
-              ))}
-            </select>
+              <Lightbulb className="w-3.5 h-3.5" />
+              <span>Suggest Simulation</span>
+            </button>
           </div>
         </div>
       </header>
@@ -1337,21 +1241,13 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
       {activeSimulation ? (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-4">
           {/* Compact Breadcrumb & Same-Subject Quick Switcher */}
-          <div
-            className={`flex flex-wrap items-center justify-between gap-3 border rounded-2xl p-3.5 sm:px-5 ${
-              darkMode
-                ? 'bg-[#101624] border-white/[0.08]'
-                : 'bg-white border-slate-200 shadow-xs'
-            }`}
-          >
+          <div className="elimika-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5 sm:px-5">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={closeSimulation}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
-                  darkMode
-                    ? 'bg-white/[0.07] hover:bg-white/[0.12] text-slate-100'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-900'
+                className={`elimika-glass-card px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
+                  darkMode ? 'text-slate-100' : 'text-slate-900'
                 }`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -1394,14 +1290,14 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                       key={sib.id}
                       type="button"
                       onClick={() => openSimulation(sib.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                      className={`elimika-glass-card px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                         isCurrent
                           ? darkMode
-                            ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400/50'
-                            : 'bg-cyan-50 text-cyan-800 border-cyan-400'
+                            ? 'text-cyan-200 border-cyan-400/60'
+                            : 'text-cyan-800 border-cyan-500'
                           : darkMode
-                          ? 'bg-white/[0.04] text-slate-400 hover:text-slate-200 border-white/[0.06]'
-                          : 'bg-slate-50 text-slate-600 hover:text-slate-900 border-slate-200'
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {sib.title.split(':')[0].split('(')[0].trim()}
@@ -1428,6 +1324,9 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
               activeSimulation.engine === 'probstats' ||
               activeSimulation.engine === 'earthsphere3d' ||
               activeSimulation.engine === 'bearings3d' ||
+              activeSimulation.engine === 'electrolysis3d' ||
+              activeSimulation.engine === 'qualitative3d' ||
+              activeSimulation.engine === 'simultaneous3d' ||
               activeSimulation.engine === 'geography'
                 ? ''
                 : 'text-slate-900'
@@ -1447,6 +1346,12 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                 <OhmsLaw3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'titration3d' ? (
                 <Titration3DSimulation darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'electrolysis3d' ? (
+                <Electrolysis3DSimulation darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'qualitative3d' ? (
+                <QualitativeAnalysis3DSimulation darkMode={darkMode} activeClass={activeClass} />
+              ) : activeSimulation.engine === 'simultaneous3d' ? (
+                <SimultaneousSubstitution3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'photosynthesis3d' ? (
                 <Photosynthesis3DSimulation darkMode={darkMode} activeClass={activeClass} />
               ) : activeSimulation.engine === 'pendulum3d' ? (
@@ -1471,7 +1376,7 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                 <GeographySimulationSuite
                   darkMode={darkMode}
                   activeClass={activeClass}
-                  initialMode={activeSimulation.geoMode || 'map_reading'}
+                  initialMode={activeSimulation.geoMode || 'contour_terrain_3d'}
                 />
               ) : activeSimulation.engine === 'diagram' ? (
                 <InteractiveDiagramLab
@@ -1554,14 +1459,14 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
             <button
               type="button"
               onClick={() => setSelectedSubtopic('all')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-2 cursor-pointer ${
+              className={`elimika-glass-card px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
                 selectedSubtopic === 'all'
                   ? darkMode
-                    ? 'bg-cyan-500/15 border-cyan-400/70 text-cyan-200'
-                    : 'bg-cyan-50 border-cyan-500 text-cyan-900'
+                    ? 'border-cyan-400/80 text-cyan-200'
+                    : 'border-cyan-600 text-cyan-900'
                   : darkMode
-                  ? 'bg-[#101522] border-white/[0.09] text-slate-300 hover:border-white/20 hover:text-white'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-950'
+                  ? 'text-slate-300 hover:text-white'
+                  : 'text-slate-700 hover:text-slate-950'
               }`}
             >
               <span>All</span>
@@ -1577,21 +1482,21 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
                   key={chip.id}
                   type="button"
                   onClick={() => setSelectedSubtopic(isSelected ? 'all' : chip.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`elimika-glass-card px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                     isSelected
                       ? darkMode
-                        ? 'bg-cyan-500/15 border-cyan-400/70 text-cyan-200'
-                        : 'bg-cyan-50 border-cyan-500 text-cyan-900'
+                        ? 'border-cyan-400/80 text-cyan-200'
+                        : 'border-cyan-600 text-cyan-900'
                       : darkMode
-                      ? 'bg-[#101522] border-white/[0.09] text-slate-300 hover:border-white/20 hover:text-white'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-950'
+                      ? 'text-slate-300 hover:text-white'
+                      : 'text-slate-700 hover:text-slate-950'
                   }`}
                 >
                   {getSubtopicIcon(chip.id)}
                   <span>{chip.label}</span>
                   <span
                     className={`text-[11px] font-bold tabular-nums ml-0.5 ${
-                      darkMode ? 'text-slate-500' : 'text-slate-400'
+                      darkMode ? 'text-slate-400' : 'text-slate-500'
                     }`}
                   >
                     {chip.count}
@@ -1603,11 +1508,7 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
 
           {/* GROUPED EDITORIAL VISUAL SIMULATION CARDS (Studio 3D Pictures matching Reference Screenshot) */}
           {groupedSections.length === 0 ? (
-            <div
-              className={`rounded-2xl border py-14 px-6 text-center space-y-2 ${
-                darkMode ? 'bg-[#101522] border-white/[0.08]' : 'bg-white border-slate-200'
-              }`}
-            >
+            <div className="elimika-glass-panel rounded-2xl py-14 px-6 text-center space-y-2">
               <p className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                 No matching simulations found
               </p>
@@ -1764,8 +1665,60 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
               })}
             </div>
           )}
+
+          {/* TEACHER MISSING SIMULATION SUGGESTION BANNER */}
+          <section
+            aria-label="Suggest Missing Simulation"
+            className="elimika-glass-card rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Lightbulb className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2
+                  className={`text-sm sm:text-base font-extrabold tracking-tight ${
+                    darkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  Mwalimu, is an important 3D simulation missing for your class?
+                </h2>
+                <p
+                  className={`text-xs leading-relaxed max-w-2xl ${
+                    darkMode ? 'text-slate-300' : 'text-slate-600'
+                  }`}
+                >
+                  Tell us which abstract topic in Geography, Mathematics, Physics, Chemistry, or Biology is hard for students to picture on the chalkboard, or vote on requests from other teachers across Tanzania.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSuggestModalOpen(true)}
+              className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shrink-0 transition-colors shadow-xs"
+            >
+              <Lightbulb className="w-4 h-4" />
+              <span>Suggest Missing Simulation</span>
+            </button>
+          </section>
         </main>
       )}
+
+      {/* TEACHER SIMULATION SUGGESTION & UPVOTE MODAL */}
+      <TeacherSimulationSuggestModal
+        isOpen={suggestModalOpen}
+        onClose={() => setSuggestModalOpen(false)}
+        darkMode={darkMode}
+        initialSubject={
+          activeSimulation
+            ? SUBJECT_META.find((m) => m.key === activeSimulation.subject)?.label || 'Geography'
+            : selectedSubject !== 'all'
+            ? SUBJECT_META.find((m) => m.key === selectedSubject)?.label || 'Geography'
+            : 'Geography'
+        }
+        initialClass={activeClass}
+      />
     </div>
   );
 };

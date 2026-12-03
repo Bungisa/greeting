@@ -123,6 +123,28 @@ service cloud.firestore {
         data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 60;
     }
 
+    function isValidSimulationSuggestion(data, suggestionId) {
+      return data.keys().hasAll([
+          'id', 'subject', 'cls', 'topicTitle', 'abstractConcept',
+          'teacherName', 'schoolName', 'upvotes', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'subject', 'cls', 'topicTitle', 'abstractConcept',
+          'teacherName', 'schoolName', 'contactInfo', 'upvotes', 'status', 'createdAt'
+        ]) &&
+        data.id is string && data.id == suggestionId && isValidId(data.id) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 100 &&
+        data.cls is string && data.cls.size() > 0 && data.cls.size() <= 60 &&
+        data.topicTitle is string && data.topicTitle.size() >= 3 && data.topicTitle.size() <= 200 &&
+        data.abstractConcept is string && data.abstractConcept.size() >= 5 && data.abstractConcept.size() <= 1500 &&
+        data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 120 &&
+        data.schoolName is string && data.schoolName.size() <= 160 &&
+        (!('contactInfo' in data) || (data.contactInfo is string && data.contactInfo.size() <= 160)) &&
+        data.upvotes is number && data.upvotes >= 1 && data.upvotes <= 100000 &&
+        data.status in ['suggested', 'planned', 'in_progress', 'built'] &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 60;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -163,6 +185,31 @@ service cloud.firestore {
       allow create: if isValidId(roomId) && isValidWrongWayRoom(request.resource.data, roomId);
       allow update: if isValidId(roomId) && isValidWrongWayRoom(request.resource.data, roomId) &&
         request.resource.data.hostId == resource.data.hostId;
+      allow delete: if isAdmin();
+    }
+
+    match /simulationSuggestions/{suggestionId} {
+      allow get, list: if true;
+      allow create: if isValidId(suggestionId) &&
+        isValidSimulationSuggestion(request.resource.data, suggestionId) &&
+        request.resource.data.upvotes == 1 &&
+        request.resource.data.status == 'suggested';
+      allow update: if isValidId(suggestionId) &&
+        isValidSimulationSuggestion(request.resource.data, suggestionId) &&
+        (
+          isAdmin() ||
+          (
+            request.resource.data.subject == resource.data.subject &&
+            request.resource.data.cls == resource.data.cls &&
+            request.resource.data.topicTitle == resource.data.topicTitle &&
+            request.resource.data.abstractConcept == resource.data.abstractConcept &&
+            request.resource.data.teacherName == resource.data.teacherName &&
+            request.resource.data.schoolName == resource.data.schoolName &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.createdAt == resource.data.createdAt &&
+            request.resource.data.upvotes == resource.data.upvotes + 1
+          )
+        );
       allow delete: if isAdmin();
     }
   }

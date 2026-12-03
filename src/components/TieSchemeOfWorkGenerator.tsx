@@ -614,12 +614,12 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   return (
     <div className="tie-scheme-generator-root w-full max-w-[1600px] mx-auto space-y-3">
       {/* Top Action Header Bar (Hidden on Print) */}
-      <div className="no-print print:hidden rounded-xl bg-gradient-to-r from-[#0f172a] to-[#1e3a8a] text-white px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print print:hidden elimika-glass-panel rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm sm:text-base font-extrabold tracking-tight">
+          <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
             TIE All-Subjects Master Scheme of Work Generator (2027)
           </h2>
-          <p className="text-[11px] sm:text-xs text-blue-200 mt-0.5">
+          <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 mt-0.5">
             All 8 Subjects • Separate (a), (b), (c), (d) Activities • Zero Repetition • Auto-Fills Remaining 1–2 Months with Exam Revision
           </p>
         </div>
@@ -628,7 +628,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
           <button
             type="button"
             onClick={() => setMobileControlsOpen((v) => !v)}
-            className="xl:hidden px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-xs cursor-pointer transition-colors"
+            className="xl:hidden elimika-glass-card px-3 py-2 rounded-lg text-slate-900 dark:text-white font-bold text-xs cursor-pointer transition-colors"
           >
             {mobileControlsOpen ? '✕ Hide Settings' : '⚙️ Configure & Reorder'}
           </button>
@@ -653,11 +653,11 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       <div className="tie-scheme-layout grid grid-cols-1 xl:grid-cols-[410px_minmax(0,1fr)] gap-4 items-start">
         {/* Left Control Card (Hidden on Print) */}
         <aside
-          className={`no-print print:hidden bg-white border border-slate-300 rounded-xl p-4 space-y-3 shadow-xs ${
+          className={`no-print print:hidden elimika-glass-panel rounded-xl p-4 space-y-3 ${
             mobileControlsOpen ? 'block' : 'hidden xl:block'
           }`}
         >
-          <div className="text-xs font-extrabold text-blue-700 uppercase border-b-2 border-slate-200 pb-1.5">
+          <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5">
             1. Select Subject, Class &amp; Revision Window
           </div>
 
@@ -665,7 +665,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             <div>
               <label
                 htmlFor="tie-subject-selector"
-                className="block text-[11px] font-bold text-slate-700 mb-1"
+                className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
               >
                 TIE Subject (All 8 Syllabi)
               </label>
@@ -673,10 +673,10 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 id="tie-subject-selector"
                 value={subject}
                 onChange={(e) => handleSubjectChange(e.target.value as TieSubjectKey)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
               >
                 {TIE_SUBJECT_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
+                  <option key={opt.key} value={opt.key} className="bg-white dark:bg-slate-900">
                     {opt.label}
                   </option>
                 ))}
@@ -686,7 +686,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             <div>
               <label
                 htmlFor="tie-form-selector"
-                className="block text-[11px] font-bold text-slate-700 mb-1"
+                className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
               >
                 Form Level
               </label>
@@ -694,10 +694,10 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 id="tie-form-selector"
                 value={formKey}
                 onChange={(e) => handleFormChange(e.target.value as TieFormKey)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
               >
                 {formKeys.map((fk) => (
-                  <option key={fk} value={fk}>
+                  <option key={fk} value={fk} className="bg-white dark:bg-slate-900">
                     {fk}
                   </option>
                 ))}
@@ -708,7 +708,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               <div>
                 <label
                   htmlFor="tie-school-name"
-                  className="block text-[11px] font-bold text-slate-700 mb-1"
+                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
                 >
                   Name of School
                 </label>
@@ -717,13 +717,13 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                   type="text"
                   value={schoolName}
                   onChange={(e) => setSchoolName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                  className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                 />
               </div>
               <div>
                 <label
                   htmlFor="tie-teacher-name"
-                  className="block text-[11px] font-bold text-slate-700 mb-1"
+                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
                 >
                   Teacher&apos;s Name
                 </label>
@@ -732,7 +732,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                   type="text"
                   value={teacherName}
                   onChange={(e) => setTeacherName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                  className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -741,7 +741,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               <div>
                 <label
                   htmlFor="tie-year-val"
-                  className="block text-[11px] font-bold text-slate-700 mb-1"
+                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
                 >
                   Academic Year
                 </label>
@@ -750,13 +750,13 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                   type="number"
                   value={yearVal}
                   onChange={(e) => setYearVal(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                  className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                 />
               </div>
               <div>
                 <label
                   htmlFor="tie-ppw-val"
-                  className="block text-[11px] font-bold text-slate-700 mb-1"
+                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
                 >
                   Periods Per Week
                 </label>
@@ -767,7 +767,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                   max={12}
                   value={ppwVal}
                   onChange={(e) => setPpwVal(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                  className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -775,7 +775,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             <div>
               <label
                 htmlFor="tie-revision-mode"
-                className="block text-[11px] font-bold text-slate-700 mb-1"
+                className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
               >
                 End-of-Year Exam Revision Reserve (Oct / Nov)
               </label>
@@ -783,21 +783,21 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 id="tie-revision-mode"
                 value={revisionMode}
                 onChange={(e) => setRevisionMode(e.target.value as RevisionMode)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold text-xs bg-white text-slate-900"
+                className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
               >
-                <option value="auto4">
+                <option value="auto4" className="bg-white dark:bg-slate-900">
                   Reserve At Least 1 Month (4 Weeks in November) for Exam Revision
                 </option>
-                <option value="auto8">
+                <option value="auto8" className="bg-white dark:bg-slate-900">
                   Reserve At Least 2 Months (8 Weeks in Oct &amp; Nov) for Exam Revision
                 </option>
-                <option value="natural">
+                <option value="natural" className="bg-white dark:bg-slate-900">
                   Fill Only Remaining Unallocated Weeks with Exam Revision
                 </option>
               </select>
             </div>
 
-            <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer select-none pt-0.5">
+            <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none pt-0.5">
               <input
                 type="checkbox"
                 checked={orientToggle}
@@ -808,10 +808,10 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             </label>
           </div>
 
-          <div className="text-xs font-extrabold text-blue-700 uppercase border-b-2 border-slate-200 pb-1.5 pt-2">
+          <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5 pt-2">
             2. Reorder Atomic Learning Activities
           </div>
-          <p className="text-[11px] text-slate-600 leading-snug">
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
             Every single <strong>(a), (b), (c)...</strong> activity is separate. Reorder with{' '}
             <strong>1st</strong>, <strong>↑</strong>, or <strong>↓</strong>.
           </p>
@@ -820,13 +820,13 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             {currentActivities.map((act, i) => (
               <li
                 key={`${subject}-${formKey}-${act.code}-${i}`}
-                className="bg-slate-50 border border-slate-300 border-l-4 border-l-blue-600 rounded-md px-2.5 py-2 flex items-center justify-between gap-2"
+                className="elimika-glass-card border-l-4 border-l-blue-600 rounded-md px-2.5 py-2 flex items-center justify-between gap-2"
               >
                 <div className="flex-1 min-w-0 text-[11px]">
-                  <strong className="block text-slate-900 leading-tight mb-1">
+                  <strong className="block text-slate-900 dark:text-white leading-tight mb-1">
                     #{i + 1} [{act.code}]: {act.title}
                   </strong>
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
                     Syllabus Periods:
                     <input
                       type="number"
@@ -834,7 +834,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                       max={120}
                       value={act.periods}
                       onChange={(e) => updatePeriods(i, e.target.value)}
-                      className="w-14 px-1.5 py-0.5 border border-slate-300 rounded text-xs font-bold bg-white text-slate-900"
+                      className="elimika-glass-card w-14 px-1.5 py-0.5 rounded text-xs font-bold bg-transparent text-slate-900 dark:text-white"
                     />
                   </span>
                 </div>
@@ -844,7 +844,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                     type="button"
                     onClick={() => moveFirst(i)}
                     title="Start with this activity"
-                    className="px-1.5 py-1 text-[10px] font-bold bg-white hover:bg-blue-600 hover:text-white hover:border-blue-600 text-slate-800 border border-slate-400 rounded cursor-pointer transition-colors"
+                    className="elimika-glass-card px-1.5 py-1 text-[10px] font-bold hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-200 rounded cursor-pointer transition-colors"
                   >
                     1st
                   </button>
@@ -852,7 +852,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                     type="button"
                     onClick={() => moveStep(i, -1)}
                     title="Move up"
-                    className="px-1.5 py-1 text-[10px] font-bold bg-white hover:bg-blue-600 hover:text-white hover:border-blue-600 text-slate-800 border border-slate-400 rounded cursor-pointer transition-colors"
+                    className="elimika-glass-card px-1.5 py-1 text-[10px] font-bold hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-200 rounded cursor-pointer transition-colors"
                   >
                     ↑
                   </button>
@@ -860,7 +860,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                     type="button"
                     onClick={() => moveStep(i, 1)}
                     title="Move down"
-                    className="px-1.5 py-1 text-[10px] font-bold bg-white hover:bg-blue-600 hover:text-white hover:border-blue-600 text-slate-800 border border-slate-400 rounded cursor-pointer transition-colors"
+                    className="elimika-glass-card px-1.5 py-1 text-[10px] font-bold hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-200 rounded cursor-pointer transition-colors"
                   >
                     ↓
                   </button>

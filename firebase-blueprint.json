@@ -117,6 +117,36 @@
         "equalizerPendingIndex",
         "updatedAt"
       ]
+    },
+    "TeacherSimulationSuggestion": {
+      "title": "TeacherSimulationSuggestion",
+      "description": "Teacher suggestion for a missing 3D educational simulation aligned with the TIE syllabus and NECTA curriculum.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique suggestion identifier", "maxLength": 150, "pattern": "^[a-zA-Z0-9_.-]+$" },
+        "subject": { "type": "string", "description": "Target curriculum subject (e.g., Geography, Mathematics, Physics, Chemistry, Biology)", "maxLength": 100 },
+        "cls": { "type": "string", "description": "Target form/class level (e.g., Form 1 - Form 6)", "maxLength": 60 },
+        "topicTitle": { "type": "string", "description": "Missing simulation topic or syllabus subtopic title", "maxLength": 200 },
+        "abstractConcept": { "type": "string", "description": "Description of the abstract concept and what 3D interaction would help students understand faster", "maxLength": 1500 },
+        "teacherName": { "type": "string", "description": "Teacher name", "maxLength": 120 },
+        "schoolName": { "type": "string", "description": "School or institution name", "maxLength": 160 },
+        "contactInfo": { "type": "string", "description": "Optional phone or email contact", "maxLength": 160 },
+        "upvotes": { "type": "number", "description": "Community teacher upvote count" },
+        "status": { "type": "string", "enum": ["suggested", "planned", "in_progress", "built"], "description": "Implementation status" },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 60 }
+      },
+      "required": [
+        "id",
+        "subject",
+        "cls",
+        "topicTitle",
+        "abstractConcept",
+        "teacherName",
+        "schoolName",
+        "upvotes",
+        "status",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -139,6 +169,10 @@
     "/wrongWayRooms/{roomId}": {
       "schema": { "$ref": "#/entities/WrongWayLiveRoom" },
       "description": "Live 2-player Wrong Way multiplayer room synced across devices by room code link."
+    },
+    "/simulationSuggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/TeacherSimulationSuggestion" },
+      "description": "Teacher-submitted missing 3D simulation suggestions and community teacher upvotes."
     }
   }
 }

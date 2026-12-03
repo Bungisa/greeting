@@ -111,6 +111,7 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
     seq: number;
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [uvModeActive, setUvModeActive] = useState<boolean>(false);
   const gameContainerRef = useRef<HTMLDivElement | null>(null);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => soundEngine.isMuted());
 
@@ -587,6 +588,21 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
     }
   };
 
+  // Tactile Tumbler Dial Spinner for Lock #1 (Breakout EDU style 3-Wheel Padlock)
+  const handleSpinPadlockWheel = (wheelIdx: number, delta: number) => {
+    if (lock1Solved) return;
+    soundEngine.playClick();
+    const curDigits = [
+      Number(subDigitChoices[0] || mathCodeInput[0] || 1),
+      Number(subDigitChoices[1] || mathCodeInput[1] || 1),
+      Number(subDigitChoices[2] || mathCodeInput[2] || 1),
+    ];
+    const currentVal = Number.isFinite(curDigits[wheelIdx]) ? curDigits[wheelIdx] : 1;
+    const nextVal = ((currentVal - 1 + delta + 4) % 4) + 1;
+    const nextStr = String(nextVal);
+    handleSelectSubProblemDigit(wheelIdx, nextStr);
+  };
+
   // Lock 1 Handler: Chalkboard 3-Digit Cipher
   const handleVerifyLock1 = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1059,20 +1075,69 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
           })}
         </div>
 
-        {/* Optional Clue Props & Collected Codes */}
+        {/* Optional Clue Props, UV Blacklight Toggle & Live Tactile Lock Box Bar */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {cluesBag.length > 0 && (
-            <div className="hidden xl:flex items-center gap-1 mr-1">
-              {cluesBag.map((c, idx) => (
-                <span
-                  key={idx}
-                  className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[11px] font-bold"
-                >
-                  {c}
-                </span>
-              ))}
-            </div>
-          )}
+          {/* Breakout EDU Style Live 4-Slot Tactile Lock Box HUD */}
+          <div className="hidden lg:flex items-center gap-1 bg-slate-900 border border-slate-700/80 px-2 py-1 rounded-xl text-[11px] font-mono font-black">
+            <span
+              className={`px-1.5 py-0.5 rounded ${
+                lock1Solved
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : 'bg-slate-950 text-slate-500'
+              }`}
+              title="Lock #1: 3-Digit Chalkboard PIN"
+            >
+              PIN:{lock1Solved ? puzzles.puzzle1Math.correctCode : '???'}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded ${
+                lock2Solved
+                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                  : 'bg-slate-950 text-slate-500'
+              }`}
+              title="Lock #2: Lab Bench Latch Digit"
+            >
+              LATCH:{lock2Solved ? puzzles.puzzle2Matching.unlockedClueDigit : '?'}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded ${
+                lock3Solved
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'bg-slate-950 text-slate-500'
+              }`}
+              title="Lock #3: Golden Cabinet Key"
+            >
+              KEY:{lock3Solved ? `#${puzzles.puzzle3CircuitOrLab.correctIndex + 1}` : '?'}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded ${
+                lock4Solved
+                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                  : 'bg-slate-950 text-slate-500'
+              }`}
+              title="Lock #4: Master Exit Sequence"
+            >
+              EXIT:{lock4Solved ? puzzles.puzzle4Logic.masterSequenceCode : '???'}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              setUvModeActive((prev) => !prev);
+            }}
+            className={`px-2.5 py-1.5 rounded-xl border text-xs font-black transition cursor-pointer flex items-center gap-1 ${
+              uvModeActive
+                ? 'bg-fuchsia-500 text-slate-950 border-fuchsia-300 shadow-lg shadow-fuchsia-500/30'
+                : 'bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border-fuchsia-400/40 text-fuchsia-300'
+            }`}
+            title="Toggle 3D UV Blacklight Flashlight to reveal invisible ink clues on classroom walls"
+          >
+            <Lightbulb className="w-3.5 h-3.5" />
+            <span>{uvModeActive ? '🔦 UV Light ON' : '🔦 UV Blacklight'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => commandWalkToStation('bookshelf')}
@@ -1081,15 +1146,6 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Formula Shelf</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => commandWalkToStation('desk')}
-            className="px-2.5 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/30 text-purple-300 text-xs font-extrabold transition cursor-pointer flex items-center gap-1"
-            title="Walk to Teacher's Desk UV Note"
-          >
-            <Lightbulb className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">UV Desk Clue</span>
           </button>
         </div>
       </div>
@@ -1112,6 +1168,7 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
           cameraMode={cameraMode}
           isModalOpen={isStationModalOpen || gameState !== 'PLAYING'}
           isEscaped={gameState === 'ESCAPED'}
+          uvModeActive={uvModeActive}
           externalMoveDir={externalMoveDir}
           walkToStationTrigger={walkTrigger}
           cameraRotateTrigger={cameraRotateTrigger}
@@ -1469,33 +1526,34 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
           </div>
         )}
 
-        {/* ==================== STATION PUZZLE MODAL OVERLAY (OPENS WHEN ARRIVING AT A 3D LOCK) ==================== */}
+        {/* ==================== SIDE-DOCKED STATION INSPECTION DRAWER (KEEPS 3D ROOM VISIBLE!) ==================== */}
         {isStationModalOpen && gameState === 'PLAYING' && (
-          <div className="absolute inset-0 z-20 bg-slate-950/90 p-3 sm:p-6 flex items-center justify-center overflow-y-auto">
-            <div className="max-w-3xl w-full bg-slate-900 border-2 border-slate-700 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[92%] overflow-y-auto">
-              {/* Modal Top Bar */}
-              <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-black uppercase">
-                    {ROOM_STATIONS_3D.find((s) => s.id === activeStation)?.shortTag || 'STATION'}
-                  </span>
-                  <h4 className="text-base sm:text-lg font-black text-white">
-                    {ROOM_STATIONS_3D.find((s) => s.id === activeStation)?.title}
-                  </h4>
-                  {streakCount > 1 && (
-                    <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-black flex items-center gap-1">
-                      <Flame className="w-3 h-3 fill-amber-400" /> {streakCount}x Revision Combo
+          <div className="absolute inset-0 z-20 bg-slate-950/45 p-2 sm:p-4 flex items-center justify-end overflow-hidden pointer-events-auto">
+            <div className="max-w-xl w-full h-full bg-slate-900/95 border-2 border-slate-700 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-3.5 overflow-y-auto flex flex-col justify-between">
+              <div className="space-y-3.5">
+                {/* Modal Top Bar */}
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-black uppercase">
+                      {ROOM_STATIONS_3D.find((s) => s.id === activeStation)?.shortTag || 'STATION'}
                     </span>
-                  )}
+                    <h4 className="text-base sm:text-lg font-black text-white">
+                      {ROOM_STATIONS_3D.find((s) => s.id === activeStation)?.title}
+                    </h4>
+                    {streakCount > 1 && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-black flex items-center gap-1">
+                        <Flame className="w-3 h-3 fill-amber-400" /> {streakCount}x Combo
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsStationModalOpen(false)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-slate-200 transition cursor-pointer shrink-0"
+                  >
+                    Close Drawer (Esc)
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsStationModalOpen(false)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-slate-200 transition cursor-pointer shrink-0"
-                >
-                  Back to 3D Room (Esc)
-                </button>
-              </div>
 
               {/* Feedback Banner inside Modal */}
               {feedbackBanner && (
@@ -1686,21 +1744,60 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
                   {!lock1Solved ? (
                     <form
                       onSubmit={handleVerifyLock1}
-                      className="flex flex-wrap items-center gap-3 pt-1"
+                      className="p-3.5 rounded-2xl bg-slate-950 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3"
                     >
-                      <input
-                        type="text"
-                        maxLength={4}
-                        value={mathCodeInput}
-                        onChange={(e) => setMathCodeInput(e.target.value)}
-                        placeholder="3-Digit PIN"
-                        className="w-40 px-4 py-2.5 rounded-xl bg-slate-950 border-2 border-slate-700 font-mono text-lg font-black text-center tracking-widest text-white focus:outline-none focus:border-emerald-400"
-                      />
+                      {/* Breakout EDU Style Tactile 3-Wheel Rotary Padlock */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                          3-Wheel Lock:
+                        </span>
+                        {[0, 1, 2].map((wIdx) => {
+                          const digitVal =
+                            subDigitChoices[wIdx] || mathCodeInput[wIdx] || '?';
+                          const isDigitRight =
+                            digitVal ===
+                            puzzles.puzzle1Math.subProblems[wIdx]?.correctDigit;
+                          return (
+                            <div
+                              key={wIdx}
+                              className="flex flex-col items-center bg-slate-900 border border-slate-700 rounded-xl p-1"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSpinPadlockWheel(wIdx, 1)}
+                                className="px-2 py-0.5 text-slate-400 hover:text-white cursor-pointer"
+                                title="Dial Up"
+                              >
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              </button>
+                              <div
+                                className={`w-9 h-8 rounded-lg flex items-center justify-center font-mono text-base font-black ${
+                                  isDigitRight
+                                    ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
+                                    : 'bg-slate-950 text-amber-300'
+                                }`}
+                              >
+                                {digitVal}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleSpinPadlockWheel(wIdx, -1)}
+                                className="px-2 py-0.5 text-slate-400 hover:text-white cursor-pointer"
+                                title="Dial Down"
+                              >
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
                       <button
                         type="submit"
-                        className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-emerald-500/20"
+                        className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-emerald-500/20 flex items-center gap-1.5"
                       >
-                        Unlock Chalkboard PIN
+                        <Unlock className="w-4 h-4" />
+                        <span>Pull Padlock Shackle</span>
                       </button>
                     </form>
                   ) : (
@@ -2082,24 +2179,64 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
                     onSubmit={handleAttemptFinalEscape}
                     className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3"
                   >
-                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                      Master Exit Sequence Code
-                    </label>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                        Tactile Security Door Keypad
+                      </label>
+                      {lock1Solved && lock2Solved && lock3Solved && lock4Solved && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setExitDoorCodeInput(puzzles.puzzle4Logic.masterSequenceCode);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[11px] font-black cursor-pointer"
+                        >
+                          ⚡ Auto-Fill Collected Master Code ({puzzles.puzzle4Logic.masterSequenceCode})
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <input
                         type="text"
                         value={exitDoorCodeInput}
                         onChange={(e) => setExitDoorCodeInput(e.target.value)}
                         placeholder="e.g. 241-62-36"
-                        className="flex-1 min-w-[180px] px-4 py-3 rounded-xl bg-slate-900 border-2 border-slate-700 font-mono text-lg font-black text-center tracking-widest text-emerald-300 focus:outline-none focus:border-emerald-400"
+                        className="flex-1 min-w-[160px] px-4 py-2.5 rounded-xl bg-slate-900 border-2 border-slate-700 font-mono text-lg font-black text-center tracking-widest text-emerald-300 focus:outline-none focus:border-emerald-400"
                       />
                       <button
                         type="submit"
-                        className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-sm shadow-lg transition cursor-pointer flex items-center gap-2"
+                        className="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg transition cursor-pointer flex items-center gap-2"
                       >
                         <DoorOpen className="w-4 h-4" />
                         Open Exit Door &amp; Escape!
                       </button>
+                    </div>
+
+                    {/* Tactile Keypad Buttons */}
+                    <div className="grid grid-cols-6 gap-1.5 pt-1">
+                      {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', 'CLR'].map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            if (k === 'CLR') {
+                              setExitDoorCodeInput('');
+                            } else {
+                              setExitDoorCodeInput((prev) => `${prev}${k}`);
+                            }
+                          }}
+                          className={`py-2 rounded-xl font-mono font-black text-xs cursor-pointer transition ${
+                            k === 'CLR'
+                              ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30'
+                              : 'bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-800'
+                          }`}
+                        >
+                          {k}
+                        </button>
+                      ))}
                     </div>
                   </form>
                 </div>
@@ -2179,6 +2316,7 @@ export const EscapeClassroomGame: React.FC<EscapeClassroomGameProps> = ({
                   </div>
                 </div>
               )}
+              </div>
             </div>
           </div>
         )}

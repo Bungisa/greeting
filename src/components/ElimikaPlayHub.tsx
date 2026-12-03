@@ -493,7 +493,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#071124] text-slate-900 dark:text-slate-100 flex flex-col pb-24">
+    <div className="min-h-screen bg-transparent text-slate-900 dark:text-slate-100 flex flex-col pb-24">
       {/* Floating Glass Header Bar with Step-by-Step Back Arrow */}
       <header className="sticky top-0 z-30 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 py-2.5">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
@@ -533,7 +533,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4 space-y-4">
         {/* Compact Floating Glass Class, Subject & Topic Filter Bar */}
         <section className="elimika-glass-panel rounded-2xl p-2.5 sm:p-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/70 rounded-xl px-3 py-1.5 border border-slate-200/70 dark:border-slate-700/60">
+          <div className="elimika-glass-card flex items-center gap-2 rounded-xl px-3 py-1.5">
             <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Class:</span>
             <select
               aria-label="Select Game Class"
@@ -549,7 +549,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
             </select>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/70 rounded-xl px-3 py-1.5 border border-slate-200/70 dark:border-slate-700/60">
+          <div className="elimika-glass-card flex items-center gap-2 rounded-xl px-3 py-1.5">
             <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Subject:</span>
             <select
               aria-label="Select Game Subject"
@@ -565,7 +565,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
             </select>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-100/80 dark:bg-slate-800/70 rounded-xl px-3 py-1.5 border border-slate-200/70 dark:border-slate-700/60">
+          <div className="elimika-glass-card flex items-center gap-2 rounded-xl px-3 py-1.5">
             <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Topic:</span>
             <select
               aria-label="Select Game Topic"

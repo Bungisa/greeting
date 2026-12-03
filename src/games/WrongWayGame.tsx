@@ -2112,11 +2112,21 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
     [boardSize, isBoardFlipped]
   );
 
-  // Detects direct hover/tap on horizontal or vertical grooves between grid cells even without pressing the wall dock first
-  const computeDirectGrooveWallFromClientXY = useCallback(
+  // Track active pointer coordinates while dragging a wall from the dock or drawing a wall by dragging on the board
+  const [dragPointerXY, setDragPointerXY] = useState<{ x: number; y: number } | null>(null);
+  const boardDrawDragRef = useRef<{
+    startX: number;
+    startY: number;
+    isDragging: boolean;
+    slot: { r: number; c: number; orientation: WallOrientation } | null;
+  } | null>(null);
+
+  // Detects a groove slot ONLY while dragging (never on tap!)
+  const computeGrooveSlotFromDrag = useCallback(
     (
       clientX: number,
-      clientY: number
+      clientY: number,
+      forcedOrientation?: WallOrientation
     ): { r: number; c: number; orientation: WallOrientation } | null => {
       const el = boardRef.current;
       if (!el) return null;
@@ -2137,23 +2147,21 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
 
       const nearestIntX = Math.round(gx);
       const nearestIntY = Math.round(gy);
-      const distX = Math.abs(gx - nearestIntX);
-      const distY = Math.abs(gy - nearestIntY);
 
-      // If placingWallMode is explicitly active (user tapped +Horizontal or +Vertical button), lock to trayOrientation
-      if (placingWallMode || isDraggingWallFromTray || tutorialStep === 2) {
+      if (forcedOrientation) {
         const visC = Math.max(0, Math.min(boardSize - 2, nearestIntX - 1));
         const visR = Math.max(0, Math.min(boardSize - 2, nearestIntY - 1));
         const r = isBoardFlipped ? boardSize - 2 - visR : visR;
         const c = isBoardFlipped ? boardSize - 2 - visC : visC;
-        return { r, c, orientation: trayOrientation };
+        return { r, c, orientation: forcedOrientation };
       }
 
-      // Otherwise, if pointer is inside an internal groove between cells (within 23% of a grid line), auto-detect H vs V!
+      const distX = Math.abs(gx - nearestIntX);
+      const distY = Math.abs(gy - nearestIntY);
       const isInternalHorizGroove =
-        nearestIntY >= 1 && nearestIntY <= boardSize - 1 && distY < 0.22;
+        nearestIntY >= 1 && nearestIntY <= boardSize - 1 && distY < 0.28;
       const isInternalVertGroove =
-        nearestIntX >= 1 && nearestIntX <= boardSize - 1 && distX < 0.22;
+        nearestIntX >= 1 && nearestIntX <= boardSize - 1 && distX < 0.28;
 
       if (!isInternalHorizGroove && !isInternalVertGroove) {
         return null;
@@ -2173,13 +2181,14 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
         return { r, c, orientation: 'V' };
       }
     },
-    [boardSize, placingWallMode, isDraggingWallFromTray, tutorialStep, trayOrientation, isBoardFlipped]
+    [boardSize, isBoardFlipped]
   );
 
   useEffect(() => {
     if (!isDraggingWallFromTray) return;
 
     const handleGlobalMove = (e: PointerEvent) => {
+      setDragPointerXY({ x: e.clientX, y: e.clientY });
       const slot = computeIntersectionFromClientXY(e.clientX, e.clientY);
       if (slot) {
         setHoverWallSlot({ r: slot.r, c: slot.c, orientation: trayOrientation });
@@ -2190,6 +2199,8 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
 
     const handleGlobalUp = (e: PointerEvent) => {
       setIsDraggingWallFromTray(false);
+      setPlacingWallMode(false);
+      setDragPointerXY(null);
       const slot = computeIntersectionFromClientXY(e.clientX, e.clientY);
       if (slot) {
         executeWallDrop(slot.r, slot.c, trayOrientation);
@@ -2200,13 +2211,15 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
 
     window.addEventListener('pointermove', handleGlobalMove);
     window.addEventListener('pointerup', handleGlobalUp);
+    window.addEventListener('pointercancel', handleGlobalUp);
     return () => {
       window.removeEventListener('pointermove', handleGlobalMove);
       window.removeEventListener('pointerup', handleGlobalUp);
+      window.removeEventListener('pointercancel', handleGlobalUp);
     };
   }, [isDraggingWallFromTray, trayOrientation, computeIntersectionFromClientXY, executeWallDrop]);
 
-  // Direct handler for tapping or dragging the dedicated Horizontal (━) or Vertical (┃) dock buttons
+  // Direct handler for dragging the dedicated Horizontal (━) or Vertical (┃) dock buttons onto the board
   const handleSelectOrDragWallOrientation = (
     orientation: WallOrientation,
     e: React.PointerEvent<HTMLButtonElement>
@@ -2224,12 +2237,10 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
     e.preventDefault();
     soundEngine.playClick();
     setHammerActive(false);
-
-    // If user taps the already-active orientation button without dragging, toggle back to Move Orb mode
-    const alreadyActiveSameOrientation = placingWallMode && trayOrientation === orientation;
     setTrayOrientation(orientation);
-    setPlacingWallMode(!alreadyActiveSameOrientation ? true : true);
+    setPlacingWallMode(true);
     setIsDraggingWallFromTray(true);
+    setDragPointerXY({ x: e.clientX, y: e.clientY });
   };
 
   // Fullscreen toggle support
@@ -2289,10 +2300,9 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
         orientation: best.orientation,
       });
       setTrayOrientation(best.orientation);
-      setPlacingWallMode(true);
       setHoverWallSlot({ r: best.r, c: best.c, orientation: best.orientation });
       showToast(
-        `💡 Hint: Tap the highlighted ${best.orientation === 'H' ? 'Horizontal ━' : 'Vertical ┃'} slot on the board!`
+        `💡 Hint: Drag a ${best.orientation === 'H' ? 'Horizontal ━' : 'Vertical ┃'} wall onto the highlighted slot!`
       );
     }
   };
@@ -2687,24 +2697,56 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
 
         <div
           ref={boardRef}
+          onPointerDown={(e) => {
+            if (!currentPlayer || currentPlayer.isAI || winner || hammerActive) return;
+            if (mode === 'online_friend' && turnIndex !== myLiveSeat) return;
+            if (currentPlayer.wallsLeft <= 0) return;
+            // Start tracking a potential drag-to-draw wall gesture on the board (taps are ignored!)
+            const initialGroove = computeGrooveSlotFromDrag(e.clientX, e.clientY);
+            if (initialGroove) {
+              boardDrawDragRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                isDragging: false,
+                slot: initialGroove,
+              };
+            }
+          }}
           onPointerMove={(e) => {
             if (!currentPlayer || currentPlayer.isAI || winner) return;
             if (mode === 'online_friend' && turnIndex !== myLiveSeat) return;
-            const slot = computeDirectGrooveWallFromClientXY(e.clientX, e.clientY);
-            if (slot) {
-              setHoverWallSlot(slot);
-            } else {
-              setHoverWallSlot(null);
+            // Only preview wall on the board when actively dragging a wall (from tray or drawing along a groove)
+            if (boardDrawDragRef.current) {
+              const dx = e.clientX - boardDrawDragRef.current.startX;
+              const dy = e.clientY - boardDrawDragRef.current.startY;
+              const dist = Math.hypot(dx, dy);
+              if (dist >= 14) {
+                boardDrawDragRef.current.isDragging = true;
+                const dragOrientation: WallOrientation = Math.abs(dx) >= Math.abs(dy) ? 'H' : 'V';
+                const slot = computeGrooveSlotFromDrag(e.clientX, e.clientY, dragOrientation);
+                boardDrawDragRef.current.slot = slot;
+                setHoverWallSlot(slot);
+              }
             }
           }}
-          onPointerLeave={() => {
+          onPointerUp={() => {
+            if (boardDrawDragRef.current) {
+              const { isDragging, slot } = boardDrawDragRef.current;
+              boardDrawDragRef.current = null;
+              if (isDragging && slot) {
+                executeWallDrop(slot.r, slot.c, slot.orientation);
+              } else {
+                setHoverWallSlot(null);
+              }
+            }
+          }}
+          onPointerCancel={() => {
+            boardDrawDragRef.current = null;
             if (!isDraggingWallFromTray) setHoverWallSlot(null);
           }}
-          onClick={(e) => {
-            if (!currentPlayer || currentPlayer.isAI || winner) return;
-            const slot = computeDirectGrooveWallFromClientXY(e.clientX, e.clientY);
-            if (slot) {
-              executeWallDrop(slot.r, slot.c, slot.orientation);
+          onPointerLeave={() => {
+            if (!isDraggingWallFromTray && !boardDrawDragRef.current?.isDragging) {
+              setHoverWallSlot(null);
             }
           }}
           className="relative aspect-square h-[min(70dvh,94vw)] w-[min(70dvh,94vw)] sm:h-[min(72dvh,660px)] sm:w-[min(72dvh,660px)] bg-[#130627] rounded-2xl p-2.5 sm:p-3 border-2 border-purple-500/45 shadow-[0_0_45px_rgba(139,92,246,0.28)] select-none touch-none"
@@ -2888,17 +2930,13 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
             <span className="text-[9px] text-cyan-200/80 font-bold">Tap glowing cell</span>
           </button>
 
-          {/* 2. Direct Horizontal Wall (━) Button & Drag Pad */}
+          {/* 2. Drag Horizontal Wall (━) Handle */}
           <button
             type="button"
             onPointerDown={(e) => handleSelectOrDragWallOrientation('H', e)}
-            onClick={() => {
-              setTrayOrientation('H');
-              setPlacingWallMode(true);
-            }}
-            className={`h-12 rounded-xl border-2 px-2 flex flex-col items-center justify-center gap-1 select-none touch-none cursor-grab active:cursor-grabbing transition ${
-              placingWallMode && trayOrientation === 'H'
-                ? 'bg-cyan-500/25 border-cyan-300 text-white shadow-[0_0_16px_rgba(34,211,238,0.45)]'
+            className={`h-12 rounded-xl border-2 px-2 flex flex-col items-center justify-center gap-0.5 select-none touch-none cursor-grab active:cursor-grabbing transition ${
+              isDraggingWallFromTray && trayOrientation === 'H'
+                ? 'bg-cyan-500/25 border-cyan-300 text-white shadow-[0_0_16px_rgba(34,211,238,0.45)] scale-105'
                 : 'bg-purple-950/75 hover:bg-purple-900/80 border-cyan-400/50 text-cyan-100'
             }`}
           >
@@ -2915,21 +2953,17 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
               </span>
             </div>
             <span className="text-[10px] font-black uppercase tracking-wide">
-              + Horizontal ━
+              Drag Horiz ━
             </span>
           </button>
 
-          {/* 3. Direct Vertical Wall (┃) Button & Drag Pad */}
+          {/* 3. Drag Vertical Wall (┃) Handle */}
           <button
             type="button"
             onPointerDown={(e) => handleSelectOrDragWallOrientation('V', e)}
-            onClick={() => {
-              setTrayOrientation('V');
-              setPlacingWallMode(true);
-            }}
             className={`h-12 rounded-xl border-2 px-2 flex flex-col items-center justify-center gap-0.5 select-none touch-none cursor-grab active:cursor-grabbing transition ${
-              placingWallMode && trayOrientation === 'V'
-                ? 'bg-rose-500/25 border-rose-300 text-white shadow-[0_0_16px_rgba(244,63,94,0.45)]'
+              isDraggingWallFromTray && trayOrientation === 'V'
+                ? 'bg-rose-500/25 border-rose-300 text-white shadow-[0_0_16px_rgba(244,63,94,0.45)] scale-105'
                 : 'bg-purple-950/75 hover:bg-purple-900/80 border-rose-400/50 text-rose-100'
             }`}
           >
@@ -2942,15 +2976,31 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
                 }}
               />
               <span className="text-[10px] font-black uppercase tracking-wide">
-                + Vertical ┃
+                Drag Vert ┃
               </span>
               <span className="text-[10px] font-black text-amber-300">
                 ({currentPlayer?.wallsLeft ?? 0})
               </span>
             </div>
-            <span className="text-[9px] text-purple-200/80 font-bold">Tap or Drag to grid</span>
+            <span className="text-[9px] text-purple-200/80 font-bold">Drag onto board</span>
           </button>
         </div>
+
+        {/* FLOATING WALL UNDER FINGER WHILE DRAGGING FROM DOCK */}
+        {isDraggingWallFromTray && dragPointerXY && (
+          <div
+            style={{
+              left: `${dragPointerXY.x}px`,
+              top: `${dragPointerXY.y}px`,
+              width: trayOrientation === 'H' ? '84px' : '10px',
+              height: trayOrientation === 'V' ? '84px' : '10px',
+              transform: 'translate(-50%, -50%)',
+              backgroundColor: currentPlayer?.colorHex || '#22d3ee',
+              boxShadow: `0 0 18px ${currentPlayer?.colorHex || '#22d3ee'}, 0 0 6px #ffffff`,
+            }}
+            className="fixed z-[120] rounded-full pointer-events-none opacity-90"
+          />
+        )}
 
         {/* ROW 2: COMPACT SINGLE-ROW TACTICAL POWERS & FAIR-START TOGGLE */}
         {(mode === 'campaign' || mode === 'vs_ai') ? (
@@ -3478,9 +3528,9 @@ export const WrongWayGame: React.FC<WrongWayGameProps> = ({ onBackToHub }) => {
                 <strong className="text-cyan-300">1. The Goal:</strong> Your Cyan Orb starts at the bottom and races to the <strong>Top Row</strong>. The Pink Orb starts at the top and races to the <strong>Bottom Row</strong>.
               </p>
               <p>
-                <strong className="text-rose-300">2. Move OR Drop Walls Directly (No Scrolling!):</strong>
+                <strong className="text-rose-300">2. Move OR Drag Walls Onto the Board:</strong>
                 <br />• <strong>To Move:</strong> Tap any glowing cyan square next to your orb.
-                <br />• <strong>To Drop a Horizontal (━) or Vertical (┃) Wall:</strong> Use the <strong>+ Horizontal ━</strong> and <strong>+ Vertical ┃</strong> buttons docked right below the board (tap or drag them onto the board), OR simply tap directly on any horizontal/vertical gap between squares on the board!
+                <br />• <strong>To Place a Horizontal (━) or Vertical (┃) Wall:</strong> Drag <strong>Drag Horiz ━</strong> or <strong>Drag Vert ┃</strong> from the dock below onto the board, OR draw a wall directly by dragging your finger along any horizontal or vertical gap between squares! (Tapping the board never places a wall.)
               </p>
               <p>
                 <strong className="text-amber-300">3. Pro Strategy — How to Beat the First Mover:</strong>

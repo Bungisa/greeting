@@ -2966,43 +2966,6 @@ export const Photosynthesis3DSimulation: React.FC<Photosynthesis3DSimulationProp
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div
-            className={`inline-flex items-center p-0.5 rounded-lg border text-xs ${
-              darkMode ? 'bg-[#171f32] border-white/[0.1]' : 'bg-slate-100 border-slate-200'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setLevel('o_level')}
-              className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors whitespace-nowrap ${
-                level === 'o_level'
-                  ? darkMode
-                    ? 'bg-white text-slate-950'
-                    : 'bg-slate-900 text-white'
-                  : darkMode
-                  ? 'text-slate-400 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              O-Level
-            </button>
-            <button
-              type="button"
-              onClick={() => setLevel('a_level')}
-              className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors whitespace-nowrap ${
-                level === 'a_level'
-                  ? darkMode
-                    ? 'bg-white text-slate-950'
-                    : 'bg-slate-900 text-white'
-                  : darkMode
-                  ? 'text-slate-400 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              A-Level
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={handleToggleFullscreen}

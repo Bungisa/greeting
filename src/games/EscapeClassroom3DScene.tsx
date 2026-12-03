@@ -118,6 +118,7 @@ interface EscapeClassroom3DSceneProps {
   cameraMode: CameraViewMode;
   isModalOpen: boolean;
   isEscaped: boolean;
+  uvModeActive?: boolean;
   externalMoveDir: { x: number; z: number };
   walkToStationTrigger: { id: RoomStationId; seq: number } | null;
   cameraRotateTrigger?: { deltaAngle: number; seq: number } | null;
@@ -349,6 +350,7 @@ function createLogicBoardTexture(masterCode: string, solved: boolean): THREE.Can
 
 export const EscapeClassroom3DScene: React.FC<EscapeClassroom3DSceneProps> = ({
   roomThemeId,
+  activeStation,
   recommendedNextStation,
   solvedMap,
   chalkboardEquation,
@@ -358,6 +360,7 @@ export const EscapeClassroom3DScene: React.FC<EscapeClassroom3DSceneProps> = ({
   cameraMode,
   isModalOpen,
   isEscaped,
+  uvModeActive = false,
   externalMoveDir,
   walkToStationTrigger,
   cameraRotateTrigger = null,
@@ -402,6 +405,12 @@ export const EscapeClassroom3DScene: React.FC<EscapeClassroom3DSceneProps> = ({
 
   const isEscapedRef = useRef<boolean>(isEscaped);
   isEscapedRef.current = isEscaped;
+
+  const uvModeRef = useRef<boolean>(Boolean(uvModeActive));
+  uvModeRef.current = Boolean(uvModeActive);
+
+  const activeStationRef = useRef<RoomStationId>(activeStation);
+  activeStationRef.current = activeStation;
 
   const externalMoveRef = useRef<{ x: number; z: number }>(externalMoveDir);
   externalMoveRef.current = externalMoveDir;
@@ -942,7 +951,66 @@ export const EscapeClassroom3DScene: React.FC<EscapeClassroom3DSceneProps> = ({
     );
     keypadBox.position.set(-0.2, 1.6, -1.45);
     exitGroup.add(keypadBox);
+
+    // 4 Glowing Security Laser Bars across the Exit Doorway (turn from red to green/off as Locks 1-4 are solved!)
+    const exitLaserBars: THREE.Mesh[] = [];
+    for (let lIdx = 0; lIdx < 4; lIdx++) {
+      const laserMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const laserBar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.032, 1.88, 12),
+        laserMat
+      );
+      laserBar.rotation.x = Math.PI / 2;
+      laserBar.position.set(-0.22, 0.75 + lIdx * 0.68, 0);
+      exitGroup.add(laserBar);
+      exitLaserBars.push(laserBar);
+    }
+
     registerStationProp('exit_door', exitGroup);
+
+    // ==================== 3D UV BLACKLIGHT HIDDEN CIPHER PLAQUES ====================
+    const uvCanvas = document.createElement('canvas');
+    uvCanvas.width = 512;
+    uvCanvas.height = 160;
+    const uvCtx = uvCanvas.getContext('2d')!;
+    uvCtx.fillStyle = 'rgba(88, 28, 135, 0.32)';
+    uvCtx.fillRect(0, 0, 512, 160);
+    uvCtx.strokeStyle = '#c084fc';
+    uvCtx.lineWidth = 5;
+    uvCtx.strokeRect(8, 8, 496, 144);
+    uvCtx.fillStyle = '#e879f9';
+    uvCtx.font = '900 24px monospace';
+    uvCtx.textAlign = 'center';
+    uvCtx.fillText('🔦 UV BLACKLIGHT SECRET REVEALED', 256, 54);
+    uvCtx.fillStyle = '#67e8f9';
+    uvCtx.font = '900 28px monospace';
+    uvCtx.fillText('FORMAT: [PIN] - [LATCH][KEY] - [LOGIC]', 256, 112);
+    const uvTex = new THREE.CanvasTexture(uvCanvas);
+    uvTex.colorSpace = THREE.SRGBColorSpace;
+    const uvWallPlaqueMat = new THREE.MeshBasicMaterial({
+      map: uvTex,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    const uvWallPlaque = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.05), uvWallPlaqueMat);
+    uvWallPlaque.position.set(0, 1.55, -5.88);
+    roomGroup.add(uvWallPlaque);
+
+    const uvDeskRingMat = new THREE.MeshBasicMaterial({
+      color: 0xd946ef,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.0,
+    });
+    const uvDeskRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.55, 24), uvDeskRingMat);
+    uvDeskRing.rotation.x = -Math.PI / 2;
+    uvDeskRing.position.set(-2.45, 1.13, 0.5);
+    roomGroup.add(uvDeskRing);
 
     // ==================== FLOATING 3D SIGNS, PROXIMITY SONAR RINGS, 3D CRYSTALS & AURAS ====================
     const stationVisuals: Map<
@@ -1996,6 +2064,50 @@ export const EscapeClassroom3DScene: React.FC<EscapeClassroom3DSceneProps> = ({
       if (solvedMapRef.current.cabinet) {
         goldenKeyGroup.rotation.y = elapsed * 2.6;
         goldenKeyGroup.position.y = 1.65 + Math.sin(elapsed * 3.5) * 0.08;
+      }
+
+      // Update 4 Exit Door Security Laser Bars based on Locks 1–4
+      const lockStates = [
+        Boolean(solvedMapRef.current.chalkboard),
+        Boolean(solvedMapRef.current.lab_bench),
+        Boolean(solvedMapRef.current.cabinet),
+        Boolean(solvedMapRef.current.logic_board),
+      ];
+      for (let lIdx = 0; lIdx < exitLaserBars.length; lIdx++) {
+        const bar = exitLaserBars[lIdx];
+        const lMat = bar.material as THREE.MeshBasicMaterial;
+        if (lockStates[lIdx]) {
+          lMat.color.setHex(0x10b981);
+          lMat.opacity = 0.14;
+        } else {
+          lMat.color.setHex(0xf43f5e);
+          lMat.opacity = 0.72 + Math.sin(elapsed * 7 + lIdx) * 0.2;
+        }
+      }
+
+      // Update 3D UV Blacklight Mode lighting and hidden UV cipher decals
+      const isUvOn = uvModeRef.current && !isEscapedRef.current;
+      uvWallPlaqueMat.opacity = THREE.MathUtils.lerp(
+        uvWallPlaqueMat.opacity,
+        isUvOn ? 0.88 + Math.sin(elapsed * 5) * 0.1 : 0.0,
+        dt * 8
+      );
+      uvDeskRingMat.opacity = THREE.MathUtils.lerp(
+        uvDeskRingMat.opacity,
+        isUvOn ? 0.85 : 0.0,
+        dt * 8
+      );
+      if (isUvOn) {
+        uvDeskRing.scale.setScalar(1 + Math.sin(elapsed * 6) * 0.12);
+        hemiLight.color.setHex(0xc084fc);
+        hemiLight.intensity = 1.15;
+        rimLight.color.setHex(0xd946ef);
+        rimLight.intensity = 1.65;
+      } else if (!isEscapedRef.current) {
+        hemiLight.color.setHex(0xdbeafe);
+        hemiLight.intensity = 0.85;
+        rimLight.color.setHex(0x38bdf8);
+        rimLight.intensity = 0.9;
       }
 
       // Animate Serengeti Giraffes gently swaying their long necks

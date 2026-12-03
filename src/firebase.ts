@@ -407,3 +407,218 @@ export function subscribeToWrongWayLiveRoom(
   );
 }
 
+// ==================== TEACHER MISSING 3D SIMULATION SUGGESTIONS ====================
+export interface TeacherSimulationSuggestionDoc {
+  id: string;
+  subject: string;
+  cls: string;
+  topicTitle: string;
+  abstractConcept: string;
+  teacherName: string;
+  schoolName: string;
+  contactInfo?: string;
+  upvotes: number;
+  status: 'suggested' | 'planned' | 'in_progress' | 'built';
+  createdAt: string;
+}
+
+const LOCAL_SIM_SUGGESTIONS_KEY = 'elimika_teacher_sim_suggestions_v1';
+
+const DEFAULT_SEEDED_SUGGESTIONS: TeacherSimulationSuggestionDoc[] = [
+  {
+    id: 'seed_geo_soil_catena_3d',
+    subject: 'Geography',
+    cls: 'Form 3',
+    topicTitle: '3D Soil Horizons (O-A-B-C-R) & Slope Catena Leaching',
+    abstractConcept:
+      'Visualize rainwater percolating down a 3D soil pit to show eluviation of minerals from Horizon A into Horizon B, plus soil catena variation from hilltop to valley bottom.',
+    teacherName: 'Mwl. Juma K.',
+    schoolName: 'Azania Secondary School',
+    upvotes: 14,
+    status: 'planned',
+    createdAt: '2026-11-28T08:00:00.000Z',
+  },
+  {
+    id: 'seed_phys_electromagnetic_induction_3d',
+    subject: 'Physics',
+    cls: 'Form 4',
+    topicTitle: '3D Electromagnetic Induction (Faraday & Lenz Law Generator)',
+    abstractConcept:
+      'Let students drag a 3D bar magnet through a copper coil and rotate an AC/DC dynamo in 3D space while seeing magnetic flux lines cut the coil and deflect a galvanometer.',
+    teacherName: 'Mwl. Neema M.',
+    schoolName: 'Jangwani Secondary School',
+    upvotes: 19,
+    status: 'planned',
+    createdAt: '2026-11-29T10:30:00.000Z',
+  },
+  {
+    id: 'seed_chem_electrolysis_3d',
+    subject: 'Chemistry',
+    cls: 'Form 3',
+    topicTitle: '3D Electrolysis Cell & Ion Migration (Copper Sulphate / Brine)',
+    abstractConcept:
+      'Show 3D cations and anions migrating to the cathode and anode with live half-equations, electron flow in the external wire, and copper plating thickness.',
+    teacherName: 'Mwl. Baraka S.',
+    schoolName: 'Ilboru Secondary School',
+    upvotes: 12,
+    status: 'built',
+    createdAt: '2026-11-30T14:15:00.000Z',
+  },
+];
+
+export function loadLocalSimulationSuggestions(): TeacherSimulationSuggestionDoc[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_SIM_SUGGESTIONS_KEY);
+    if (!raw) return DEFAULT_SEEDED_SUGGESTIONS;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((item: TeacherSimulationSuggestionDoc) =>
+        item.id === 'seed_chem_electrolysis_3d' ? { ...item, status: 'built' } : item
+      );
+    }
+    return DEFAULT_SEEDED_SUGGESTIONS;
+  } catch {
+    return DEFAULT_SEEDED_SUGGESTIONS;
+  }
+}
+
+export function saveLocalSimulationSuggestions(list: TeacherSimulationSuggestionDoc[]): void {
+  try {
+    localStorage.setItem(LOCAL_SIM_SUGGESTIONS_KEY, JSON.stringify(list.slice(0, 100)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function sanitizeSimulationSuggestionDoc(
+  input: Omit<TeacherSimulationSuggestionDoc, 'id' | 'upvotes' | 'status' | 'createdAt'> & {
+    id?: string;
+    upvotes?: number;
+    status?: TeacherSimulationSuggestionDoc['status'];
+    createdAt?: string;
+  }
+): TeacherSimulationSuggestionDoc {
+  const rawId =
+    input.id ||
+    `sim_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const cleanId = rawId.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 140) || `sim_${Date.now()}`;
+
+  const docObj: TeacherSimulationSuggestionDoc = {
+    id: cleanId,
+    subject: String(input.subject || 'Geography').trim().slice(0, 100),
+    cls: String(input.cls || 'Form 3').trim().slice(0, 60),
+    topicTitle: String(input.topicTitle || '3D Concept Simulation').trim().slice(0, 200),
+    abstractConcept: String(
+      input.abstractConcept || '3D interactive model to help students visualize this topic.'
+    )
+      .trim()
+      .slice(0, 1500),
+    teacherName: String(input.teacherName || 'Teacher').trim().slice(0, 120),
+    schoolName: String(input.schoolName || 'Tanzania Secondary School').trim().slice(0, 160),
+    upvotes: Math.max(1, Math.min(100000, Math.round(Number(input.upvotes) || 1))),
+    status:
+      input.status === 'planned' ||
+      input.status === 'in_progress' ||
+      input.status === 'built'
+        ? input.status
+        : 'suggested',
+    createdAt: input.createdAt ? String(input.createdAt).slice(0, 60) : new Date().toISOString(),
+  };
+
+  if (input.contactInfo && input.contactInfo.trim().length > 0) {
+    docObj.contactInfo = input.contactInfo.trim().slice(0, 160);
+  }
+
+  return docObj;
+}
+
+export async function submitSimulationSuggestionToCloud(
+  suggestion: Omit<TeacherSimulationSuggestionDoc, 'id' | 'upvotes' | 'status' | 'createdAt'>
+): Promise<TeacherSimulationSuggestionDoc> {
+  const safeDoc = sanitizeSimulationSuggestionDoc({
+    ...suggestion,
+    upvotes: 1,
+    status: 'suggested',
+    createdAt: new Date().toISOString(),
+  });
+
+  // Always save locally immediately so offline teachers see their suggestion right away
+  const existingLocal = loadLocalSimulationSuggestions();
+  const mergedLocal = [safeDoc, ...existingLocal.filter((item) => item.id !== safeDoc.id)];
+  saveLocalSimulationSuggestions(mergedLocal);
+
+  try {
+    await setDoc(doc(db, 'simulationSuggestions', safeDoc.id), safeDoc);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `simulationSuggestions/${safeDoc.id}`);
+  }
+
+  return safeDoc;
+}
+
+export async function upvoteSimulationSuggestionInCloud(
+  item: TeacherSimulationSuggestionDoc
+): Promise<TeacherSimulationSuggestionDoc> {
+  const updated: TeacherSimulationSuggestionDoc = {
+    ...item,
+    upvotes: Math.min(100000, (item.upvotes || 1) + 1),
+  };
+
+  const existingLocal = loadLocalSimulationSuggestions();
+  const mergedLocal = existingLocal.map((s) => (s.id === updated.id ? updated : s));
+  saveLocalSimulationSuggestions(mergedLocal);
+
+  // Only push to Firestore if not a local-only seed
+  if (!item.id.startsWith('seed_')) {
+    try {
+      await setDoc(doc(db, 'simulationSuggestions', updated.id), updated);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `simulationSuggestions/${updated.id}`);
+    }
+  }
+
+  return updated;
+}
+
+export function subscribeToSimulationSuggestions(
+  onUpdate: (items: TeacherSimulationSuggestionDoc[]) => void
+): () => void {
+  // Emit local/seeded suggestions first
+  onUpdate(loadLocalSimulationSuggestions());
+
+  const q = query(collection(db, 'simulationSuggestions'), orderBy('createdAt', 'desc'), limit(60));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const cloudDocs: TeacherSimulationSuggestionDoc[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data() as TeacherSimulationSuggestionDoc;
+        return sanitizeSimulationSuggestionDoc({
+          ...d,
+          id: d.id || docSnap.id,
+        });
+      });
+
+      const localDocs = loadLocalSimulationSuggestions();
+      const byId = new Map<string, TeacherSimulationSuggestionDoc>();
+      for (const c of cloudDocs) {
+        byId.set(c.id, c);
+      }
+      for (const l of localDocs) {
+        if (!byId.has(l.id)) {
+          byId.set(l.id, l);
+        }
+      }
+
+      const combined = Array.from(byId.values()).sort(
+        (a, b) => b.upvotes - a.upvotes || b.createdAt.localeCompare(a.createdAt)
+      );
+      saveLocalSimulationSuggestions(combined);
+      onUpdate(combined);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'simulationSuggestions');
+    }
+  );
+}
+
+

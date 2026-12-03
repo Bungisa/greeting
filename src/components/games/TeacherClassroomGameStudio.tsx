@@ -792,9 +792,9 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
   const validGridPresets = GRID_SIZE_PRESETS.filter((n) => n < maxAvailableToPlay);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-24">
+    <div className="min-h-screen bg-transparent text-slate-900 dark:text-slate-100 pb-24">
       {/* Compact Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -833,7 +833,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
               type="button"
               onClick={handleSaveCurrentGame}
               disabled={questions.length === 0}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+              className="elimika-glass-card px-3 py-1.5 rounded-xl disabled:opacity-45 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-4 h-4 text-[#0A3D91] dark:text-sky-400" />
               <span className="hidden sm:inline">Save</span>
@@ -874,7 +874,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT COLUMN: Clean Game Summary & Primary Actions (Sticky on Desktop) */}
           <aside className="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-20 space-y-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-5">
+            <div className="elimika-glass-panel rounded-2xl p-5 space-y-5">
               {/* Game Title & Metadata */}
               {!editingDetailsOpen ? (
                 <div className="space-y-1.5">
@@ -1026,7 +1026,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                 <button
                   type="button"
                   onClick={() => openAddQuestionsAt('bank')}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center gap-2.5 transition cursor-pointer"
+                  className="elimika-glass-card w-full px-3.5 py-2.5 rounded-xl text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center gap-2.5 transition cursor-pointer"
                 >
                   <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Question Bank</span>
@@ -1035,7 +1035,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                 <button
                   type="button"
                   onClick={() => openAddQuestionsAt('custom')}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center gap-2.5 transition cursor-pointer"
+                  className="elimika-glass-card w-full px-3.5 py-2.5 rounded-xl text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center gap-2.5 transition cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-[#0A3D91] dark:text-sky-400 shrink-0" />
                   <span>Write Question</span>
@@ -1044,7 +1044,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                 <button
                   type="button"
                   onClick={() => openAddQuestionsAt('ai')}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center gap-2.5 transition cursor-pointer"
+                  className="elimika-glass-card w-full px-3.5 py-2.5 rounded-xl text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center gap-2.5 transition cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>AI Question Mix</span>
@@ -1080,7 +1080,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
           {/* RIGHT COLUMN: Question Preview Grid (Click card to reveal answer!) */}
           <section className="lg:col-span-8 xl:col-span-9">
             {questions.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 sm:p-10 text-center space-y-6">
+              <div className="elimika-glass-panel rounded-2xl p-8 sm:p-10 text-center space-y-6">
                 <div className="max-w-md mx-auto space-y-2">
                   <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
                     Build your classroom game in seconds
@@ -1095,7 +1095,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                   <button
                     type="button"
                     onClick={() => openAddQuestionsAt('bank')}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#0A3D91] dark:hover:border-sky-400 bg-slate-50/70 dark:bg-slate-800/50 transition cursor-pointer space-y-1.5"
+                    className="elimika-glass-card p-4 rounded-xl transition cursor-pointer space-y-1.5"
                   >
                     <Database className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                     <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1109,7 +1109,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                   <button
                     type="button"
                     onClick={() => openAddQuestionsAt('custom')}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#0A3D91] dark:hover:border-sky-400 bg-slate-50/70 dark:bg-slate-800/50 transition cursor-pointer space-y-1.5"
+                    className="elimika-glass-card p-4 rounded-xl transition cursor-pointer space-y-1.5"
                   >
                     <Edit3 className="w-5 h-5 text-[#0A3D91] dark:text-sky-400" />
                     <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1123,7 +1123,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                   <button
                     type="button"
                     onClick={() => openAddQuestionsAt('ai')}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#0A3D91] dark:hover:border-sky-400 bg-slate-50/70 dark:bg-slate-800/50 transition cursor-pointer space-y-1.5"
+                    className="elimika-glass-card p-4 rounded-xl transition cursor-pointer space-y-1.5"
                   >
                     <Sparkles className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                     <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1153,7 +1153,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                         setLibraryTab('games');
                         setLibraryModalOpen(true);
                       }}
-                      className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      className="elimika-glass-card px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
                     >
                       Open Saved Game ({savedGames.length})
                     </button>
@@ -1182,7 +1182,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                       <article
                         key={q.id}
                         onClick={() => toggleCardAnswer(q.id)}
-                        className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-xs hover:shadow-md transition flex flex-col justify-between cursor-pointer overflow-hidden"
+                        className="group elimika-glass-card rounded-2xl transition flex flex-col justify-between cursor-pointer overflow-hidden"
                       >
                         {/* Optional Question Image */}
                         {q.imageUrl && (
@@ -1251,7 +1251,7 @@ export const TeacherClassroomGameStudio: React.FC<TeacherClassroomGameStudioProp
                         {/* Clean Card Footer (Points on left, compact edit/reorder/delete on right) */}
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2"
+                          className="px-4 py-2.5 bg-transparent border-t border-slate-200/50 dark:border-slate-700/50 flex items-center justify-between gap-2"
                         >
                           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 tabular-nums">
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
