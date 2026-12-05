@@ -474,9 +474,9 @@ const SIMULATION_CATALOG: SimulationItem[] = [
   // MATHEMATICS
   {
     id: 'math-simultaneous-substitution-3d',
-    title: '3D Simultaneous Equations by Substitution (Box-Swap & Balance Machine)',
+    title: '3D Simultaneous Equations (Substitution & Elimination Machine)',
     shortDesc:
-      'Built for students who get stuck on substitution: see y as a 3D amber mystery box, physically swap the [y] box on a 3D balance scale for a glowing (2x + 1) tray, unpack brackets without missing terms, let the student test each move, or type any problem from your board.',
+      'Interactive step-by-step 3D solver for both Substitution (Box-Swap & Balance Scale) and Elimination (Scale, Add/Subtract & Cancel Chamber) with live MathJax steps and custom ax + by = c equations.',
     subject: 'mathematics',
     subtopicId: 'math_algebra',
     subtopicLabel: 'Algebra & Simultaneous Equations',
@@ -488,7 +488,9 @@ const SIMULATION_CATALOG: SimulationItem[] = [
       'simultaneous',
       'simultaneous equations',
       'substitution',
+      'elimination',
       'substitute',
+      'eliminate',
       'algebra',
       'linear equations',
       'two unknowns',
@@ -1067,38 +1069,11 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
     return Array.from(map.values());
   }, [subjectFilteredItems]);
 
-  // Grouped sections for display
-  const groupedSections = useMemo(() => {
-    const items =
-      selectedSubtopic === 'all'
-        ? subjectFilteredItems
-        : subjectFilteredItems.filter((i) => i.subtopicId === selectedSubtopic);
-
-    const groups = new Map<
-      string,
-      {
-        subtopicId: string;
-        subtopicLabel: string;
-        subject: SimulationSubjectKey;
-        items: SimulationItem[];
-      }
-    >();
-
-    for (const item of items) {
-      const existing = groups.get(item.subtopicId);
-      if (existing) {
-        existing.items.push(item);
-      } else {
-        groups.set(item.subtopicId, {
-          subtopicId: item.subtopicId,
-          subtopicLabel: item.subtopicLabel,
-          subject: item.subject,
-          items: [item],
-        });
-      }
-    }
-
-    return Array.from(groups.values());
+  // Unified filtered simulations list so all cards flow seamlessly next to each other across screen sizes
+  const displayedSimulations = useMemo(() => {
+    return selectedSubtopic === 'all'
+      ? subjectFilteredItems
+      : subjectFilteredItems.filter((i) => i.subtopicId === selectedSubtopic);
   }, [subjectFilteredItems, selectedSubtopic]);
 
   const activeSubjectMeta = useMemo(
@@ -1407,7 +1382,7 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
         <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-7">
           {/* SUBJECT CATEGORY CARDS GRID (Floating Glass Cards) */}
           <section aria-label="Subjects">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {SUBJECT_META.map((subj) => {
                 const count = subjectCounts[subj.key];
                 const isSelected = selectedSubject === subj.key;
@@ -1511,8 +1486,8 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
             })}
           </section>
 
-          {/* GROUPED EDITORIAL VISUAL SIMULATION CARDS (Studio 3D Pictures matching Reference Screenshot) */}
-          {groupedSections.length === 0 ? (
+          {/* UNIFIED FLEXIBLE RESPONSIVE SIMULATION CARDS GRID (Arranges next to each other like Games) */}
+          {displayedSimulations.length === 0 ? (
             <div className="elimika-glass-panel rounded-2xl py-14 px-6 text-center space-y-2">
               <p className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                 No matching simulations found
@@ -1537,139 +1512,99 @@ export const SimulationsHub: React.FC<SimulationsHubProps> = ({
               </button>
             </div>
           ) : (
-            <div className="space-y-9">
-              {groupedSections.map((group) => {
-                const subjMeta = SUBJECT_META.find((m) => m.key === group.subject);
+            <section
+              aria-label="Interactive Simulations"
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
+            >
+              {displayedSimulations.map((sim) => {
+                const cardSubj = SUBJECT_META.find((m) => m.key === sim.subject);
                 return (
-                  <section key={group.subtopicId} className="space-y-4">
-                    {/* Section Heading */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        {getSubtopicIcon(group.subtopicId)}
-                        <h2
-                          className={`text-base sm:text-lg font-bold tracking-tight ${
-                            darkMode ? 'text-white' : 'text-slate-900'
-                          }`}
-                        >
-                          {group.subtopicLabel}
-                        </h2>
-                        <span
-                          className={`text-xs font-semibold tabular-nums ${
-                            darkMode ? 'text-slate-500' : 'text-slate-400'
-                          }`}
-                        >
-                          {group.items.length}
-                        </span>
+                  <button
+                    key={sim.id}
+                    type="button"
+                    onClick={() => openSimulation(sim.id)}
+                    className="elimika-glass-card elimika-cv-card rounded-2xl overflow-hidden text-left flex flex-col cursor-pointer group"
+                  >
+                    {/* Top Studio 3D Preview Picture Frame */}
+                    <div className="relative aspect-[16/10] w-full bg-[#dfe3e8]">
+                      <div className="w-full h-full overflow-hidden">
+                        <img
+                          src={sim.previewImage}
+                          alt={sim.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
                       </div>
-                      {selectedSubject === 'all' && subjMeta && (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectSubject(subjMeta.key)}
-                          className="text-xs font-semibold hover:underline cursor-pointer"
-                          style={{
-                            color: darkMode ? subjMeta.accentHex : subjMeta.lightAccentHex,
-                          }}
-                        >
-                          {subjMeta.label} →
-                        </button>
+
+                      {/* Top-Left Subject Tag */}
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#151821]/85 text-white text-[10px] font-bold tracking-wide shadow-xs">
+                        {cardSubj?.label}
+                      </span>
+
+                      {/* Top-Right 3D Badge if applicable */}
+                      {sim.has3D && (
+                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#151821]/85 text-cyan-300 border border-cyan-400/35 text-[10px] font-black tracking-wider">
+                          3D
+                        </span>
                       )}
+
+                      {/* Overlapping Circular Subject Icon Medallion on Image/Body Seam */}
+                      <div
+                        className={`absolute right-3.5 -bottom-4 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-md border ${
+                          darkMode
+                            ? 'bg-[#262a36] border-white/[0.15] text-white'
+                            : 'bg-slate-900 border-white text-white'
+                        }`}
+                      >
+                        {getCardMedallionIcon(sim.subject)}
+                      </div>
                     </div>
 
-                    {/* Floating Glass Studio Preview Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                      {group.items.map((sim) => {
-                        const cardSubj = SUBJECT_META.find((m) => m.key === sim.subject);
-                        return (
-                          <button
-                            key={sim.id}
-                            type="button"
-                            onClick={() => openSimulation(sim.id)}
-                            className="elimika-glass-card rounded-2xl overflow-hidden text-left flex flex-col cursor-pointer group"
-                          >
-                            {/* Top Studio 3D Preview Picture Frame */}
-                            <div className="relative aspect-[16/9] w-full bg-[#dfe3e8]">
-                              <div className="w-full h-full overflow-hidden">
-                                <img
-                                  src={sim.previewImage}
-                                  alt={sim.title}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                                />
-                              </div>
+                    {/* Compact Floating Glass Card Body */}
+                    <div className="p-4 pt-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-1">
+                        <div
+                          className={`text-[11px] font-semibold truncate ${
+                            darkMode ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          {sim.subtopicLabel}
+                        </div>
+                        <h3
+                          className={`text-base font-extrabold leading-snug tracking-tight ${
+                            darkMode
+                              ? 'text-white group-hover:text-cyan-300'
+                              : 'text-slate-900 group-hover:text-blue-700'
+                          }`}
+                        >
+                          {sim.title}
+                        </h3>
+                        <p
+                          className={`text-xs leading-relaxed line-clamp-2 pt-0.5 ${
+                            darkMode ? 'text-slate-400' : 'text-slate-600'
+                          }`}
+                        >
+                          {sim.shortDesc}
+                        </p>
+                      </div>
 
-                              {/* Top-Left Subject Tag */}
-                              <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#151821]/85 text-white text-[10px] font-bold tracking-wide shadow-xs">
-                                {cardSubj?.label}
-                              </span>
-
-                              {/* Top-Right 3D Badge if applicable */}
-                              {sim.has3D && (
-                                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#151821]/85 text-cyan-300 border border-cyan-400/35 text-[10px] font-black tracking-wider">
-                                  3D
-                                </span>
-                              )}
-
-                              {/* Overlapping Circular Subject Icon Medallion on Image/Body Seam */}
-                              <div
-                                className={`absolute right-3.5 -bottom-4 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-md border ${
-                                  darkMode
-                                    ? 'bg-[#262a36] border-white/[0.15] text-white'
-                                    : 'bg-slate-900 border-white text-white'
-                                }`}
-                              >
-                                {getCardMedallionIcon(sim.subject)}
-                              </div>
-                            </div>
-
-                            {/* Compact Floating Glass Card Body */}
-                            <div className="p-4 pt-4 flex-1 flex flex-col justify-between gap-3">
-                              <div className="space-y-1">
-                                <div
-                                  className={`text-[10px] font-bold uppercase tracking-wider ${
-                                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                                  }`}
-                                >
-                                  {sim.subtopicLabel}
-                                </div>
-                                <h3
-                                  className={`text-base sm:text-[17px] font-extrabold leading-snug tracking-tight ${
-                                    darkMode
-                                      ? 'text-white group-hover:text-cyan-300'
-                                      : 'text-slate-900 group-hover:text-blue-700'
-                                  }`}
-                                >
-                                  {sim.title}
-                                </h3>
-                                <p
-                                  className={`text-xs leading-relaxed line-clamp-2 pt-0.5 ${
-                                    darkMode ? 'text-slate-400' : 'text-slate-600'
-                                  }`}
-                                >
-                                  {sim.shortDesc}
-                                </p>
-                              </div>
-
-                              {/* Clean Divider + Category Footer with Diagonal Launch Arrow */}
-                              <div
-                                className={`pt-2.5 border-t flex items-center justify-between text-[10px] font-extrabold tracking-[0.1em] uppercase ${
-                                  darkMode
-                                    ? 'border-white/[0.08] text-slate-400 group-hover:text-cyan-300'
-                                    : 'border-slate-200/70 text-slate-500 group-hover:text-blue-700'
-                                }`}
-                              >
-                                <span>{sim.categoryTag}</span>
-                                <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
+                      {/* Clean Divider + Category Footer with Diagonal Launch Arrow */}
+                      <div
+                        className={`pt-2.5 border-t flex items-center justify-between text-[10px] font-extrabold tracking-[0.08em] uppercase ${
+                          darkMode
+                            ? 'border-white/[0.08] text-slate-400 group-hover:text-cyan-300'
+                            : 'border-slate-200/70 text-slate-500 group-hover:text-blue-700'
+                        }`}
+                      >
+                        <span>{sim.categoryTag}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </div>
                     </div>
-                  </section>
+                  </button>
                 );
               })}
-            </div>
+            </section>
           )}
 
           {/* TEACHER MISSING SIMULATION SUGGESTION BANNER */}

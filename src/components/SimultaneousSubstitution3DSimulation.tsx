@@ -19,237 +19,44 @@ import {
   X,
 } from 'lucide-react';
 import { MathFormula } from './MathFormula';
+import { SimultaneousEliminationBoard } from './SimultaneousEliminationBoard';
+import {
+  computeEliminationMath,
+  ELIM_PRESETS,
+  type ElimPresetKey,
+  type ElimStageId,
+  fAbs,
+  fAdd,
+  fDiv,
+  fIsOne,
+  fIsZero,
+  fmtExprFrac,
+  fmtFrac,
+  fmtVarFrac,
+  fmtConstFrac,
+  fMul,
+  fNeg,
+  fSub,
+  fVal,
+  getInitialElimStage,
+  makeFrac,
+  pickSmartElimVar,
+  pickSmartIsolation,
+  type SolveMethod,
+  SUB_PRESETS,
+  type SubPresetKey,
+  type SystemSpec,
+  texConstFrac,
+  texExprFrac,
+  texFrac,
+  texFracAbs,
+  texVarFrac,
+} from './simultaneousMathEngine';
 
 export interface SimultaneousSubstitution3DSimulationProps {
   darkMode?: boolean;
   activeClass?: string;
 }
-
-type PresetKey = 'l1' | 'l2' | 'l3' | 'l4' | 'l5' | 'custom';
-
-// ============================================================================
-// EXACT RATIONAL ARITHMETIC + MATHJAX LATEX FORMATTERS
-// ============================================================================
-interface Frac {
-  n: number;
-  d: number;
-}
-
-function gcd(a: number, b: number): number {
-  let x = Math.abs(Math.round(a));
-  let y = Math.abs(Math.round(b));
-  while (y !== 0) {
-    const t = y;
-    y = x % y;
-    x = t;
-  }
-  return x || 1;
-}
-
-function makeFrac(n: number, d = 1): Frac {
-  if (d === 0) return { n: 0, d: 1 };
-  let num = n;
-  let den = d;
-  if (!Number.isInteger(num) || !Number.isInteger(den)) {
-    num = Math.round(num * 100);
-    den = Math.round(den * 100);
-  }
-  if (den < 0) {
-    num = -num;
-    den = -den;
-  }
-  if (num === 0) return { n: 0, d: 1 };
-  const g = gcd(num, den);
-  return { n: num / g, d: den / g };
-}
-
-function fAdd(a: Frac, b: Frac): Frac {
-  return makeFrac(a.n * b.d + b.n * a.d, a.d * b.d);
-}
-
-function fSub(a: Frac, b: Frac): Frac {
-  return makeFrac(a.n * b.d - b.n * a.d, a.d * b.d);
-}
-
-function fMul(a: Frac, b: Frac): Frac {
-  return makeFrac(a.n * b.n, a.d * b.d);
-}
-
-function fDiv(a: Frac, b: Frac): Frac {
-  return makeFrac(a.n * b.d, a.d * b.n);
-}
-
-function fNeg(a: Frac): Frac {
-  return makeFrac(-a.n, a.d);
-}
-
-function fAbs(a: Frac): Frac {
-  return makeFrac(Math.abs(a.n), a.d);
-}
-
-function fIsZero(a: Frac): boolean {
-  return a.n === 0;
-}
-
-function fIsOne(a: Frac): boolean {
-  return a.n === 1 && a.d === 1;
-}
-
-function fVal(a: Frac): number {
-  return a.n / a.d;
-}
-
-// Plain-text formatters (for 3D Canvas Sprite Labels)
-function fmtFrac(f: Frac): string {
-  if (f.d === 1) return f.n < 0 ? `−${Math.abs(f.n)}` : `${f.n}`;
-  return f.n < 0 ? `−${Math.abs(f.n)}/${f.d}` : `${f.n}/${f.d}`;
-}
-
-function fmtFracAbs(f: Frac): string {
-  const af = fAbs(f);
-  return af.d === 1 ? `${af.n}` : `${af.n}/${af.d}`;
-}
-
-function fmtVarFrac(coeff: Frac, v: string, isFirst: boolean): string {
-  if (fIsZero(coeff)) return '';
-  const abs = fAbs(coeff);
-  const absStr = fIsOne(abs) ? v : abs.d === 1 ? `${abs.n}${v}` : `(${abs.n}/${abs.d})${v}`;
-  if (isFirst) return coeff.n < 0 ? `−${absStr}` : absStr;
-  return coeff.n < 0 ? `− ${absStr}` : `+ ${absStr}`;
-}
-
-function fmtConstFrac(val: Frac, isFirst: boolean): string {
-  if (fIsZero(val)) return isFirst ? '0' : '';
-  const absStr = fmtFracAbs(val);
-  if (isFirst) return val.n < 0 ? `−${absStr}` : absStr;
-  return val.n < 0 ? `− ${absStr}` : `+ ${absStr}`;
-}
-
-function fmtExprFrac(m: Frac, k: Frac, otherVar: string): string {
-  if (m.n < 0 && k.n > 0) {
-    return `${fmtFrac(k)} ${fmtVarFrac(m, otherVar, false)}`;
-  }
-  const t1 = fmtVarFrac(m, otherVar, true);
-  const t2 = fmtConstFrac(k, !t1);
-  return `${t1}${t1 && t2 ? ' ' : ''}${t2}`;
-}
-
-// MathJax LaTeX formatters (for interactive equation tokens, prompts & notebook steps)
-function texFrac(f: Frac): string {
-  if (f.d === 1) return `${f.n}`;
-  return f.n < 0 ? `-\\frac{${Math.abs(f.n)}}{${f.d}}` : `\\frac{${f.n}}{${f.d}}`;
-}
-
-function texFracAbs(f: Frac): string {
-  const af = fAbs(f);
-  return af.d === 1 ? `${af.n}` : `\\frac{${af.n}}{${af.d}}`;
-}
-
-function texVarFrac(coeff: Frac, v: string, isFirst: boolean): string {
-  if (fIsZero(coeff)) return '';
-  const abs = fAbs(coeff);
-  const absStr = fIsOne(abs) ? v : `${texFracAbs(abs)}${v}`;
-  if (isFirst) return coeff.n < 0 ? `-${absStr}` : absStr;
-  return coeff.n < 0 ? `- ${absStr}` : `+ ${absStr}`;
-}
-
-function texConstFrac(val: Frac, isFirst: boolean): string {
-  if (fIsZero(val)) return isFirst ? '0' : '';
-  const absStr = texFracAbs(val);
-  if (isFirst) return val.n < 0 ? `-${absStr}` : absStr;
-  return val.n < 0 ? `- ${absStr}` : `+ ${absStr}`;
-}
-
-function texExprFrac(m: Frac, k: Frac, otherVar: string): string {
-  if (m.n < 0 && k.n > 0) {
-    return `${texFrac(k)} ${texVarFrac(m, otherVar, false)}`;
-  }
-  const t1 = texVarFrac(m, otherVar, true);
-  const t2 = texConstFrac(k, !t1);
-  return `${t1}${t1 && t2 ? ' ' : ''}${t2}`;
-}
-
-interface SystemSpec {
-  key: PresetKey;
-  label: string;
-  a1: number;
-  b1: number;
-  c1: number;
-  a2: number;
-  b2: number;
-  c2: number;
-  isolateFromEq: 0 | 1;
-  isolatedVar: 'y' | 'x';
-  startInStandardForm: boolean;
-}
-
-const PRESETS: Record<Exclude<PresetKey, 'custom'>, SystemSpec> = {
-  l1: {
-    key: 'l1',
-    label: 'L1 · Easy',
-    a1: -1,
-    b1: 1,
-    c1: 2,
-    a2: 2,
-    b2: 1,
-    c2: 11,
-    isolateFromEq: 0,
-    isolatedVar: 'y',
-    startInStandardForm: false,
-  },
-  l2: {
-    key: 'l2',
-    label: 'L2 · Brackets',
-    a1: -2,
-    b1: 1,
-    c1: 1,
-    a2: 3,
-    b2: 2,
-    c2: 16,
-    isolateFromEq: 0,
-    isolatedVar: 'y',
-    startInStandardForm: false,
-  },
-  l3: {
-    key: 'l3',
-    label: 'L3 · Minus Sign',
-    a1: -2,
-    b1: 1,
-    c1: -1,
-    a2: 5,
-    b2: -2,
-    c2: 5,
-    isolateFromEq: 0,
-    isolatedVar: 'y',
-    startInStandardForm: false,
-  },
-  l4: {
-    key: 'l4',
-    label: 'L4 · ax + by = c',
-    a1: 1,
-    b1: 1,
-    c1: 7,
-    a2: 3,
-    b2: 2,
-    c2: 18,
-    isolateFromEq: 0,
-    isolatedVar: 'y',
-    startInStandardForm: true,
-  },
-  l5: {
-    key: 'l5',
-    label: 'L5 · Swap x',
-    a1: 1,
-    b1: -2,
-    c1: 1,
-    a2: 3,
-    b2: 1,
-    c2: 17,
-    isolateFromEq: 0,
-    isolatedVar: 'x',
-    startInStandardForm: false,
-  },
-};
 
 type StageId =
   | 'rearrange_move'
@@ -320,9 +127,11 @@ function makeCubeFaceTexture(
 
   ctx.fillStyle = textHex;
   ctx.font =
-    symbol.length > 2
+    symbol.length > 3
+      ? '900 72px JetBrains Mono, monospace'
+      : symbol.length > 2
       ? '900 92px JetBrains Mono, monospace'
-      : '900 132px JetBrains Mono, monospace';
+      : '900 128px JetBrains Mono, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(symbol, 128, 134);
@@ -335,32 +144,32 @@ function makeCubeFaceTexture(
 
 function makeSpriteLabel(line1: string, line2: string, accent = '#22d3ee'): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = 520;
+  canvas.width = 540;
   canvas.height = 136;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = 'rgba(8, 13, 25, 0.94)';
   ctx.beginPath();
-  ctx.roundRect(8, 8, 504, 120, 22);
+  ctx.roundRect(8, 8, 524, 120, 22);
   ctx.fill();
   ctx.strokeStyle = accent;
   ctx.lineWidth = 4;
   ctx.stroke();
 
   ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 26px Inter, system-ui, sans-serif';
+  ctx.font = 'bold 25px Plus Jakarta Sans, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(line1, 260, 52);
+  ctx.fillText(line1, 270, 52);
 
   ctx.fillStyle = accent;
-  ctx.font = 'bold 28px JetBrains Mono, monospace';
-  ctx.fillText(line2, 260, 98);
+  ctx.font = 'bold 27px JetBrains Mono, monospace';
+  ctx.fillText(line2, 270, 98);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.05, 0.8, 1);
+  sprite.scale.set(3.2, 0.8, 1);
   return sprite;
 }
 
@@ -405,26 +214,12 @@ function makeGaugeDialTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function pickSmartIsolation(
-  a1: number,
-  b1: number,
-  a2: number,
-  b2: number
-): { isolateFromEq: 0 | 1; isolatedVar: 'y' | 'x' } {
-  if (Math.abs(b1) === 1) return { isolateFromEq: 0, isolatedVar: 'y' };
-  if (Math.abs(a1) === 1) return { isolateFromEq: 0, isolatedVar: 'x' };
-  if (Math.abs(b2) === 1) return { isolateFromEq: 1, isolatedVar: 'y' };
-  if (Math.abs(a2) === 1) return { isolateFromEq: 1, isolatedVar: 'x' };
-  if (b1 !== 0) return { isolateFromEq: 0, isolatedVar: 'y' };
-  if (a1 !== 0) return { isolateFromEq: 0, isolatedVar: 'x' };
-  if (b2 !== 0) return { isolateFromEq: 1, isolatedVar: 'y' };
-  return { isolateFromEq: 1, isolatedVar: 'x' };
-}
-
 export const SimultaneousSubstitution3DSimulation: React.FC<
   SimultaneousSubstitution3DSimulationProps
 > = () => {
-  const [presetKey, setPresetKey] = useState<PresetKey>('l2');
+  const [method, setMethod] = useState<SolveMethod>('substitution');
+  const [subPresetKey, setSubPresetKey] = useState<SubPresetKey>('l2');
+  const [elimPresetKey, setElimPresetKey] = useState<ElimPresetKey>('e1');
 
   // Custom Standard-Form Inputs: a1*x + b1*y = c1  AND  a2*x + b2*y = c2
   const [cA1, setCA1] = useState<number>(2);
@@ -449,16 +244,34 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     isolateFromEq: 0,
     isolatedVar: 'y',
     startInStandardForm: true,
+    preferredElimVar: 'y',
   });
 
   const [customModalOpen, setCustomModalOpen] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const rootContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const spec: SystemSpec = presetKey === 'custom' ? customSpec : PRESETS[presetKey];
+  const activeSpec: SystemSpec =
+    method === 'substitution'
+      ? subPresetKey === 'custom'
+        ? customSpec
+        : SUB_PRESETS[subPresetKey]
+      : elimPresetKey === 'custom'
+      ? customSpec
+      : ELIM_PRESETS[elimPresetKey];
 
+  // Substitution stage state
   const [stage, setStage] = useState<StageId>('substitute');
   const [pickedToken, setPickedToken] = useState<string | null>(null);
+
+  // Elimination state
+  const [elimVar, setElimVar] = useState<'x' | 'y'>('y');
+  const elimMath = useMemo(
+    () => computeEliminationMath(activeSpec, elimVar),
+    [activeSpec, elimVar]
+  );
+  const [elimStage, setElimStage] = useState<ElimStageId>('elim_add_or_sub');
+
   const [wrongMsg, setWrongMsg] = useState<string | null>(null);
   const [showHint, setShowHint] = useState<boolean>(false);
   const [showLabels, setShowLabels] = useState<boolean>(true);
@@ -508,18 +321,18 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     }
   };
 
-  // Derive exact symbolic algebra (both plain-text for 3D sprites and LaTeX for MathJax)
+  // Derive exact symbolic Substitution algebra
   const math = useMemo(() => {
-    const iv = spec.isolatedVar;
+    const iv = activeSpec.isolatedVar;
     const ov: 'x' | 'y' = iv === 'y' ? 'x' : 'y';
 
-    const srcA = spec.isolateFromEq === 0 ? spec.a1 : spec.a2;
-    const srcB = spec.isolateFromEq === 0 ? spec.b1 : spec.b2;
-    const srcC = spec.isolateFromEq === 0 ? spec.c1 : spec.c2;
+    const srcA = activeSpec.isolateFromEq === 0 ? activeSpec.a1 : activeSpec.a2;
+    const srcB = activeSpec.isolateFromEq === 0 ? activeSpec.b1 : activeSpec.b2;
+    const srcC = activeSpec.isolateFromEq === 0 ? activeSpec.c1 : activeSpec.c2;
 
-    const tgtA = spec.isolateFromEq === 0 ? spec.a2 : spec.a1;
-    const tgtB = spec.isolateFromEq === 0 ? spec.b2 : spec.b1;
-    const tgtC = spec.isolateFromEq === 0 ? spec.c2 : spec.c1;
+    const tgtA = activeSpec.isolateFromEq === 0 ? activeSpec.a2 : activeSpec.a1;
+    const tgtB = activeSpec.isolateFromEq === 0 ? activeSpec.b2 : activeSpec.b1;
+    const tgtC = activeSpec.isolateFromEq === 0 ? activeSpec.c2 : activeSpec.c1;
 
     const srcIsoCoeff = makeFrac(iv === 'y' ? srcB : srcA);
     const srcOtherCoeff = makeFrac(iv === 'y' ? srcA : srcB);
@@ -595,9 +408,9 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       xSol: ov === 'x' ? otherVal : isolatedVal,
       ySol: iv === 'y' ? isolatedVal : otherVal,
     };
-  }, [spec]);
+  }, [activeSpec]);
 
-  const getInitialStage = (s: SystemSpec): StageId => {
+  const getInitialSubStage = (s: SystemSpec): StageId => {
     if (!s.startInStandardForm) return 'substitute';
     const srcA = s.isolateFromEq === 0 ? s.a1 : s.a2;
     const srcB = s.isolateFromEq === 0 ? s.b1 : s.b2;
@@ -608,17 +421,56 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     return 'substitute';
   };
 
-  const resetProblem = (targetKey?: PresetKey, targetSpec?: SystemSpec) => {
+  const resetSubProblem = (targetKey?: SubPresetKey, targetSpec?: SystemSpec) => {
     const active =
       targetSpec ||
       (targetKey === 'custom'
         ? customSpec
-        : PRESETS[targetKey || (presetKey === 'custom' ? 'l2' : presetKey)]);
-    setStage(getInitialStage(active));
+        : SUB_PRESETS[targetKey || (subPresetKey === 'custom' ? 'l2' : subPresetKey)]);
+    setStage(getInitialSubStage(active));
     setPickedToken(null);
     setWrongMsg(null);
     setShowHint(false);
     setAutoDemo(false);
+  };
+
+  const resetElimProblem = (
+    targetKey?: ElimPresetKey,
+    targetSpec?: SystemSpec,
+    forcedVar?: 'x' | 'y'
+  ) => {
+    const active =
+      targetSpec ||
+      (targetKey === 'custom'
+        ? customSpec
+        : ELIM_PRESETS[targetKey || (elimPresetKey === 'custom' ? 'e1' : elimPresetKey)]);
+    const chosenVar =
+      forcedVar ||
+      active.preferredElimVar ||
+      pickSmartElimVar(active.a1, active.b1, active.a2, active.b2);
+    const nextEm = computeEliminationMath(active, chosenVar);
+    setElimVar(chosenVar);
+    setElimStage(getInitialElimStage(nextEm));
+    setPickedToken(null);
+    setWrongMsg(null);
+    setShowHint(false);
+    setAutoDemo(false);
+  };
+
+  const switchMethod = (nextMethod: SolveMethod) => {
+    if (nextMethod === method) return;
+    setMethod(nextMethod);
+    setWrongMsg(null);
+    setShowHint(false);
+    setAutoDemo(false);
+    setPickedToken(null);
+    if (nextMethod === 'elimination') {
+      const sp = elimPresetKey === 'custom' ? customSpec : ELIM_PRESETS[elimPresetKey];
+      resetElimProblem(elimPresetKey, sp);
+    } else {
+      const sp = subPresetKey === 'custom' ? customSpec : SUB_PRESETS[subPresetKey];
+      resetSubProblem(subPresetKey, sp);
+    }
   };
 
   const playTone = (freq: number, win = false) => {
@@ -647,15 +499,15 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
   const triggerWrong = (msg: string) => {
     setWrongMsg(msg);
     playTone(200, false);
-    window.setTimeout(() => setWrongMsg(null), 2300);
+    window.setTimeout(() => setWrongMsg(null), 2600);
   };
 
-  const flyTriggerRef = useRef<{ dir: 'forward' | 'back' | null; startTime: number }>({
+  const flyTriggerRef = useRef<{ dir: 'forward' | 'back' | 'elim_merge' | null; startTime: number }>({
     dir: null,
     startTime: 0,
   });
 
-  const advanceFrom = (from: StageId) => {
+  const advanceSubFrom = (from: StageId) => {
     setPickedToken(null);
     setWrongMsg(null);
     setShowHint(false);
@@ -729,13 +581,84 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     }
   };
 
+  const advanceElimFrom = (from: ElimStageId) => {
+    setPickedToken(null);
+    setWrongMsg(null);
+    setShowHint(false);
+
+    if (from === 'elim_scale_eq1') {
+      playTone(500, false);
+      if (!fIsOne(elimMath.k2)) {
+        setElimStage('elim_scale_eq2');
+      } else {
+        setElimStage('elim_add_or_sub');
+      }
+      return;
+    }
+    if (from === 'elim_scale_eq2') {
+      playTone(540, false);
+      setElimStage('elim_add_or_sub');
+      return;
+    }
+    if (from === 'elim_add_or_sub') {
+      playTone(620, false);
+      flyTriggerRef.current = { dir: 'elim_merge', startTime: performance.now() };
+      if (fIsOne(elimMath.remCoeff)) {
+        setElimStage('elim_back_sub');
+      } else {
+        setElimStage('elim_divide');
+      }
+      return;
+    }
+    if (from === 'elim_divide') {
+      playTone(680, false);
+      setElimStage('elim_back_sub');
+      return;
+    }
+    if (from === 'elim_back_sub') {
+      playTone(710, false);
+      if (!fIsZero(elimMath.backKnownProduct)) {
+        setElimStage('elim_move_const');
+      } else if (!fIsOne(elimMath.backElimCoeff)) {
+        setElimStage('elim_divide_second');
+      } else {
+        playTone(660, true);
+        setElimStage('elim_done');
+        setAutoDemo(false);
+      }
+      return;
+    }
+    if (from === 'elim_move_const') {
+      playTone(740, false);
+      if (!fIsOne(elimMath.backElimCoeff)) {
+        setElimStage('elim_divide_second');
+      } else {
+        playTone(660, true);
+        setElimStage('elim_done');
+        setAutoDemo(false);
+      }
+      return;
+    }
+    if (from === 'elim_divide_second') {
+      playTone(660, true);
+      setElimStage('elim_done');
+      setAutoDemo(false);
+    }
+  };
+
   useEffect(() => {
-    if (!autoDemo || stage === 'done') return;
+    if (!autoDemo) return;
+    if (method === 'substitution' && stage === 'done') return;
+    if (method === 'elimination' && elimStage === 'elim_done') return;
     const t = window.setTimeout(() => {
-      advanceFrom(stage);
+      if (method === 'substitution') {
+        advanceSubFrom(stage);
+      } else {
+        advanceElimFrom(elimStage);
+      }
     }, 2100);
     return () => window.clearTimeout(t);
-  }, [autoDemo, stage]);
+  }, [autoDemo, method, stage, elimStage]);
 
   const visualStepNum = useMemo(() => {
     switch (stage) {
@@ -760,7 +683,28 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     }
   }, [stage]);
 
-  // Concise 1-line interactive cue with MathJax expression support
+  const elimVisualStepNum = useMemo(() => {
+    switch (elimStage) {
+      case 'elim_scale_eq1':
+        return 1;
+      case 'elim_scale_eq2':
+        return 2;
+      case 'elim_add_or_sub':
+        return 3;
+      case 'elim_divide':
+        return 4;
+      case 'elim_back_sub':
+        return 5;
+      case 'elim_move_const':
+        return 6;
+      case 'elim_divide_second':
+        return 7;
+      case 'elim_done':
+        return 8;
+    }
+  }, [elimStage]);
+
+  // Substitution 1-line cue
   const actionCue = useMemo(() => {
     const { iv, ov } = math;
     switch (stage) {
@@ -837,12 +781,12 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     }
   }, [stage, math]);
 
-  // MathJax LaTeX Notebook Derivation Lines
+  // Substitution MathJax Notebook Derivation Lines
   const historyTexLines = useMemo(() => {
     const { iv, ov } = math;
     const lines: { tag: string; tex: string }[] = [];
 
-    if (spec.startInStandardForm) {
+    if (activeSpec.startInStandardForm) {
       lines.push({ tag: 'Eq (1)', tex: math.eqSrcStandardTex });
       if (stage === 'rearrange_div' || visualStepNum >= 1) {
         if (!fIsOne(math.srcIsoCoeff)) {
@@ -903,34 +847,58 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       });
     }
     return lines;
-  }, [spec, math, stage, visualStepNum]);
+  }, [activeSpec, math, stage, visualStepNum]);
 
   // =========================================================================
-  // THREE.JS 3D BALANCE SCALE & FLYING TRAY VISUALIZATION
+  // THREE.JS 3D STAGE: SUBSTITUTION BALANCE SCALE + ELIMINATION STACK CHAMBER
   // =========================================================================
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneStateRef = useRef({
+    method,
     visualStepNum,
-    spec,
+    elimVisualStepNum,
+    spec: activeSpec,
     math,
+    elimMath,
+    elimVar,
     showLabels,
     hasError: Boolean(wrongMsg),
     stage,
+    elimStage,
   });
 
   useEffect(() => {
     sceneStateRef.current = {
+      method,
       visualStepNum,
-      spec,
+      elimVisualStepNum,
+      spec: activeSpec,
       math,
+      elimMath,
+      elimVar,
       showLabels,
       hasError: Boolean(wrongMsg),
       stage,
+      elimStage,
     };
-  }, [visualStepNum, spec, math, showLabels, wrongMsg, stage]);
+  }, [
+    method,
+    visualStepNum,
+    elimVisualStepNum,
+    activeSpec,
+    math,
+    elimMath,
+    elimVar,
+    showLabels,
+    wrongMsg,
+    stage,
+    elimStage,
+  ]);
 
-  const advanceRef = useRef(advanceFrom);
-  advanceRef.current = advanceFrom;
+  const advanceSubRef = useRef(advanceSubFrom);
+  advanceSubRef.current = advanceSubFrom;
+  const advanceElimRef = useRef(advanceElimFrom);
+  advanceElimRef.current = advanceElimFrom;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -999,8 +967,11 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     grid.position.y = 0.01;
     scene.add(grid);
 
+    // Shared Cube Textures & Materials
     const xFaceTex = makeCubeFaceTexture('x', '#0891b2', '#0e7490', '#67e8f9', '#ffffff');
+    const negXFaceTex = makeCubeFaceTexture('−x', '#e11d48', '#9f1239', '#fda4af', '#ffffff');
     const yFaceTex = makeCubeFaceTexture('y', '#d97706', '#b45309', '#fde68a', '#ffffff');
+    const negYFaceTex = makeCubeFaceTexture('−y', '#e11d48', '#9f1239', '#fda4af', '#ffffff');
     const numFaceTex = makeCubeFaceTexture('1', '#059669', '#047857', '#6ee7b7', '#ffffff');
 
     const xBlockMat = new THREE.MeshStandardMaterial({
@@ -1010,10 +981,24 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       roughness: 0.22,
       metalness: 0.25,
     });
+    const negXBlockMat = new THREE.MeshStandardMaterial({
+      map: negXFaceTex,
+      emissive: '#e11d48',
+      emissiveIntensity: 0.25,
+      roughness: 0.22,
+      metalness: 0.25,
+    });
     const yBlockMat = new THREE.MeshStandardMaterial({
       map: yFaceTex,
       emissive: '#d97706',
       emissiveIntensity: 0.26,
+      roughness: 0.24,
+      metalness: 0.3,
+    });
+    const negYBlockMat = new THREE.MeshStandardMaterial({
+      map: negYFaceTex,
+      emissive: '#e11d48',
+      emissiveIntensity: 0.25,
       roughness: 0.24,
       metalness: 0.3,
     });
@@ -1042,11 +1027,30 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       roughness: 0.25,
       metalness: 0.75,
     });
+    const cyanRimMat = new THREE.MeshStandardMaterial({
+      color: '#22d3ee',
+      emissive: '#0891b2',
+      emissiveIntensity: 0.25,
+      roughness: 0.25,
+      metalness: 0.72,
+    });
+    const emeraldRimMat = new THREE.MeshStandardMaterial({
+      color: '#34d399',
+      emissive: '#059669',
+      emissiveIntensity: 0.28,
+      roughness: 0.22,
+      metalness: 0.7,
+    });
 
-    // LEFT PEDESTAL
+    // =========================================================================
+    // GROUP A: SUBSTITUTION 3D STAGE (LEFT PEDESTAL + BRASS BALANCE SCALE)
+    // =========================================================================
+    const sub3DGroup = new THREE.Group();
+    scene.add(sub3DGroup);
+
     const leftPed = new THREE.Group();
     leftPed.position.set(-4.4, 0, 0);
-    scene.add(leftPed);
+    sub3DGroup.add(leftPed);
 
     const pedBase = new THREE.Mesh(
       new THREE.CylinderGeometry(1.72, 1.98, 0.34, 36),
@@ -1094,10 +1098,9 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     const srcTrayItems = new THREE.Group();
     srcTrayGroup.add(srcTrayItems);
 
-    // CENTER-RIGHT BRASS BALANCE SCALE
     const scaleRoot = new THREE.Group();
     scaleRoot.position.set(1.9, 0, 0);
-    scene.add(scaleRoot);
+    sub3DGroup.add(scaleRoot);
 
     const sBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.36, 2.1), darkMetalMat);
     sBase.position.y = 0.18;
@@ -1184,7 +1187,7 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       new THREE.TubeGeometry(arcCurve, 40, 0.042, 10, false),
       new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.72 })
     );
-    scene.add(arcTube);
+    sub3DGroup.add(arcTube);
 
     const flyingTray = new THREE.Group();
     flyingTray.add(new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.65), goldRimMat));
@@ -1194,153 +1197,472 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     const flyC2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), numBlockMat);
     flyC2.position.set(0.22, 0.17, 0);
     flyingTray.add(flyC2);
-    scene.add(flyingTray);
+    sub3DGroup.add(flyingTray);
+
+    // =========================================================================
+    // GROUP B: ELIMINATION 3D STACKED-TRAY CANCELLATION CHAMBER
+    // =========================================================================
+    const elim3DGroup = new THREE.Group();
+    elim3DGroup.visible = false;
+    scene.add(elim3DGroup);
+
+    // Pedestal base for Elimination chamber
+    const elimBase = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.32, 3.2), darkMetalMat);
+    elimBase.position.set(0, 0.16, 0);
+    elim3DGroup.add(elimBase);
+
+    const elimBaseRim = new THREE.Mesh(new THREE.BoxGeometry(9.75, 0.06, 3.35), emeraldRimMat);
+    elimBaseRim.position.set(0, 0.34, 0);
+    elim3DGroup.add(elimBaseRim);
+
+    // Two vertical brass alignment guide rods on left & right
+    for (const gx of [-4.4, 4.4]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.9, 16), brassMat);
+      rod.position.set(gx, 2.2, -0.85);
+      elim3DGroup.add(rod);
+    }
+
+    // Eq (1) Top Tray
+    const elimTray1 = new THREE.Group();
+    elimTray1.position.set(0, 2.65, 0);
+    elim3DGroup.add(elimTray1);
+
+    const elimTray1Plate = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.14, 2.2), darkMetalMat);
+    elimTray1Plate.userData.clickAction = 'advance';
+    elimTray1.add(elimTray1Plate);
+    const elimTray1Trim = new THREE.Mesh(new THREE.BoxGeometry(8.62, 0.06, 2.32), goldRimMat);
+    elimTray1Trim.position.y = 0.08;
+    elimTray1.add(elimTray1Trim);
+    const elimTray1Blocks = new THREE.Group();
+    elimTray1.add(elimTray1Blocks);
+
+    // Eq (2) Bottom Tray
+    const elimTray2 = new THREE.Group();
+    elimTray2.position.set(0, 1.05, 0);
+    elim3DGroup.add(elimTray2);
+
+    const elimTray2Plate = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.14, 2.2), darkMetalMat);
+    elimTray2Plate.userData.clickAction = 'advance';
+    elimTray2.add(elimTray2Plate);
+    const elimTray2Trim = new THREE.Mesh(new THREE.BoxGeometry(8.62, 0.06, 2.32), cyanRimMat);
+    elimTray2Trim.position.y = 0.08;
+    elimTray2.add(elimTray2Trim);
+    const elimTray2Blocks = new THREE.Group();
+    elimTray2.add(elimTray2Blocks);
+
+    // Combined Result Group (visible once cancelled / solved)
+    const elimResultGroup = new THREE.Group();
+    elimResultGroup.position.set(0, 0.52, 0);
+    elim3DGroup.add(elimResultGroup);
+
+    // Glowing Vertical Elimination Column Beam (locks onto x or y column)
+    const cancelBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.92, 0.92, 3.1, 28, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: '#34d399',
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+      })
+    );
+    cancelBeam.position.set(0, 2.0, 0);
+    elim3DGroup.add(cancelBeam);
 
     const labelsGroup = new THREE.Group();
     scene.add(labelsGroup);
 
     let lastVisualSig = '';
-    let rhsCustomTex: THREE.CanvasTexture | null = null;
+    const dynamicTextures: THREE.CanvasTexture[] = [];
+
+    const clearDynamicTextures = () => {
+      while (dynamicTextures.length > 0) {
+        dynamicTextures.pop()?.dispose();
+      }
+    };
+
+    const makeDynamicConstCube = (
+      valStr: string,
+      topHex = '#059669',
+      botHex = '#065f46',
+      rimHex = '#6ee7b7'
+    ) => {
+      const tex = makeCubeFaceTexture(valStr, topHex, botHex, rimHex, '#ffffff');
+      dynamicTextures.push(tex);
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: topHex,
+        emissiveIntensity: 0.22,
+        roughness: 0.25,
+        metalness: 0.24,
+      });
+    };
+
+    const populateElimRowBlocks = (
+      parent: THREE.Group,
+      aVal: number,
+      bVal: number,
+      cStr: string
+    ) => {
+      while (parent.children.length > 0) {
+        parent.remove(parent.children[0]);
+      }
+      // x-column at x = -2.7
+      const absA = Math.min(6, Math.max(0, Math.round(Math.abs(aVal))));
+      const xMat = aVal < 0 ? negXBlockMat : xBlockMat;
+      for (let i = 0; i < absA; i++) {
+        const cube = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), xMat);
+        cube.position.set(-3.15 + (i % 3) * 0.48, 0.34 + Math.floor(i / 3) * 0.46, 0);
+        cube.userData.clickAction = 'advance';
+        parent.add(cube);
+      }
+      // y-column at x = 0.0
+      const absB = Math.min(6, Math.max(0, Math.round(Math.abs(bVal))));
+      const yMat = bVal < 0 ? negYBlockMat : yBlockMat;
+      for (let i = 0; i < absB; i++) {
+        const cube = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), yMat);
+        cube.position.set(-0.48 + (i % 3) * 0.48, 0.34 + Math.floor(i / 3) * 0.46, 0);
+        cube.userData.clickAction = 'advance';
+        parent.add(cube);
+      }
+      // Brass "=" separator at x = 1.65
+      const eqBarTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.14), brassMat);
+      eqBarTop.position.set(1.65, 0.46, 0);
+      parent.add(eqBarTop);
+      const eqBarBot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.14), brassMat);
+      eqBarBot.position.set(1.65, 0.28, 0);
+      parent.add(eqBarBot);
+
+      // Constant weight block at x = 2.95
+      const cCube = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.68, 0.76),
+        makeDynamicConstCube(cStr)
+      );
+      cCube.position.set(2.95, 0.46, 0);
+      cCube.userData.clickAction = 'advance';
+      parent.add(cCube);
+    };
 
     const rebuildDynamicScene = () => {
-      const { visualStepNum: vs, spec: sp, math: m } = sceneStateRef.current;
-      const sig = `${sp.key}-${sp.a1}-${sp.b1}-${sp.c1}-${sp.a2}-${sp.b2}-${sp.c2}-${sp.isolatedVar}-${vs}`;
+      const {
+        method: curMethod,
+        visualStepNum: vs,
+        elimVisualStepNum: evs,
+        spec: sp,
+        math: m,
+        elimMath: em,
+        elimVar: ev,
+      } = sceneStateRef.current;
+
+      const sig = `${curMethod}-${sp.key}-${sp.a1}-${sp.b1}-${sp.c1}-${sp.a2}-${sp.b2}-${sp.c2}-${sp.isolatedVar}-${vs}-${evs}-${ev}`;
       if (sig === lastVisualSig) return;
       lastVisualSig = sig;
 
-      const isoMat = m.iv === 'y' ? yBlockMat : xBlockMat;
-      const othMat = m.ov === 'x' ? xBlockMat : yBlockMat;
-      srcBoxCube.material = isoMat;
+      sub3DGroup.visible = curMethod === 'substitution';
+      elim3DGroup.visible = curMethod === 'elimination';
 
-      while (srcTrayItems.children.length > 0) {
-        srcTrayItems.remove(srcTrayItems.children[0]);
-      }
-      const trayVarCount = Math.min(3, Math.max(1, Math.round(Math.abs(fVal(m.m)))));
-      for (let i = 0; i < trayVarCount; i++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), othMat);
-        b.position.set(-0.46 + i * 0.42, 0.24, 0);
-        b.userData.clickAction = 'advance';
-        srcTrayItems.add(b);
-      }
-      if (!fIsZero(m.k)) {
-        const kCube = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), numBlockMat);
-        kCube.position.set(0.52, 0.21, 0.18);
-        kCube.userData.clickAction = 'advance';
-        srcTrayItems.add(kCube);
-      }
-
-      while (dynamicLeftPanBlocks.children.length > 0) {
-        dynamicLeftPanBlocks.remove(dynamicLeftPanBlocks.children[0]);
-      }
-
-      const origOtherCount = Math.min(5, Math.max(1, Math.round(Math.abs(fVal(m.a)))));
-      const origIsoCount = Math.min(4, Math.max(1, Math.round(Math.abs(fVal(m.b)))));
-      const combinedCount = Math.min(6, Math.max(1, Math.round(Math.abs(fVal(m.combinedCoeff)))));
-
-      if (vs <= 1) {
-        for (let i = 0; i < origOtherCount; i++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), othMat);
-          b.position.set(-0.72 + (i % 2) * 0.46, 0.29 + Math.floor(i / 2) * 0.44, -0.2);
-          b.userData.clickAction = 'advance';
-          dynamicLeftPanBlocks.add(b);
-        }
-        for (let i = 0; i < origIsoCount; i++) {
-          const yb = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), isoMat);
-          yb.position.set(0.35 + (i % 2) * 0.52, 0.32 + Math.floor(i / 2) * 0.5, 0.22);
-          yb.userData.clickAction = 'advance';
-          dynamicLeftPanBlocks.add(yb);
-        }
-      } else if (vs === 2) {
-        for (let i = 0; i < origOtherCount; i++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), othMat);
-          b.position.set(-0.72 + (i % 2) * 0.46, 0.29 + Math.floor(i / 2) * 0.44, -0.2);
-          b.userData.clickAction = 'advance';
-          dynamicLeftPanBlocks.add(b);
-        }
-        const trayBed = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.1, 0.88), goldRimMat);
-        trayBed.position.set(0.48, 0.13, 0.22);
-        dynamicLeftPanBlocks.add(trayBed);
-        for (let i = 0; i < Math.min(2, trayVarCount); i++) {
-          const tb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), othMat);
-          tb.position.set(0.2 + i * 0.44, 0.37, 0.22);
-          dynamicLeftPanBlocks.add(tb);
-        }
-        if (!fIsZero(m.k)) {
-          const tk = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), numBlockMat);
-          tk.position.set(0.48, 0.72, 0.22);
-          dynamicLeftPanBlocks.add(tk);
-        }
-      } else if (vs === 3 || vs === 4) {
-        for (let i = 0; i < combinedCount; i++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), othMat);
-          b.position.set(-0.55 + (i % 3) * 0.46, 0.29 + Math.floor(i / 3) * 0.44, -0.1);
-          b.userData.clickAction = 'advance';
-          dynamicLeftPanBlocks.add(b);
-        }
-        if (!fIsZero(m.expandedConst)) {
-          const kc = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), numBlockMat);
-          kc.position.set(0.75, 0.3, 0.35);
-          dynamicLeftPanBlocks.add(kc);
-        }
-      } else if (vs === 5) {
-        for (let i = 0; i < combinedCount; i++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), othMat);
-          b.position.set(-0.48 + (i % 3) * 0.48, 0.3 + Math.floor(i / 3) * 0.46, 0);
-          b.userData.clickAction = 'advance';
-          dynamicLeftPanBlocks.add(b);
-        }
-      } else {
-        const hero = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.84), othMat);
-        hero.position.set(0, 0.52, 0);
-        dynamicLeftPanBlocks.add(hero);
-      }
-
-      const rhsValStr =
-        vs >= 6 ? fmtFrac(m.otherVal) : vs === 5 ? fmtFrac(m.rhsAfterConst) : fmtFrac(m.c);
-      if (rhsCustomTex) rhsCustomTex.dispose();
-      rhsCustomTex = makeCubeFaceTexture(rhsValStr, '#059669', '#065f46', '#6ee7b7', '#ffffff');
-      rhsWeightBody.material = new THREE.MeshStandardMaterial({
-        map: rhsCustomTex,
-        emissive: '#059669',
-        emissiveIntensity: 0.22,
-        roughness: 0.26,
-        metalness: 0.24,
-      });
+      clearDynamicTextures();
 
       while (labelsGroup.children.length > 0) {
-        const sp = labelsGroup.children[0] as THREE.Sprite;
-        sp.material?.map?.dispose();
-        sp.material?.dispose();
-        labelsGroup.remove(sp);
+        const s = labelsGroup.children[0] as THREE.Sprite;
+        s.material?.map?.dispose();
+        s.material?.dispose();
+        labelsGroup.remove(s);
       }
 
-      const s1 = makeSpriteLabel(
-        `Equation (1): ${m.iv}-Box`,
-        vs >= 7
-          ? `${m.iv} = ${fmtFrac(m.isolatedVal)} ✓`
-          : vs === 0
-          ? m.eqSrcStandard
-          : `${m.iv} = ${m.exprText}`,
-        '#fbbf24'
-      );
-      s1.position.set(-4.4, 3.72, 0);
-      labelsGroup.add(s1);
+      if (curMethod === 'substitution') {
+        const isoMat = m.iv === 'y' ? yBlockMat : xBlockMat;
+        const othMat = m.ov === 'x' ? xBlockMat : yBlockMat;
+        srcBoxCube.material = isoMat;
 
-      let leftSub = `${fmtVarFrac(m.a, m.ov, true)} ${fmtVarFrac(m.b, m.iv, false)}`;
-      if (vs === 2) leftSub = `Tray (${m.exprText}) in ${m.iv}-slot`;
-      if (vs === 3)
-        leftSub = `${fmtVarFrac(m.a, m.ov, true)} ${fmtVarFrac(m.expandedOther, m.ov, false)} ${fmtConstFrac(m.expandedConst, false)}`;
-      if (vs === 4)
-        leftSub = `${fmtVarFrac(m.combinedCoeff, m.ov, true)} ${fmtConstFrac(m.expandedConst, false)}`;
-      if (vs === 5) leftSub = `${fmtVarFrac(m.combinedCoeff, m.ov, true)}`;
-      if (vs >= 6) leftSub = `1 block: ${m.ov} = ${fmtFrac(m.otherVal)}`;
-      const s2 = makeSpriteLabel('Left Pan (Eq 2)', leftSub, '#22d3ee');
-      s2.position.set(-0.75, 3.35, 0);
-      labelsGroup.add(s2);
+        while (srcTrayItems.children.length > 0) {
+          srcTrayItems.remove(srcTrayItems.children[0]);
+        }
+        const trayVarCount = Math.min(3, Math.max(1, Math.round(Math.abs(fVal(m.m)))));
+        for (let i = 0; i < trayVarCount; i++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), othMat);
+          b.position.set(-0.46 + i * 0.42, 0.24, 0);
+          b.userData.clickAction = 'advance';
+          srcTrayItems.add(b);
+        }
+        if (!fIsZero(m.k)) {
+          const kCube = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), numBlockMat);
+          kCube.position.set(0.52, 0.21, 0.18);
+          kCube.userData.clickAction = 'advance';
+          srcTrayItems.add(kCube);
+        }
 
-      const s3 = makeSpriteLabel('Right Pan (=)', rhsValStr, '#34d399');
-      s3.position.set(4.55, 3.35, 0);
-      labelsGroup.add(s3);
+        while (dynamicLeftPanBlocks.children.length > 0) {
+          dynamicLeftPanBlocks.remove(dynamicLeftPanBlocks.children[0]);
+        }
+
+        const origOtherCount = Math.min(5, Math.max(1, Math.round(Math.abs(fVal(m.a)))));
+        const origIsoCount = Math.min(4, Math.max(1, Math.round(Math.abs(fVal(m.b)))));
+        const combinedCount = Math.min(6, Math.max(1, Math.round(Math.abs(fVal(m.combinedCoeff)))));
+
+        if (vs <= 1) {
+          for (let i = 0; i < origOtherCount; i++) {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), othMat);
+            b.position.set(-0.72 + (i % 2) * 0.46, 0.29 + Math.floor(i / 2) * 0.44, -0.2);
+            b.userData.clickAction = 'advance';
+            dynamicLeftPanBlocks.add(b);
+          }
+          for (let i = 0; i < origIsoCount; i++) {
+            const yb = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), isoMat);
+            yb.position.set(0.35 + (i % 2) * 0.52, 0.32 + Math.floor(i / 2) * 0.5, 0.22);
+            yb.userData.clickAction = 'advance';
+            dynamicLeftPanBlocks.add(yb);
+          }
+        } else if (vs === 2) {
+          for (let i = 0; i < origOtherCount; i++) {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), othMat);
+            b.position.set(-0.72 + (i % 2) * 0.46, 0.29 + Math.floor(i / 2) * 0.44, -0.2);
+            b.userData.clickAction = 'advance';
+            dynamicLeftPanBlocks.add(b);
+          }
+          const trayBed = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.1, 0.88), goldRimMat);
+          trayBed.position.set(0.48, 0.13, 0.22);
+          dynamicLeftPanBlocks.add(trayBed);
+          for (let i = 0; i < Math.min(2, trayVarCount); i++) {
+            const tb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), othMat);
+            tb.position.set(0.2 + i * 0.44, 0.37, 0.22);
+            dynamicLeftPanBlocks.add(tb);
+          }
+          if (!fIsZero(m.k)) {
+            const tk = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), numBlockMat);
+            tk.position.set(0.48, 0.72, 0.22);
+            dynamicLeftPanBlocks.add(tk);
+          }
+        } else if (vs === 3 || vs === 4) {
+          for (let i = 0; i < combinedCount; i++) {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), othMat);
+            b.position.set(-0.55 + (i % 3) * 0.46, 0.29 + Math.floor(i / 3) * 0.44, -0.1);
+            b.userData.clickAction = 'advance';
+            dynamicLeftPanBlocks.add(b);
+          }
+          if (!fIsZero(m.expandedConst)) {
+            const kc = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), numBlockMat);
+            kc.position.set(0.75, 0.3, 0.35);
+            dynamicLeftPanBlocks.add(kc);
+          }
+        } else if (vs === 5) {
+          for (let i = 0; i < combinedCount; i++) {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), othMat);
+            b.position.set(-0.48 + (i % 3) * 0.48, 0.3 + Math.floor(i / 3) * 0.46, 0);
+            b.userData.clickAction = 'advance';
+            dynamicLeftPanBlocks.add(b);
+          }
+        } else {
+          const hero = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.84), othMat);
+          hero.position.set(0, 0.52, 0);
+          dynamicLeftPanBlocks.add(hero);
+        }
+
+        const rhsValStr =
+          vs >= 6 ? fmtFrac(m.otherVal) : vs === 5 ? fmtFrac(m.rhsAfterConst) : fmtFrac(m.c);
+        rhsWeightBody.material = makeDynamicConstCube(rhsValStr);
+
+        const s1 = makeSpriteLabel(
+          `Equation (1): ${m.iv}-Box`,
+          vs >= 7
+            ? `${m.iv} = ${fmtFrac(m.isolatedVal)} ✓`
+            : vs === 0
+            ? m.eqSrcStandard
+            : `${m.iv} = ${m.exprText}`,
+          '#fbbf24'
+        );
+        s1.position.set(-4.4, 3.72, 0);
+        labelsGroup.add(s1);
+
+        let leftSub = `${fmtVarFrac(m.a, m.ov, true)} ${fmtVarFrac(m.b, m.iv, false)}`;
+        if (vs === 2) leftSub = `Tray (${m.exprText}) in ${m.iv}-slot`;
+        if (vs === 3)
+          leftSub = `${fmtVarFrac(m.a, m.ov, true)} ${fmtVarFrac(m.expandedOther, m.ov, false)} ${fmtConstFrac(m.expandedConst, false)}`;
+        if (vs === 4)
+          leftSub = `${fmtVarFrac(m.combinedCoeff, m.ov, true)} ${fmtConstFrac(m.expandedConst, false)}`;
+        if (vs === 5) leftSub = `${fmtVarFrac(m.combinedCoeff, m.ov, true)}`;
+        if (vs >= 6) leftSub = `1 block: ${m.ov} = ${fmtFrac(m.otherVal)}`;
+        const s2 = makeSpriteLabel('Left Pan (Eq 2)', leftSub, '#22d3ee');
+        s2.position.set(-0.75, 3.35, 0);
+        labelsGroup.add(s2);
+
+        const s3 = makeSpriteLabel('Right Pan (=)', rhsValStr, '#34d399');
+        s3.position.set(4.55, 3.35, 0);
+        labelsGroup.add(s3);
+      } else {
+        // ELIMINATION 3D SCENE REBUILD
+        while (elimResultGroup.children.length > 0) {
+          elimResultGroup.remove(elimResultGroup.children[0]);
+        }
+
+        const eq1Scaled = evs >= 2;
+        const eq2Scaled = evs >= 3;
+        const isMerged = evs >= 4;
+
+        elimTray1.visible = !isMerged;
+        elimTray2.visible = !isMerged;
+        elimResultGroup.visible = isMerged;
+        cancelBeam.visible = evs === 3;
+        cancelBeam.position.x = ev === 'x' ? -2.65 : 0.0;
+
+        if (!isMerged) {
+          const a1v = fVal(eq1Scaled ? em.sA1 : em.a1);
+          const b1v = fVal(eq1Scaled ? em.sB1 : em.b1);
+          const c1s = fmtFrac(eq1Scaled ? em.sC1 : em.c1);
+          populateElimRowBlocks(elimTray1Blocks, a1v, b1v, c1s);
+
+          const a2v = fVal(eq2Scaled ? em.sA2 : em.a2);
+          const b2v = fVal(eq2Scaled ? em.sB2 : em.b2);
+          const c2s = fmtFrac(eq2Scaled ? em.sC2 : em.c2);
+          populateElimRowBlocks(elimTray2Blocks, a2v, b2v, c2s);
+
+          const topLbl = makeSpriteLabel(
+            eq1Scaled && !fIsOne(em.k1) ? `×${fmtFrac(em.k1)} Eq (1)` : 'Equation (1)',
+            eq1Scaled ? em.eq1ScaledText : em.eq1OrigText,
+            '#fbbf24'
+          );
+          topLbl.position.set(0, 4.15, 0);
+          labelsGroup.add(topLbl);
+
+          const botLbl = makeSpriteLabel(
+            eq2Scaled && !fIsOne(em.k2) ? `×${fmtFrac(em.k2)} Eq (2)` : 'Equation (2)',
+            eq2Scaled ? em.eq2ScaledText : em.eq2OrigText,
+            '#22d3ee'
+          );
+          botLbl.position.set(0, 0.35, 1.85);
+          labelsGroup.add(botLbl);
+
+          if (evs === 3) {
+            const beamLbl = makeSpriteLabel(
+              `Matched ${ev}-Column`,
+              em.correctOp === 'add' ? 'Opposite signs → ADD (+)' : 'Same signs → SUBTRACT (−)',
+              '#34d399'
+            );
+            beamLbl.position.set(ev === 'x' ? -2.65 : 0.0, 2.2, 1.5);
+            labelsGroup.add(beamLbl);
+          }
+        } else if (evs === 4) {
+          // Single combined 1-variable equation after cancellation
+          const resPlate = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.16, 2.2), darkMetalMat);
+          elimResultGroup.add(resPlate);
+          const resTrim = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.06, 2.35), emeraldRimMat);
+          resTrim.position.y = 0.09;
+          elimResultGroup.add(resTrim);
+
+          const keepCount = Math.min(6, Math.max(1, Math.round(Math.abs(fVal(em.remCoeff)))));
+          const keepMat =
+            em.keepVar === 'x'
+              ? em.remCoeff.n < 0
+                ? negXBlockMat
+                : xBlockMat
+              : em.remCoeff.n < 0
+              ? negYBlockMat
+              : yBlockMat;
+
+          for (let i = 0; i < keepCount; i++) {
+            const cube = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.54), keepMat);
+            cube.position.set(-2.35 + (i % 3) * 0.62, 0.42 + Math.floor(i / 3) * 0.58, 0);
+            cube.userData.clickAction = 'advance';
+            elimResultGroup.add(cube);
+          }
+
+          // "=" bar
+          const eqT = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.16), brassMat);
+          eqT.position.set(0.3, 0.58, 0);
+          elimResultGroup.add(eqT);
+          const eqB = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.16), brassMat);
+          eqB.position.set(0.3, 0.36, 0);
+          elimResultGroup.add(eqB);
+
+          const rhsCube = new THREE.Mesh(
+            new THREE.BoxGeometry(1.05, 0.92, 1.05),
+            makeDynamicConstCube(fmtFrac(em.remRHS))
+          );
+          rhsCube.position.set(2.1, 0.6, 0);
+          rhsCube.userData.clickAction = 'advance';
+          elimResultGroup.add(rhsCube);
+
+          const lbl = makeSpriteLabel(
+            `${ev} Eliminated! (0${ev})`,
+            `${fmtVarFrac(em.remCoeff, em.keepVar, true)} = ${fmtFrac(em.remRHS)}`,
+            '#34d399'
+          );
+          lbl.position.set(0, 3.05, 0);
+          labelsGroup.add(lbl);
+        } else if (evs >= 5 && evs <= 7) {
+          // First variable solved, now back-substituting for second variable
+          const solvedMat = makeDynamicConstCube(
+            `${em.keepVar}=${fmtFrac(em.keepVal)}`,
+            '#0891b2',
+            '#0e7490',
+            '#67e8f9'
+          );
+          const solvedCube = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.25), solvedMat);
+          solvedCube.position.set(-2.2, 1.05, 0);
+          solvedCube.userData.clickAction = 'advance';
+          elimResultGroup.add(solvedCube);
+
+          const secondMat = ev === 'y' ? yBlockMat : xBlockMat;
+          const secondCube = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), secondMat);
+          secondCube.position.set(2.2, 1.0, 0);
+          secondCube.userData.clickAction = 'advance';
+          elimResultGroup.add(secondCube);
+
+          const arrowLine = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.08), goldRimMat);
+          arrowLine.position.set(0, 1.05, 0);
+          elimResultGroup.add(arrowLine);
+
+          const lbl1 = makeSpriteLabel(
+            `Found ${em.keepVar} ✓`,
+            `${em.keepVar} = ${fmtFrac(em.keepVal)}`,
+            '#22d3ee'
+          );
+          lbl1.position.set(-2.2, 3.1, 0);
+          labelsGroup.add(lbl1);
+
+          const lbl2 = makeSpriteLabel(
+            `Solving for ${ev} in Eq (${em.backEqIdx + 1})`,
+            evs === 7
+              ? `${fmtVarFrac(em.backElimCoeff, ev, true)} = ${fmtFrac(em.backAfterMove)}`
+              : em.backEqIdx === 0
+              ? em.eq1OrigText
+              : em.eq2OrigText,
+            '#fbbf24'
+          );
+          lbl2.position.set(2.2, 3.1, 0);
+          labelsGroup.add(lbl2);
+        } else {
+          // DONE: Both solved hero cubes glowing side-by-side!
+          const xHero = new THREE.Mesh(
+            new THREE.BoxGeometry(1.38, 1.38, 1.38),
+            makeDynamicConstCube(`x=${fmtFrac(em.xSol)}`, '#0891b2', '#0e7490', '#67e8f9')
+          );
+          xHero.position.set(-2.05, 1.15, 0);
+          elimResultGroup.add(xHero);
+
+          const yHero = new THREE.Mesh(
+            new THREE.BoxGeometry(1.38, 1.38, 1.38),
+            makeDynamicConstCube(`y=${fmtFrac(em.ySol)}`, '#d97706', '#b45309', '#fde68a')
+          );
+          yHero.position.set(2.05, 1.15, 0);
+          elimResultGroup.add(yHero);
+
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(3.4, 0.05, 12, 64),
+            new THREE.MeshBasicMaterial({ color: '#34d399' })
+          );
+          ring.rotation.x = Math.PI / 2;
+          ring.position.set(0, 0.15, 0);
+          elimResultGroup.add(ring);
+
+          const doneLbl = makeSpriteLabel(
+            'Elimination Complete ✓',
+            `x = ${fmtFrac(em.xSol)},  y = ${fmtFrac(em.ySol)}`,
+            '#34d399'
+          );
+          doneLbl.position.set(0, 3.35, 0);
+          labelsGroup.add(doneLbl);
+        }
+      }
     };
 
     const raycaster = new THREE.Raycaster();
@@ -1358,12 +1680,23 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(
-        [srcBoxGroup, srcTrayGroup, dynamicLeftPanBlocks],
-        true
-      );
-      if (hits.length > 0 && sceneStateRef.current.stage !== 'done') {
-        advanceRef.current(sceneStateRef.current.stage);
+
+      if (sceneStateRef.current.method === 'substitution') {
+        const hits = raycaster.intersectObjects(
+          [srcBoxGroup, srcTrayGroup, dynamicLeftPanBlocks],
+          true
+        );
+        if (hits.length > 0 && sceneStateRef.current.stage !== 'done') {
+          advanceSubRef.current(sceneStateRef.current.stage);
+        }
+      } else {
+        const hits = raycaster.intersectObjects(
+          [elimTray1, elimTray2, elimResultGroup],
+          true
+        );
+        if (hits.length > 0 && sceneStateRef.current.elimStage !== 'elim_done') {
+          advanceElimRef.current(sceneStateRef.current.elimStage);
+        }
       }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -1386,55 +1719,85 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
     const tick = () => {
       if (disposed) return;
       const t = clock.getElapsedTime();
-      const { visualStepNum: vs, showLabels: lblOn, hasError } = sceneStateRef.current;
+      const {
+        method: curMethod,
+        visualStepNum: vs,
+        elimVisualStepNum: evs,
+        showLabels: lblOn,
+        hasError,
+      } = sceneStateRef.current;
 
       labelsGroup.visible = lblOn;
       rebuildDynamicScene();
-
-      const lidTarget = vs === 1 || vs === 2 || vs >= 6 ? 0.78 : 0.45;
-      srcBoxLid.position.y += (lidTarget - srcBoxLid.position.y) * 0.12;
-      srcBoxGroup.rotation.y = Math.sin(t * 1.4) * 0.25;
 
       const now = performance.now();
       const fly = flyTriggerRef.current;
       const flyAge = (now - fly.startTime) / 1000;
 
-      if (vs === 1 || vs === 2 || (fly.dir === 'forward' && flyAge < 1.1)) {
-        arcTube.visible = true;
-        flyingTray.visible = true;
-        const u =
-          fly.dir === 'forward' && flyAge < 1.1
-            ? Math.min(1, flyAge / 0.9)
-            : (t * 0.48) % 1;
-        flyingTray.position.copy(arcCurve.getPoint(u));
-        flyingTray.rotation.z = Math.sin(u * Math.PI) * 0.15;
-      } else if (vs === 6 || (fly.dir === 'back' && flyAge < 1.1)) {
-        arcTube.visible = true;
-        flyingTray.visible = true;
-        const u =
-          fly.dir === 'back' && flyAge < 1.1
-            ? Math.max(0, 1 - flyAge / 0.9)
-            : 1 - ((t * 0.48) % 1);
-        flyingTray.position.copy(arcCurve.getPoint(u));
-        flyingTray.rotation.z = -Math.sin(u * Math.PI) * 0.15;
+      if (curMethod === 'substitution') {
+        const lidTarget = vs === 1 || vs === 2 || vs >= 6 ? 0.78 : 0.45;
+        srcBoxLid.position.y += (lidTarget - srcBoxLid.position.y) * 0.12;
+        srcBoxGroup.rotation.y = Math.sin(t * 1.4) * 0.25;
+
+        if (vs === 1 || vs === 2 || (fly.dir === 'forward' && flyAge < 1.1)) {
+          arcTube.visible = true;
+          flyingTray.visible = true;
+          const u =
+            fly.dir === 'forward' && flyAge < 1.1
+              ? Math.min(1, flyAge / 0.9)
+              : (t * 0.48) % 1;
+          flyingTray.position.copy(arcCurve.getPoint(u));
+          flyingTray.rotation.z = Math.sin(u * Math.PI) * 0.15;
+        } else if (vs === 6 || (fly.dir === 'back' && flyAge < 1.1)) {
+          arcTube.visible = true;
+          flyingTray.visible = true;
+          const u =
+            fly.dir === 'back' && flyAge < 1.1
+              ? Math.max(0, 1 - flyAge / 0.9)
+              : 1 - ((t * 0.48) % 1);
+          flyingTray.position.copy(arcCurve.getPoint(u));
+          flyingTray.rotation.z = -Math.sin(u * Math.PI) * 0.15;
+        } else {
+          arcTube.visible = false;
+          flyingTray.visible = false;
+        }
+
+        let impactBounce = 0;
+        if (fly.dir === 'forward' && flyAge > 0.7 && flyAge < 1.6) {
+          impactBounce =
+            Math.sin((flyAge - 0.7) * 14) * Math.exp(-(flyAge - 0.7) * 4) * 0.12;
+        }
+        const targetTilt = (hasError ? 0.26 : Math.sin(t * 1.6) * 0.018) + impactBounce;
+        beamGroup.rotation.z += (targetTilt - beamGroup.rotation.z) * 0.14;
+        leftPan.rotation.z = -beamGroup.rotation.z;
+        rightPan.rotation.z = -beamGroup.rotation.z;
+
+        (pointerNeedle.material as THREE.MeshBasicMaterial).color.set(
+          hasError ? '#ef4444' : '#34d399'
+        );
       } else {
-        arcTube.visible = false;
-        flyingTray.visible = false;
-      }
+        // Smooth Elimination Chamber animations
+        const shakeX = hasError ? Math.sin(t * 28) * 0.14 : 0;
+        elimTray1.position.x = shakeX;
+        elimTray2.position.x = -shakeX;
+        elimTray1.position.y = 2.65 + Math.sin(t * 1.8) * 0.04;
+        elimTray2.position.y = 1.05 + Math.sin(t * 1.8 + 1.2) * 0.04;
 
-      let impactBounce = 0;
-      if (fly.dir === 'forward' && flyAge > 0.7 && flyAge < 1.6) {
-        impactBounce =
-          Math.sin((flyAge - 0.7) * 14) * Math.exp(-(flyAge - 0.7) * 4) * 0.12;
-      }
-      const targetTilt = (hasError ? 0.26 : Math.sin(t * 1.6) * 0.018) + impactBounce;
-      beamGroup.rotation.z += (targetTilt - beamGroup.rotation.z) * 0.14;
-      leftPan.rotation.z = -beamGroup.rotation.z;
-      rightPan.rotation.z = -beamGroup.rotation.z;
+        if (cancelBeam.visible) {
+          const mat = cancelBeam.material as THREE.MeshBasicMaterial;
+          mat.opacity = 0.14 + Math.sin(t * 4) * 0.08;
+          mat.color.set(hasError ? '#ef4444' : '#34d399');
+        }
 
-      (pointerNeedle.material as THREE.MeshBasicMaterial).color.set(
-        hasError ? '#ef4444' : '#34d399'
-      );
+        if (elimResultGroup.visible) {
+          const mergeBounce =
+            fly.dir === 'elim_merge' && flyAge < 0.8
+              ? Math.sin(flyAge * 14) * Math.exp(-flyAge * 4.5) * 0.16
+              : 0;
+          elimResultGroup.position.y =
+            0.52 + (evs === 8 ? Math.sin(t * 2.2) * 0.07 : 0) + mergeBounce;
+        }
+      }
 
       controls.update();
       renderer.render(scene, camera);
@@ -1456,9 +1819,11 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
-      if (rhsCustomTex) rhsCustomTex.dispose();
+      clearDynamicTextures();
       xFaceTex.dispose();
+      negXFaceTex.dispose();
       yFaceTex.dispose();
+      negYFaceTex.dispose();
       numFaceTex.dispose();
       dialTex.dispose();
       controls.dispose();
@@ -1499,6 +1864,8 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       isolatedVar = smart.isolatedVar;
     }
 
+    const smartElim = pickSmartElimVar(cA1, cB1, cA2, cB2);
+
     const nextSpec: SystemSpec = {
       key: 'custom',
       label: 'Custom',
@@ -1511,67 +1878,143 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       isolateFromEq,
       isolatedVar,
       startInStandardForm: true,
+      preferredElimVar: smartElim,
     };
     setCustomSpec(nextSpec);
-    setPresetKey('custom');
-    resetProblem('custom', nextSpec);
+    setSubPresetKey('custom');
+    setElimPresetKey('custom');
+    if (method === 'substitution') {
+      resetSubProblem('custom', nextSpec);
+    } else {
+      resetElimProblem('custom', nextSpec, smartElim);
+    }
     setCustomModalOpen(false);
   };
+
+  const handleNextElimLevel = () => {
+    const order: Exclude<ElimPresetKey, 'custom'>[] = ['e1', 'e2', 'e3', 'e4', 'e5'];
+    const idx = elimPresetKey === 'custom' ? 0 : (order.indexOf(elimPresetKey) + 1) % order.length;
+    const next = order[idx];
+    setElimPresetKey(next);
+    resetElimProblem(next);
+  };
+
+  const isCustomActive =
+    (method === 'substitution' && subPresetKey === 'custom') ||
+    (method === 'elimination' && elimPresetKey === 'custom');
 
   return (
     <div
       ref={rootContainerRef}
-      className={
+      className={`sim-no-scrollbars ${
         isFullscreen
           ? 'fixed inset-0 z-50 w-screen h-screen bg-[#070b15] text-slate-100 flex flex-col overflow-hidden'
           : 'w-full rounded-3xl overflow-hidden border border-slate-800 bg-[#070b15] text-slate-100 shadow-2xl flex flex-col'
-      }
+      }`}
     >
       {/* ===================================================================== */}
-      {/* 1. COMPACT SINGLE-ROW TOP TOOLBAR WITH FULL-SCREEN BUTTON             */}
+      {/* 1. COMPACT TOP TOOLBAR: METHOD SWITCHER + PRESETS + ACTIONS           */}
       {/* ===================================================================== */}
       <div className="px-3.5 py-2.5 bg-[#0c1324] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(Object.keys(PRESETS) as Exclude<PresetKey, 'custom'>[]).map((k) => {
-            const active = presetKey === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  setPresetKey(k);
-                  resetProblem(k);
-                }}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all border ${
-                  active
-                    ? 'bg-cyan-400 text-slate-950 border-cyan-200 shadow-sm'
-                    : 'bg-white/[0.05] text-slate-300 border-white/10 hover:bg-white/[0.12]'
-                }`}
-              >
-                {PRESETS[k].label}
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setCustomModalOpen(true)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border transition-all ${
-              presetKey === 'custom'
-                ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow-sm'
-                : 'bg-white/[0.05] text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/15'
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Interactive Method Switcher: Substitution vs Elimination */}
+          <div
+            role="tablist"
+            aria-label="Simultaneous Equations Method"
+            className="flex items-center gap-1 p-1 rounded-xl bg-[#070b15] border border-white/15 shrink-0"
           >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Custom (ax + by = c)</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={method === 'substitution'}
+              onClick={() => switchMethod('substitution')}
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                method === 'substitution'
+                  ? 'bg-cyan-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Substitution
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={method === 'elimination'}
+              onClick={() => switchMethod('elimination')}
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                method === 'elimination'
+                  ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Elimination
+            </button>
+          </div>
+
+          {/* Preset Level Buttons for Active Method */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {method === 'substitution'
+              ? (Object.keys(SUB_PRESETS) as Exclude<SubPresetKey, 'custom'>[]).map((k) => {
+                  const active = subPresetKey === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setSubPresetKey(k);
+                        resetSubProblem(k);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors border whitespace-nowrap ${
+                        active
+                          ? 'bg-cyan-400 text-slate-950 border-cyan-200 shadow-sm'
+                          : 'bg-white/[0.05] text-slate-300 border-white/10 hover:bg-white/[0.12]'
+                      }`}
+                    >
+                      {SUB_PRESETS[k].label}
+                    </button>
+                  );
+                })
+              : (Object.keys(ELIM_PRESETS) as Exclude<ElimPresetKey, 'custom'>[]).map((k) => {
+                  const active = elimPresetKey === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setElimPresetKey(k);
+                        resetElimProblem(k);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors border whitespace-nowrap ${
+                        active
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow-sm'
+                          : 'bg-white/[0.05] text-slate-300 border-white/10 hover:bg-white/[0.12]'
+                      }`}
+                    >
+                      {ELIM_PRESETS[k].label}
+                    </button>
+                  );
+                })}
+
+            <button
+              type="button"
+              onClick={() => setCustomModalOpen(true)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap ${
+                isCustomActive
+                  ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-sm'
+                  : 'bg-white/[0.05] text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/15'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Custom (ax + by = c)</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setAutoDemo((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border transition-all ${
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap ${
               autoDemo
                 ? 'bg-amber-400 text-slate-950 border-amber-200'
                 : 'bg-white/[0.06] text-amber-300 border-amber-400/30 hover:bg-amber-500/15'
@@ -1584,7 +2027,7 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
           <button
             type="button"
             onClick={() => setShowLabels((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer border ${
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
               showLabels
                 ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-200'
                 : 'bg-white/[0.05] border-white/10 text-slate-400'
@@ -1605,8 +2048,11 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
 
           <button
             type="button"
-            onClick={() => resetProblem()}
-            className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
+            onClick={() => {
+              if (method === 'substitution') resetSubProblem();
+              else resetElimProblem();
+            }}
+            className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reset</span>
@@ -1615,7 +2061,7 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
           <button
             type="button"
             onClick={toggleFullscreen}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-all ${
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap ${
               isFullscreen
                 ? 'bg-rose-500/25 border-rose-400 text-rose-200 hover:bg-rose-500/35'
                 : 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200 hover:bg-cyan-500/30'
@@ -1638,602 +2084,625 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
       </div>
 
       {/* ===================================================================== */}
-      {/* 2. WIDE-OPEN 3D BALANCE SCALE STAGE                                   */}
+      {/* 2. WIDE-OPEN 3D VISUALIZATION STAGE (SUBSTITUTION OR ELIMINATION)     */}
       {/* ===================================================================== */}
       <div
         className={`relative w-full bg-[#070b15] ${
-          isFullscreen ? 'flex-1 min-h-[260px]' : 'h-[330px] sm:h-[370px]'
+          isFullscreen ? 'flex-1 min-h-[220px]' : 'h-[320px] sm:h-[360px]'
         }`}
       >
         <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         <div className="absolute bottom-2 right-3 pointer-events-none text-[11px] font-semibold text-slate-400/80">
-          Drag to orbit 3D scale · Click 3D blocks or drag MathJax tokens below
+          {method === 'substitution'
+            ? 'Drag to orbit 3D scale · Click 3D blocks or drag MathJax tokens below'
+            : 'Drag to orbit 3D chamber · Click 3D cubes or pick actions below'}
         </div>
       </div>
 
       {/* ===================================================================== */}
-      {/* 3. MATHJAX HANDS-ON DRAG & TAP WORKSPACE                              */}
+      {/* 3. HANDS-ON MATHJAX WORKSPACE (ZERO INNER SCROLLBARS / SLIDE BARS)    */}
       {/* ===================================================================== */}
-      <div className="bg-[#0c1324] border-t border-cyan-500/25 p-4 sm:p-5 shrink-0 max-h-[48vh] overflow-y-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* LEFT: LIVE DRAG-AND-DROP INTERACTIVE MATHJAX EQUATION STAGE (8 COLS) */}
-          <div className="lg:col-span-8 space-y-3.5">
-            {/* 1-Line Action Prompt with MathJax */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1">
-                  <Hand className="w-3.5 h-3.5" />
-                  <span>
-                    {stage === 'done'
-                      ? 'DONE'
-                      : `STEP ${Math.min(visualStepNum + (spec.startInStandardForm ? 1 : 0), 7)}`}
+      <div
+        className={`bg-[#0c1324] border-t border-cyan-500/25 p-4 sm:p-5 shrink-0 ${
+          isFullscreen ? 'no-scrollbar overflow-y-auto max-h-[52vh]' : ''
+        }`}
+      >
+        {method === 'elimination' ? (
+          <SimultaneousEliminationBoard
+            spec={activeSpec}
+            elimMath={elimMath}
+            elimStage={elimStage}
+            elimVar={elimVar}
+            onChangeElimVar={(nextV) => {
+              resetElimProblem(elimPresetKey, activeSpec, nextV);
+            }}
+            onAdvance={advanceElimFrom}
+            onWrong={triggerWrong}
+            wrongMsg={wrongMsg}
+            showHint={showHint}
+            onToggleHint={() => setShowHint((h) => !h)}
+            onNextLevel={handleNextElimLevel}
+          />
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* LEFT: LIVE DRAG-AND-DROP INTERACTIVE MATHJAX EQUATION STAGE (8 COLS) */}
+            <div className="lg:col-span-8 space-y-3.5">
+              {/* 1-Line Action Prompt with MathJax */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 whitespace-nowrap">
+                    <Hand className="w-3.5 h-3.5" />
+                    <span>
+                      {stage === 'done'
+                        ? 'DONE'
+                        : `STEP ${Math.min(visualStepNum + (activeSpec.startInStandardForm ? 1 : 0), 7)}`}
+                    </span>
                   </span>
-                </span>
-                <div className="text-sm sm:text-base font-black text-white flex flex-wrap items-center gap-1.5">
-                  <span>{actionCue.prefix}</span>
-                  <span className="px-2 py-0.5 rounded-lg bg-white/[0.07] border border-cyan-400/30 text-cyan-200">
-                    <MathFormula tex={actionCue.tex} />
-                  </span>
-                  {actionCue.suffix && <span>{actionCue.suffix}</span>}
+                  <div className="text-sm sm:text-base font-black text-white flex flex-wrap items-center gap-1.5">
+                    <span>{actionCue.prefix}</span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white/[0.07] border border-cyan-400/30 text-cyan-200">
+                      <MathFormula tex={actionCue.tex} />
+                    </span>
+                    {actionCue.suffix && <span>{actionCue.suffix}</span>}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowHint((h) => !h)}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Hint</span>
+                  </button>
+                  {stage !== 'done' && (
+                    <button
+                      type="button"
+                      onClick={() => advanceSubFrom(stage)}
+                      className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-xs font-extrabold text-cyan-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Do Step →
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowHint((h) => !h)}
-                  className="px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-xs font-bold text-cyan-300 flex items-center gap-1 cursor-pointer"
-                >
-                  <HelpCircle className="w-3.5 h-3.5" />
-                  <span>Hint</span>
-                </button>
-                {stage !== 'done' && (
-                  <button
-                    type="button"
-                    onClick={() => advanceFrom(stage)}
-                    className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-xs font-extrabold text-cyan-200 cursor-pointer"
-                  >
-                    Do Step →
-                  </button>
-                )}
-              </div>
-            </div>
+              {showHint && (
+                <div className="px-3.5 py-2 rounded-xl bg-cyan-950/60 border border-cyan-400/30 text-xs font-semibold text-cyan-100 flex flex-wrap items-center gap-2">
+                  <span>Hint:</span>
+                  <MathFormula tex={actionCue.hintTex} />
+                </div>
+              )}
 
-            {showHint && (
-              <div className="px-3.5 py-2 rounded-xl bg-cyan-950/60 border border-cyan-400/30 text-xs font-semibold text-cyan-100 flex flex-wrap items-center gap-2">
-                <span>💡 MathJax Hint:</span>
-                <MathFormula tex={actionCue.hintTex} />
-              </div>
-            )}
+              {wrongMsg && (
+                <div className="px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400 text-xs font-extrabold text-rose-200">
+                  {wrongMsg}
+                </div>
+              )}
 
-            {wrongMsg && (
-              <div className="px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400 text-xs font-extrabold text-rose-200 animate-pulse">
-                ⚠️ {wrongMsg}
-              </div>
-            )}
+              {/* LIVE INTERACTIVE MATHJAX EQUATION BOARD */}
+              <div className="rounded-2xl bg-[#070b15] border border-white/10 p-4 sm:p-5 space-y-5">
+                {/* EQUATION (1) ROW */}
+                <div className="flex flex-wrap items-center gap-2.5 text-lg sm:text-xl font-black">
+                  <span className="text-xs font-sans font-extrabold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 mr-1">
+                    Eq (1)
+                  </span>
 
-            {/* LIVE INTERACTIVE MATHJAX EQUATION BOARD */}
-            <div className="rounded-2xl bg-[#070b15] border border-white/10 p-4 sm:p-5 space-y-5">
-              {/* EQUATION (1) ROW */}
-              <div className="flex flex-wrap items-center gap-2.5 text-lg sm:text-xl font-black">
-                <span className="text-xs font-sans font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 mr-1">
-                  Eq (1)
-                </span>
-
-                {/* REARRANGE MOVE: Drag a1*x across = onto c1 */}
-                {stage === 'rearrange_move' ? (
-                  <>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('move_other')}
-                      onClick={() =>
-                        setPickedToken(pickedToken === 'move_other' ? null : 'move_other')
-                      }
-                      className={`px-3 py-1 rounded-xl border-2 cursor-grab active:cursor-grabbing transition-all ${
-                        pickedToken === 'move_other'
-                          ? 'bg-cyan-400 text-slate-950 border-white scale-105 shadow-lg'
-                          : 'bg-cyan-500/25 text-cyan-200 border-cyan-400 hover:bg-cyan-500/40'
-                      }`}
-                    >
-                      <MathFormula tex={texVarFrac(math.srcOtherCoeff, ov, true)} />
-                    </button>
-                    <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300">
-                      <MathFormula tex={texVarFrac(math.srcIsoCoeff, iv, false)} />
-                    </span>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        advanceFrom('rearrange_move');
-                      }}
-                      onClick={() => advanceFrom('rearrange_move')}
-                      className={`px-3.5 py-1 rounded-xl border-2 border-dashed cursor-pointer transition-all ${
-                        pickedToken === 'move_other'
-                          ? 'bg-emerald-500/30 border-emerald-300 text-white scale-105'
-                          : 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300 hover:bg-emerald-500/25 animate-pulse'
-                      }`}
-                    >
-                      <MathFormula tex={texFrac(math.srcRHS)} />
-                    </button>
-                  </>
-                ) : stage === 'rearrange_div' ? (
-                  <>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('div_iso')}
-                      onClick={() => advanceFrom('rearrange_div')}
-                      className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white cursor-grab"
-                    >
-                      <MathFormula tex={texFrac(math.srcIsoCoeff)} />
-                    </button>
-                    <span className="text-amber-300">
-                      <MathFormula tex={iv} />
-                    </span>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        advanceFrom('rearrange_div');
-                      }}
-                      onClick={() => advanceFrom('rearrange_div')}
-                      className="px-3.5 py-1 rounded-xl bg-emerald-500/20 border-2 border-dashed border-emerald-300 text-emerald-200 hover:bg-emerald-500/35 cursor-pointer animate-pulse"
-                    >
-                      <MathFormula
-                        tex={`${texFrac(math.srcRHS)} ${texVarFrac(math.movedOtherCoeff, ov, false)}`}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => advanceFrom('rearrange_div')}
-                      className="ml-1 px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-sans font-black cursor-pointer flex items-center gap-1"
-                    >
-                      <MathFormula tex={`\\div ${texFrac(math.srcIsoCoeff)}`} />
-                    </button>
-                  </>
-                ) : stage === 'back_sub' ? (
-                  <>
-                    <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300">
-                      <MathFormula tex={iv} />
-                    </span>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    {math.isFlippedExpr ? (
-                      <>
-                        <span className="text-slate-100">
-                          <MathFormula
-                            tex={`${texFrac(math.k)} ${math.m.n < 0 ? '-' : '+'} ${fIsOne(fAbs(math.m)) ? '' : texFracAbs(math.m)}`}
-                          />
-                        </span>
-                        <button
-                          type="button"
-                          onDragOver={allowDrop}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            advanceFrom('back_sub');
-                          }}
-                          onClick={() => advanceFrom('back_sub')}
-                          className="px-3.5 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-200 hover:bg-cyan-500/40 cursor-pointer animate-pulse"
-                        >
-                          <MathFormula tex={ov} />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        {!fIsOne(math.m) && (
-                          <span className="text-slate-100">
-                            <MathFormula tex={texFrac(math.m)} />
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onDragOver={allowDrop}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            advanceFrom('back_sub');
-                          }}
-                          onClick={() => advanceFrom('back_sub')}
-                          className="px-3.5 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-200 hover:bg-cyan-500/40 cursor-pointer animate-pulse"
-                        >
-                          <MathFormula tex={ov} />
-                        </button>
-                        {!fIsZero(math.k) && (
-                          <span className="text-slate-100">
-                            <MathFormula tex={texConstFrac(math.k, false)} />
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </>
-                ) : stage === 'done' ? (
-                  <>
-                    <span className="px-3 py-1 rounded-xl bg-amber-500/25 border border-amber-400 text-amber-300">
-                      <MathFormula tex={`${iv} = ${texFrac(math.isolatedVal)}`} />
-                    </span>
-                    <span className="text-xs font-sans font-bold text-emerald-300 flex items-center gap-1.5">
-                      <span>Check Eq (1):</span>
-                      <MathFormula tex={`${math.eqSrcStandardTex} \\;\\checkmark`} />
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300">
-                      <MathFormula tex={iv} />
-                    </span>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    {stage === 'substitute' ? (
+                  {stage === 'rearrange_move' ? (
+                    <>
                       <button
                         type="button"
                         draggable
-                        onDragStart={onDragStartToken('tray')}
-                        onClick={() => setPickedToken(pickedToken === 'tray' ? null : 'tray')}
-                        className={`px-3.5 py-1.5 rounded-xl border-2 cursor-grab active:cursor-grabbing transition-all ${
-                          pickedToken === 'tray'
-                            ? 'bg-amber-400 text-slate-950 border-white scale-105 shadow-lg shadow-amber-500/30'
-                            : 'bg-amber-500/25 text-amber-200 border-amber-400 hover:bg-amber-500/40'
+                        onDragStart={onDragStartToken('move_other')}
+                        onClick={() =>
+                          setPickedToken(pickedToken === 'move_other' ? null : 'move_other')
+                        }
+                        className={`px-3 py-1 rounded-xl border-2 cursor-grab active:cursor-grabbing transition-all ${
+                          pickedToken === 'move_other'
+                            ? 'bg-cyan-400 text-slate-950 border-white scale-105 shadow-lg'
+                            : 'bg-cyan-500/25 text-cyan-200 border-cyan-400 hover:bg-cyan-500/40'
                         }`}
                       >
-                        <MathFormula tex={`\\left(${math.exprTex}\\right)`} />
+                        <MathFormula tex={texVarFrac(math.srcOtherCoeff, ov, true)} />
                       </button>
-                    ) : (
-                      <span className="text-slate-400 text-base">
-                        <MathFormula tex={`\\left(${math.exprTex}\\right)`} />
+                      <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300">
+                        <MathFormula tex={texVarFrac(math.srcIsoCoeff, iv, false)} />
                       </span>
-                    )}
-                  </>
-                )}
-              </div>
-
-              {/* EQUATION (2) WORKING ROW */}
-              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2 text-lg sm:text-xl font-black">
-                <span className="text-xs font-sans font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 mr-1">
-                  Eq (2)
-                </span>
-
-                {(stage === 'rearrange_move' || stage === 'rearrange_div') && (
-                  <span className="text-slate-400">
-                    <MathFormula tex={math.eqTgtStandardTex} />
-                  </span>
-                )}
-
-                {stage === 'substitute' && (
-                  <>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        triggerWrong(`Drop onto ${iv}, NOT onto ${ov}!`);
-                      }}
-                      onClick={() => {
-                        if (pickedToken === 'tray')
-                          triggerWrong(`Drop onto ${iv}, NOT onto ${ov}!`);
-                      }}
-                      className="px-2.5 py-1 rounded-xl bg-white/[0.04] text-cyan-200 hover:bg-rose-500/15 cursor-pointer"
-                    >
-                      <MathFormula tex={texVarFrac(math.a, ov, true)} />
-                    </button>
-                    <span className="text-slate-300">
-                      <MathFormula
-                        tex={`${math.b.n < 0 ? '-' : '+'} ${fIsOne(fAbs(math.b)) ? '' : texFracAbs(math.b)}`}
-                      />
-                    </span>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        advanceFrom('substitute');
-                      }}
-                      onClick={() => advanceFrom('substitute')}
-                      className={`px-4 py-1.5 rounded-xl border-2 border-dashed cursor-pointer transition-all ${
-                        pickedToken === 'tray'
-                          ? 'bg-amber-400/35 border-amber-200 text-white scale-110 shadow-lg'
-                          : 'bg-amber-500/20 border-amber-400 text-amber-200 hover:bg-amber-500/35 animate-pulse'
-                      }`}
-                    >
-                      <MathFormula tex={iv} />
-                    </button>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <span className="text-emerald-300">
-                      <MathFormula tex={texFrac(math.c)} />
-                    </span>
-                  </>
-                )}
-
-                {(stage === 'expand_term1' || stage === 'expand_term2') && (
-                  <>
-                    <span className="text-cyan-200">
-                      <MathFormula tex={texVarFrac(math.a, ov, true)} />
-                    </span>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('mult')}
-                      onClick={() => setPickedToken('mult')}
-                      className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white cursor-grab shadow-md"
-                    >
-                      <MathFormula
-                        tex={math.b.n < 0 ? `-${texFracAbs(math.b)}` : `+ ${texFracAbs(math.b)}`}
-                      />
-                    </button>
-                    <span className="text-slate-400">(</span>
-                    {stage === 'expand_term1' ? (
-                      <button
-                        type="button"
-                        onDragOver={allowDrop}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          advanceFrom('expand_term1');
-                        }}
-                        onClick={() => advanceFrom('expand_term1')}
-                        className="px-3 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-100 hover:bg-cyan-500/40 cursor-pointer animate-pulse"
-                      >
-                        <MathFormula tex={math.term1Tex} />
-                      </button>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-                        <MathFormula tex={math.term1ExpandedTex} />
-                      </span>
-                    )}
-                    {stage === 'expand_term2' ? (
-                      <button
-                        type="button"
-                        onDragOver={allowDrop}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          advanceFrom('expand_term2');
-                        }}
-                        onClick={() => advanceFrom('expand_term2')}
-                        className="px-3 py-1 rounded-xl bg-amber-500/25 border-2 border-dashed border-amber-300 text-amber-100 hover:bg-amber-500/40 cursor-pointer animate-pulse"
-                      >
-                        <MathFormula tex={math.term2Tex} />
-                      </button>
-                    ) : (
                       <span className="text-slate-400">
-                        <MathFormula tex={math.term2Tex} />
+                        <MathFormula tex="=" />
                       </span>
-                    )}
-                    <span className="text-slate-400">)</span>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <span className="text-emerald-300">
-                      <MathFormula tex={texFrac(math.c)} />
-                    </span>
-                  </>
-                )}
-
-                {stage === 'combine_like' && (
-                  <>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('termA')}
-                      onClick={() => advanceFrom('combine_like')}
-                      className="px-3 py-1 rounded-xl bg-cyan-500/30 border-2 border-cyan-300 text-cyan-100 cursor-grab hover:bg-cyan-400 hover:text-slate-950 transition-all"
-                    >
-                      <MathFormula tex={texVarFrac(math.a, ov, true)} />
-                    </button>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        advanceFrom('combine_like');
-                      }}
-                      onClick={() => advanceFrom('combine_like')}
-                      className="px-3 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-100 hover:bg-cyan-500/40 cursor-pointer animate-pulse"
-                    >
-                      <MathFormula tex={texVarFrac(math.expandedOther, ov, false)} />
-                    </button>
-                    {!fIsZero(math.expandedConst) && (
                       <button
                         type="button"
                         onDragOver={allowDrop}
                         onDrop={(e) => {
                           e.preventDefault();
-                          triggerWrong(`Only combine ${ov}-terms with ${ov}-terms!`);
+                          advanceSubFrom('rearrange_move');
                         }}
-                        onClick={() => triggerWrong(`Only combine ${ov}-terms with ${ov}-terms!`)}
-                        className="px-2 py-1 rounded-xl text-slate-300 hover:bg-rose-500/15 cursor-pointer"
+                        onClick={() => advanceSubFrom('rearrange_move')}
+                        className={`px-3.5 py-1 rounded-xl border-2 border-dashed cursor-pointer transition-all ${
+                          pickedToken === 'move_other'
+                            ? 'bg-emerald-500/30 border-emerald-300 text-white scale-105'
+                            : 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300 hover:bg-emerald-500/25'
+                        }`}
+                      >
+                        <MathFormula tex={texFrac(math.srcRHS)} />
+                      </button>
+                    </>
+                  ) : stage === 'rearrange_div' ? (
+                    <>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={onDragStartToken('div_iso')}
+                        onClick={() => advanceSubFrom('rearrange_div')}
+                        className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white cursor-grab"
+                      >
+                        <MathFormula tex={texFrac(math.srcIsoCoeff)} />
+                      </button>
+                      <span className="text-amber-300">
+                        <MathFormula tex={iv} />
+                      </span>
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      <button
+                        type="button"
+                        onDragOver={allowDrop}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          advanceSubFrom('rearrange_div');
+                        }}
+                        onClick={() => advanceSubFrom('rearrange_div')}
+                        className="px-3.5 py-1 rounded-xl bg-emerald-500/20 border-2 border-dashed border-emerald-300 text-emerald-200 hover:bg-emerald-500/35 cursor-pointer"
+                      >
+                        <MathFormula
+                          tex={`${texFrac(math.srcRHS)} ${texVarFrac(math.movedOtherCoeff, ov, false)}`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => advanceSubFrom('rearrange_div')}
+                        className="ml-1 px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-sans font-black cursor-pointer flex items-center gap-1"
+                      >
+                        <MathFormula tex={`\\div ${texFrac(math.srcIsoCoeff)}`} />
+                      </button>
+                    </>
+                  ) : stage === 'back_sub' ? (
+                    <>
+                      <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300">
+                        <MathFormula tex={iv} />
+                      </span>
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      {math.isFlippedExpr ? (
+                        <>
+                          <span className="text-slate-100">
+                            <MathFormula
+                              tex={`${texFrac(math.k)} ${math.m.n < 0 ? '-' : '+'} ${fIsOne(fAbs(math.m)) ? '' : texFracAbs(math.m)}`}
+                            />
+                          </span>
+                          <button
+                            type="button"
+                            onDragOver={allowDrop}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              advanceSubFrom('back_sub');
+                            }}
+                            onClick={() => advanceSubFrom('back_sub')}
+                            className="px-3.5 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-200 hover:bg-cyan-500/40 cursor-pointer"
+                          >
+                            <MathFormula tex={ov} />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {!fIsOne(math.m) && (
+                            <span className="text-slate-100">
+                              <MathFormula tex={texFrac(math.m)} />
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onDragOver={allowDrop}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              advanceSubFrom('back_sub');
+                            }}
+                            onClick={() => advanceSubFrom('back_sub')}
+                            className="px-3.5 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-200 hover:bg-cyan-500/40 cursor-pointer"
+                          >
+                            <MathFormula tex={ov} />
+                          </button>
+                          {!fIsZero(math.k) && (
+                            <span className="text-slate-100">
+                              <MathFormula tex={texConstFrac(math.k, false)} />
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : stage === 'done' ? (
+                    <>
+                      <span className="px-3 py-1 rounded-xl bg-amber-500/25 border border-amber-400 text-amber-300">
+                        <MathFormula tex={`${iv} = ${texFrac(math.isolatedVal)}`} />
+                      </span>
+                      <span className="text-xs font-sans font-bold text-emerald-300 flex items-center gap-1.5">
+                        <span>Check Eq (1):</span>
+                        <MathFormula tex={`${math.eqSrcStandardTex} \\;\\checkmark`} />
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300">
+                        <MathFormula tex={iv} />
+                      </span>
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      {stage === 'substitute' ? (
+                        <button
+                          type="button"
+                          draggable
+                          onDragStart={onDragStartToken('tray')}
+                          onClick={() => setPickedToken(pickedToken === 'tray' ? null : 'tray')}
+                          className={`px-3.5 py-1.5 rounded-xl border-2 cursor-grab active:cursor-grabbing transition-all ${
+                            pickedToken === 'tray'
+                              ? 'bg-amber-400 text-slate-950 border-white scale-105 shadow-lg shadow-amber-500/30'
+                              : 'bg-amber-500/25 text-amber-200 border-amber-400 hover:bg-amber-500/40'
+                          }`}
+                        >
+                          <MathFormula tex={`\\left(${math.exprTex}\\right)`} />
+                        </button>
+                      ) : (
+                        <span className="text-slate-400 text-base">
+                          <MathFormula tex={`\\left(${math.exprTex}\\right)`} />
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* EQUATION (2) WORKING ROW */}
+                <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2 text-lg sm:text-xl font-black">
+                  <span className="text-xs font-sans font-extrabold px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 mr-1">
+                    Eq (2)
+                  </span>
+
+                  {(stage === 'rearrange_move' || stage === 'rearrange_div') && (
+                    <span className="text-slate-400">
+                      <MathFormula tex={math.eqTgtStandardTex} />
+                    </span>
+                  )}
+
+                  {stage === 'substitute' && (
+                    <>
+                      <button
+                        type="button"
+                        onDragOver={allowDrop}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          triggerWrong(`Drop onto ${iv}, NOT onto ${ov}!`);
+                        }}
+                        onClick={() => {
+                          if (pickedToken === 'tray')
+                            triggerWrong(`Drop onto ${iv}, NOT onto ${ov}!`);
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-white/[0.04] text-cyan-200 hover:bg-rose-500/15 cursor-pointer"
+                      >
+                        <MathFormula tex={texVarFrac(math.a, ov, true)} />
+                      </button>
+                      <span className="text-slate-300">
+                        <MathFormula
+                          tex={`${math.b.n < 0 ? '-' : '+'} ${fIsOne(fAbs(math.b)) ? '' : texFracAbs(math.b)}`}
+                        />
+                      </span>
+                      <button
+                        type="button"
+                        onDragOver={allowDrop}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          advanceSubFrom('substitute');
+                        }}
+                        onClick={() => advanceSubFrom('substitute')}
+                        className={`px-4 py-1.5 rounded-xl border-2 border-dashed cursor-pointer transition-all ${
+                          pickedToken === 'tray'
+                            ? 'bg-amber-400/35 border-amber-200 text-white scale-110 shadow-lg'
+                            : 'bg-amber-500/20 border-amber-400 text-amber-200 hover:bg-amber-500/35'
+                        }`}
+                      >
+                        <MathFormula tex={iv} />
+                      </button>
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      <span className="text-emerald-300">
+                        <MathFormula tex={texFrac(math.c)} />
+                      </span>
+                    </>
+                  )}
+
+                  {(stage === 'expand_term1' || stage === 'expand_term2') && (
+                    <>
+                      <span className="text-cyan-200">
+                        <MathFormula tex={texVarFrac(math.a, ov, true)} />
+                      </span>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={onDragStartToken('mult')}
+                        onClick={() => setPickedToken('mult')}
+                        className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white cursor-grab shadow-md"
+                      >
+                        <MathFormula
+                          tex={math.b.n < 0 ? `-${texFracAbs(math.b)}` : `+ ${texFracAbs(math.b)}`}
+                        />
+                      </button>
+                      <span className="text-slate-400">(</span>
+                      {stage === 'expand_term1' ? (
+                        <button
+                          type="button"
+                          onDragOver={allowDrop}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            advanceSubFrom('expand_term1');
+                          }}
+                          onClick={() => advanceSubFrom('expand_term1')}
+                          className="px-3 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-100 hover:bg-cyan-500/40 cursor-pointer"
+                        >
+                          <MathFormula tex={math.term1Tex} />
+                        </button>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                          <MathFormula tex={math.term1ExpandedTex} />
+                        </span>
+                      )}
+                      {stage === 'expand_term2' ? (
+                        <button
+                          type="button"
+                          onDragOver={allowDrop}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            advanceSubFrom('expand_term2');
+                          }}
+                          onClick={() => advanceSubFrom('expand_term2')}
+                          className="px-3 py-1 rounded-xl bg-amber-500/25 border-2 border-dashed border-amber-300 text-amber-100 hover:bg-amber-500/40 cursor-pointer"
+                        >
+                          <MathFormula tex={math.term2Tex} />
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">
+                          <MathFormula tex={math.term2Tex} />
+                        </span>
+                      )}
+                      <span className="text-slate-400">)</span>
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      <span className="text-emerald-300">
+                        <MathFormula tex={texFrac(math.c)} />
+                      </span>
+                    </>
+                  )}
+
+                  {stage === 'combine_like' && (
+                    <>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={onDragStartToken('termA')}
+                        onClick={() => advanceSubFrom('combine_like')}
+                        className="px-3 py-1 rounded-xl bg-cyan-500/30 border-2 border-cyan-300 text-cyan-100 cursor-grab hover:bg-cyan-400 hover:text-slate-950 transition-all"
+                      >
+                        <MathFormula tex={texVarFrac(math.a, ov, true)} />
+                      </button>
+                      <button
+                        type="button"
+                        onDragOver={allowDrop}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          advanceSubFrom('combine_like');
+                        }}
+                        onClick={() => advanceSubFrom('combine_like')}
+                        className="px-3 py-1 rounded-xl bg-cyan-500/25 border-2 border-dashed border-cyan-300 text-cyan-100 hover:bg-cyan-500/40 cursor-pointer"
+                      >
+                        <MathFormula tex={texVarFrac(math.expandedOther, ov, false)} />
+                      </button>
+                      {!fIsZero(math.expandedConst) && (
+                        <button
+                          type="button"
+                          onDragOver={allowDrop}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            triggerWrong(`Only combine ${ov}-terms with ${ov}-terms!`);
+                          }}
+                          onClick={() => triggerWrong(`Only combine ${ov}-terms with ${ov}-terms!`)}
+                          className="px-2 py-1 rounded-xl text-slate-300 hover:bg-rose-500/15 cursor-pointer"
+                        >
+                          <MathFormula tex={texConstFrac(math.expandedConst, false)} />
+                        </button>
+                      )}
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      <span className="text-emerald-300">
+                        <MathFormula tex={texFrac(math.c)} />
+                      </span>
+                    </>
+                  )}
+
+                  {stage === 'move_const' && (
+                    <>
+                      <span className="px-2.5 py-1 rounded-xl bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+                        <MathFormula tex={texVarFrac(math.combinedCoeff, ov, true)} />
+                      </span>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={onDragStartToken('const')}
+                        onClick={() => setPickedToken('const')}
+                        className={`px-3 py-1 rounded-xl border-2 cursor-grab transition-all ${
+                          pickedToken === 'const'
+                            ? 'bg-amber-400 text-slate-950 border-white scale-105'
+                            : 'bg-amber-500/25 border-amber-400 text-amber-200 hover:bg-amber-500/40'
+                        }`}
                       >
                         <MathFormula tex={texConstFrac(math.expandedConst, false)} />
                       </button>
-                    )}
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <span className="text-emerald-300">
-                      <MathFormula tex={texFrac(math.c)} />
-                    </span>
-                  </>
-                )}
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      <button
+                        type="button"
+                        onDragOver={allowDrop}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          advanceSubFrom('move_const');
+                        }}
+                        onClick={() => advanceSubFrom('move_const')}
+                        className="px-3.5 py-1 rounded-xl bg-emerald-500/25 border-2 border-dashed border-emerald-300 text-emerald-200 hover:bg-emerald-500/40 cursor-pointer"
+                      >
+                        <MathFormula tex={texFrac(math.c)} />
+                      </button>
+                    </>
+                  )}
 
-                {stage === 'move_const' && (
-                  <>
-                    <span className="px-2.5 py-1 rounded-xl bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
-                      <MathFormula tex={texVarFrac(math.combinedCoeff, ov, true)} />
-                    </span>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('const')}
-                      onClick={() => setPickedToken('const')}
-                      className={`px-3 py-1 rounded-xl border-2 cursor-grab transition-all ${
-                        pickedToken === 'const'
-                          ? 'bg-amber-400 text-slate-950 border-white scale-105'
-                          : 'bg-amber-500/25 border-amber-400 text-amber-200 hover:bg-amber-500/40'
-                      }`}
-                    >
-                      <MathFormula tex={texConstFrac(math.expandedConst, false)} />
-                    </button>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        advanceFrom('move_const');
-                      }}
-                      onClick={() => advanceFrom('move_const')}
-                      className="px-3.5 py-1 rounded-xl bg-emerald-500/25 border-2 border-dashed border-emerald-300 text-emerald-200 hover:bg-emerald-500/40 cursor-pointer animate-pulse"
-                    >
-                      <MathFormula tex={texFrac(math.c)} />
-                    </button>
-                  </>
-                )}
+                  {stage === 'divide_coeff' && (
+                    <>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={onDragStartToken('div')}
+                        onClick={() => advanceSubFrom('divide_coeff')}
+                        className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white cursor-grab"
+                      >
+                        <MathFormula tex={texFrac(math.combinedCoeff)} />
+                      </button>
+                      <span className="text-cyan-200">
+                        <MathFormula tex={ov} />
+                      </span>
+                      <span className="text-slate-400">
+                        <MathFormula tex="=" />
+                      </span>
+                      <button
+                        type="button"
+                        onDragOver={allowDrop}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          advanceSubFrom('divide_coeff');
+                        }}
+                        onClick={() => advanceSubFrom('divide_coeff')}
+                        className="px-3.5 py-1 rounded-xl bg-emerald-500/25 border-2 border-dashed border-emerald-300 text-emerald-200 hover:bg-emerald-500/40 cursor-pointer"
+                      >
+                        <MathFormula tex={texFrac(math.rhsAfterConst)} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => advanceSubFrom('divide_coeff')}
+                        className="ml-2 px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 text-xs font-sans font-black cursor-pointer flex items-center gap-1"
+                      >
+                        <MathFormula tex={`\\div ${texFrac(math.combinedCoeff)}`} />
+                      </button>
+                    </>
+                  )}
 
-                {stage === 'divide_coeff' && (
-                  <>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('div')}
-                      onClick={() => advanceFrom('divide_coeff')}
-                      className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white cursor-grab"
-                    >
-                      <MathFormula tex={texFrac(math.combinedCoeff)} />
-                    </button>
-                    <span className="text-cyan-200">
-                      <MathFormula tex={ov} />
-                    </span>
-                    <span className="text-slate-400">
-                      <MathFormula tex="=" />
-                    </span>
-                    <button
-                      type="button"
-                      onDragOver={allowDrop}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        advanceFrom('divide_coeff');
-                      }}
-                      onClick={() => advanceFrom('divide_coeff')}
-                      className="px-3.5 py-1 rounded-xl bg-emerald-500/25 border-2 border-dashed border-emerald-300 text-emerald-200 hover:bg-emerald-500/40 cursor-pointer animate-pulse"
-                    >
-                      <MathFormula tex={texFrac(math.rhsAfterConst)} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => advanceFrom('divide_coeff')}
-                      className="ml-2 px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 text-xs font-sans font-black cursor-pointer flex items-center gap-1"
-                    >
-                      <MathFormula tex={`\\div ${texFrac(math.combinedCoeff)}`} />
-                    </button>
-                  </>
-                )}
-
-                {stage === 'back_sub' && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={onDragStartToken('solvedVal')}
-                      onClick={() => advanceFrom('back_sub')}
-                      className="px-4 py-1.5 rounded-xl bg-emerald-400 text-slate-950 border-2 border-white cursor-grab shadow-lg shadow-emerald-500/30 hover:scale-105 transition-all"
-                    >
-                      <MathFormula tex={`${ov} = ${texFrac(math.otherVal)}`} />
-                    </button>
-                    <span className="text-xs font-sans font-bold text-slate-300">
-                      ↑ Drag or tap into Eq (1) above!
-                    </span>
-                  </div>
-                )}
-
-                {stage === 'done' && (
-                  <div className="w-full flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2.5 text-emerald-300">
-                      <CheckCircle2 className="w-6 h-6 shrink-0" />
-                      <MathFormula
-                        tex={`x = ${texFrac(math.xSol)}, \\quad y = ${texFrac(math.ySol)}`}
-                      />
-                      <span className="text-xs font-sans font-semibold text-slate-400 flex items-center gap-1">
-                        <span>Check Eq (2):</span>
-                        <MathFormula tex={`${math.eqTgtStandardTex} \\;\\checkmark`} />
+                  {stage === 'back_sub' && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={onDragStartToken('solvedVal')}
+                        onClick={() => advanceSubFrom('back_sub')}
+                        className="px-4 py-1.5 rounded-xl bg-emerald-400 text-slate-950 border-2 border-white cursor-grab shadow-lg shadow-emerald-500/30 hover:scale-105 transition-transform"
+                      >
+                        <MathFormula tex={`${ov} = ${texFrac(math.otherVal)}`} />
+                      </button>
+                      <span className="text-xs font-sans font-bold text-slate-300">
+                        ↑ Drag or tap into Eq (1) above!
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const order: Exclude<PresetKey, 'custom'>[] = [
-                          'l1',
-                          'l2',
-                          'l3',
-                          'l4',
-                          'l5',
-                        ];
-                        const idx =
-                          presetKey === 'custom'
-                            ? 0
-                            : (order.indexOf(presetKey) + 1) % order.length;
-                        const next = order[idx];
-                        setPresetKey(next);
-                        resetProblem(next);
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-sans font-black flex items-center gap-1.5 cursor-pointer shadow-md"
+                  )}
+
+                  {stage === 'done' && (
+                    <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5 text-emerald-300">
+                        <CheckCircle2 className="w-6 h-6 shrink-0" />
+                        <MathFormula
+                          tex={`x = ${texFrac(math.xSol)}, \\quad y = ${texFrac(math.ySol)}`}
+                        />
+                        <span className="text-xs font-sans font-semibold text-slate-400 flex items-center gap-1">
+                          <span>Check Eq (2):</span>
+                          <MathFormula tex={`${math.eqTgtStandardTex} \\;\\checkmark`} />
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const order: Exclude<SubPresetKey, 'custom'>[] = [
+                            'l1',
+                            'l2',
+                            'l3',
+                            'l4',
+                            'l5',
+                          ];
+                          const idx =
+                            subPresetKey === 'custom'
+                              ? 0
+                              : (order.indexOf(subPresetKey) + 1) % order.length;
+                          const next = order[idx];
+                          setSubPresetKey(next);
+                          resetSubProblem(next);
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs font-sans font-black flex items-center gap-1.5 cursor-pointer shadow-md"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Next Level</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT: MATHJAX TYPESET NOTEBOOK DERIVATION TRAIL (4 COLS — ZERO SCROLLBARS) */}
+            <div className="lg:col-span-4 rounded-2xl bg-[#070b15] border border-white/10 p-3.5 space-y-2">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <span className="text-xs font-bold text-cyan-300">
+                  Substitution Notebook Steps
+                </span>
+                <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                  {historyTexLines.length} lines
+                </span>
+              </div>
+              <div className="space-y-1.5 text-xs sm:text-sm">
+                {historyTexLines.map((item, i) => {
+                  const isLatest = i === historyTexLines.length - 1;
+                  return (
+                    <div
+                      key={i}
+                      className={`px-2.5 py-1.5 rounded-lg flex flex-wrap items-center justify-between gap-2 ${
+                        isLatest
+                          ? 'bg-cyan-500/15 border border-cyan-400/40 text-white font-black'
+                          : 'text-slate-300'
+                      }`}
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Next Level</span>
-                    </button>
-                  </div>
-                )}
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[11px] font-sans font-bold text-slate-500 w-4 shrink-0 tabular-nums">
+                          {i + 1}.
+                        </span>
+                        <MathFormula tex={item.tex} />
+                      </div>
+                      <span className="text-[10px] font-sans font-bold text-cyan-300 shrink-0">
+                        {item.tag}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
-
-          {/* RIGHT: MATHJAX TYPESET NOTEBOOK DERIVATION TRAIL (4 COLS) */}
-          <div className="lg:col-span-4 rounded-2xl bg-[#070b15] border border-white/10 p-3.5 space-y-2">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
-                MathJax Notebook Steps
-              </span>
-              <span className="text-[11px] font-bold text-slate-400">
-                {historyTexLines.length} lines
-              </span>
-            </div>
-            <div className="space-y-1.5 text-xs sm:text-sm">
-              {historyTexLines.map((item, i) => {
-                const isLatest = i === historyTexLines.length - 1;
-                return (
-                  <div
-                    key={i}
-                    className={`px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 ${
-                      isLatest
-                        ? 'bg-cyan-500/15 border border-cyan-400/40 text-white font-black'
-                        : 'text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0 overflow-x-auto">
-                      <span className="text-[10px] font-sans font-bold text-slate-500 w-4 shrink-0">
-                        {i + 1}.
-                      </span>
-                      <MathFormula tex={item.tex} />
-                    </div>
-                    <span className="text-[9px] font-sans font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-cyan-300 shrink-0">
-                      {item.tag}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* ===================================================================== */}
@@ -2244,7 +2713,7 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
           <div className="w-full max-w-lg rounded-2xl bg-[#0e1629] border border-cyan-400/40 p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                <div className="text-xs font-bold text-emerald-300">
                   Standard Form · Both Equations as ax + by = c
                 </div>
                 <h3 className="text-base font-black text-white">
@@ -2314,9 +2783,7 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
 
             {/* Live MathJax System Preview */}
             <div className="rounded-xl bg-[#070b15] border border-white/10 px-4 py-3 flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
-                MathJax Preview:
-              </span>
+              <span className="text-xs font-bold text-cyan-300">MathJax Preview:</span>
               <div className="text-sm text-white font-bold">
                 <MathFormula
                   tex={`\\begin{cases} ${customEq1PreviewTex} \\\\ ${customEq2PreviewTex} \\end{cases}`}
@@ -2324,30 +2791,32 @@ export const SimultaneousSubstitution3DSimulation: React.FC<
               </div>
             </div>
 
-            {/* Choose Subject Variable */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-400 font-bold">Make subject:</span>
-              {(
-                [
-                  { id: 'auto', label: 'Smart Pick (Easiest)' },
-                  { id: 'y_eq1', label: 'Isolate y from Eq (1)' },
-                  { id: 'x_eq1', label: 'Isolate x from Eq (1)' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setCustomIsolateChoice(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer transition-all ${
-                    customIsolateChoice === opt.id
-                      ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                      : 'bg-white/[0.05] border-white/10 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            {/* Choose Subject Variable (shown for Substitution) */}
+            {method === 'substitution' && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-slate-400 font-bold">Make subject:</span>
+                {(
+                  [
+                    { id: 'auto', label: 'Smart Pick (Easiest)' },
+                    { id: 'y_eq1', label: 'Isolate y from Eq (1)' },
+                    { id: 'x_eq1', label: 'Isolate x from Eq (1)' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCustomIsolateChoice(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer transition-colors ${
+                      customIsolateChoice === opt.id
+                        ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
+                        : 'bg-white/[0.05] border-white/10 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {!customValid ? (
               <div className="p-2.5 rounded-xl bg-rose-500/20 border border-rose-400 text-xs font-bold text-rose-200">

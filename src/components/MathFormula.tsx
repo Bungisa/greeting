@@ -137,7 +137,11 @@ export const MathFormula: React.FC<MathFormulaProps> = React.memo(({
   return (
     <span
       ref={containerRef}
-      className={`inline-flex items-center max-w-full overflow-x-auto align-middle ${className}`}
+      className={
+        display
+          ? `inline-flex items-center max-w-full overflow-x-auto no-scrollbar align-middle ${className}`
+          : `inline-flex items-center align-middle overflow-visible ${className}`
+      }
     />
   );
 });
