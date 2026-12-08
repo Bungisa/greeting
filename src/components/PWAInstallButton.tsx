@@ -225,9 +225,9 @@ export const IOSInstallGuideModal: React.FC<{
                 iPhone and iPad users are directed to <strong>www.elimika.online</strong> where you can download and install the app directly to your phone.
               </div>
               <a
-                href="https://www.elimika.online/?install=iphone"
+                href="https://elimika.online/?install=iphone"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <AppleIcon className="w-3.5 h-3.5" />
@@ -592,9 +592,9 @@ export const GetElimikaAppSection: React.FC = () => {
                   iPhone users are directed to <strong>www.elimika.online</strong> to download the app directly to your phone.
                 </p>
                 <a
-                  href="https://www.elimika.online/?install=iphone"
+                  href="https://elimika.online/?install=iphone"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="nofollow noopener noreferrer"
                   className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
                 >
                   <AppleIcon className="w-4 h-4" />

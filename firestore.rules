@@ -1,9 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== HELPER FUNCTIONS ====================
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -13,12 +16,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isAuthenticated() &&
-        (
-          (request.auth.token.email == "mohamedshabani751@gmail.com" && request.auth.token.email_verified == true) ||
-          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
-        );
+      return isAuthenticated() && (
+        (request.auth.token.email == 'mohamedshabani751@gmail.com' && request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
     }
 
     function isTeacher() {
@@ -31,85 +33,92 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 150 && id.matches('^[a-zA-Z0-9_.-]+$');
     }
 
-    function isValidDocument(data, docId) {
+    function isValidDocument(data) {
       return data.keys().hasAll(['id', 'cls', 'subject', 'title', 'year', 'paperUrl', 'docType', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'cls', 'subject', 'title', 'year', 'paperUrl', 'markingSchemeUrl', 'docType', 'uploadedBy', 'createdAt']) &&
-        data.id is string && data.id == docId && isValidId(data.id) &&
-        data.cls is string && data.cls.size() > 0 && data.cls.size() < 60 &&
-        data.subject is string && data.subject.size() > 0 && data.subject.size() < 120 &&
-        data.title is string && data.title.size() > 0 && data.title.size() < 300 &&
-        data.year is string && data.year.size() > 0 && data.year.size() < 20 &&
-        data.paperUrl is string && data.paperUrl.size() > 0 && data.paperUrl.size() < 900000 &&
-        (!('markingSchemeUrl' in data) || (data.markingSchemeUrl is string && data.markingSchemeUrl.size() < 900000)) &&
-        (!('uploadedBy' in data) || (data.uploadedBy is string && data.uploadedBy.size() < 120)) &&
+        data.keys().hasOnly(['id', 'cls', 'subject', 'title', 'year', 'paperUrl', 'solutionUrl', 'markingSchemeUrl', 'docType', 'uploadedBy', 'createdAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 150 &&
+        data.cls is string && data.cls.size() > 0 && data.cls.size() <= 60 &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 120 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
+        data.year is string && data.year.size() > 0 && data.year.size() <= 20 &&
+        data.paperUrl is string && data.paperUrl.size() > 0 && data.paperUrl.size() <= 900000 &&
+        (!('solutionUrl' in data) || (data.solutionUrl is string && data.solutionUrl.size() <= 5000)) &&
+        (!('markingSchemeUrl' in data) || (data.markingSchemeUrl is string && data.markingSchemeUrl.size() <= 5000)) &&
+        (!('uploadedBy' in data) || (data.uploadedBy is string && data.uploadedBy.size() <= 150)) &&
         data.docType in ['paper', 'textbook', 'syllabus', 'notes'] &&
-        data.createdAt is string && data.createdAt.size() < 60;
+        data.createdAt is string && data.createdAt.size() <= 60;
     }
 
-    function isValidMockExam(data, attemptId) {
+    function isValidMockExam(data) {
       return data.keys().hasAll(['id', 'uid', 'studentName', 'cls', 'subject', 'totalScore', 'nectaGrade', 'completedAt']) &&
-        data.keys().hasOnly(['id', 'uid', 'studentName', 'cls', 'subject', 'sectionAScore', 'sectionBScore', 'sectionCScore', 'totalScore', 'nectaGrade', 'completedAt']) &&
-        data.id is string && data.id == attemptId && isValidId(data.id) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'studentName', 'school', 'cls', 'subject',
+          'sectionAScore', 'sectionBScore', 'sectionCScore',
+          'totalScore', 'nectaGrade', 'nectaDivision', 'durationSeconds', 'completedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 150 &&
         data.uid is string && data.uid == request.auth.uid &&
-        data.studentName is string && data.studentName.size() > 0 && data.studentName.size() < 120 &&
-        data.cls is string && data.cls.size() > 0 && data.cls.size() < 60 &&
-        data.subject is string && data.subject.size() > 0 && data.subject.size() < 120 &&
+        data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 120 &&
+        (!('school' in data) || (data.school is string && data.school.size() <= 120)) &&
+        data.cls is string && data.cls.size() > 0 && data.cls.size() <= 60 &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 120 &&
         (!('sectionAScore' in data) || (data.sectionAScore is number && data.sectionAScore >= 0 && data.sectionAScore <= 100)) &&
         (!('sectionBScore' in data) || (data.sectionBScore is number && data.sectionBScore >= 0 && data.sectionBScore <= 100)) &&
         (!('sectionCScore' in data) || (data.sectionCScore is number && data.sectionCScore >= 0 && data.sectionCScore <= 100)) &&
         data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100 &&
         data.nectaGrade in ['A', 'B', 'C', 'D', 'E', 'S', 'F'] &&
-        data.completedAt is string && data.completedAt.size() < 60;
+        (!('nectaDivision' in data) || (data.nectaDivision is string && data.nectaDivision.size() <= 60)) &&
+        (!('durationSeconds' in data) || (data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400)) &&
+        data.completedAt is string && data.completedAt.size() <= 60;
     }
 
     function isValidLeaderboard(data, userId) {
       return data.keys().hasAll(['uid', 'studentName', 'cls', 'xp', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'studentName', 'schoolName', 'cls', 'xp', 'streakDays', 'badgesCount', 'updatedAt']) &&
-        data.uid is string && data.uid == userId && isValidId(data.uid) &&
-        data.studentName is string && data.studentName.size() > 0 && data.studentName.size() < 120 &&
-        (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() < 160)) &&
-        data.cls is string && data.cls.size() > 0 && data.cls.size() < 60 &&
+        data.keys().hasOnly(['uid', 'studentName', 'school', 'schoolName', 'cls', 'xp', 'mockExamsCount', 'bestGrade', 'updatedAt']) &&
+        data.uid is string && data.uid == userId &&
+        data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 120 &&
+        (!('school' in data) || (data.school is string && data.school.size() <= 120)) &&
+        (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 120)) &&
+        data.cls is string && data.cls.size() > 0 && data.cls.size() <= 60 &&
         data.xp is number && data.xp >= 0 && data.xp <= 10000000 &&
-        (!('streakDays' in data) || (data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 3650)) &&
-        (!('badgesCount' in data) || (data.badgesCount is number && data.badgesCount >= 0 && data.badgesCount <= 500)) &&
-        data.updatedAt is string && data.updatedAt.size() < 60;
+        (!('mockExamsCount' in data) || (data.mockExamsCount is number && data.mockExamsCount >= 0 && data.mockExamsCount <= 10000)) &&
+        (!('bestGrade' in data) || data.bestGrade in ['A', 'B', 'C', 'D', 'E', 'S', 'F']) &&
+        data.updatedAt is string && data.updatedAt.size() <= 60;
     }
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'cls', 'schoolName', 'xp', 'streakDays', 'updatedAt']) &&
-        data.uid is string && data.uid == userId && isValidId(data.uid) &&
-        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 120 &&
-        (!('email' in data) || (data.email is string && data.email.size() < 180)) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'school', 'cls', 'updatedAt']) &&
+        data.uid is string && data.uid == userId &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        (!('school' in data) || (data.school is string && data.school.size() <= 120)) &&
+        (!('cls' in data) || (data.cls is string && data.cls.size() <= 60)) &&
         data.role in ['student', 'teacher', 'admin'] &&
-        (!('cls' in data) || (data.cls is string && data.cls.size() < 60)) &&
-        (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() < 160)) &&
-        (!('xp' in data) || (data.xp is number && data.xp >= 0 && data.xp <= 10000000)) &&
-        (!('streakDays' in data) || (data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 3650)) &&
-        data.updatedAt is string && data.updatedAt.size() < 60;
+        data.updatedAt is string && data.updatedAt.size() <= 60;
     }
 
     function isValidWrongWayRoom(data, roomId) {
       return data.keys().hasAll([
-          'roomId', 'hostId', 'hostName', 'guestId', 'guestName', 'status',
-          'turnIndex', 'starterIndex', 'moveCount',
+          'roomId', 'hostId', 'hostName', 'guestId', 'guestName',
+          'status', 'turnIndex', 'starterIndex', 'moveCount',
           'p0R', 'p0C', 'p0Walls', 'p1R', 'p1C', 'p1Walls',
           'wallsJson', 'winnerIndex', 'equalizerPendingIndex', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'roomId', 'hostId', 'hostName', 'guestId', 'guestName', 'status',
-          'turnIndex', 'starterIndex', 'moveCount',
+          'roomId', 'hostId', 'hostName', 'guestId', 'guestName',
+          'status', 'turnIndex', 'starterIndex', 'moveCount',
           'p0R', 'p0C', 'p0Walls', 'p1R', 'p1C', 'p1Walls',
           'wallsJson', 'winnerIndex', 'equalizerPendingIndex', 'updatedAt'
         ]) &&
-        data.roomId is string && data.roomId == roomId && isValidId(data.roomId) &&
+        data.roomId is string && data.roomId == roomId && data.roomId.size() <= 20 &&
         data.hostId is string && data.hostId.size() > 0 && data.hostId.size() <= 80 &&
         data.hostName is string && data.hostName.size() > 0 && data.hostName.size() <= 60 &&
         data.guestId is string && data.guestId.size() <= 80 &&
         data.guestName is string && data.guestName.size() <= 60 &&
         data.status in ['waiting', 'playing', 'finished'] &&
-        data.turnIndex is number && data.turnIndex >= 0 && data.turnIndex <= 1 &&
-        data.starterIndex is number && data.starterIndex >= 0 && data.starterIndex <= 1 &&
+        data.turnIndex is number && (data.turnIndex == 0 || data.turnIndex == 1) &&
+        data.starterIndex is number && (data.starterIndex == 0 || data.starterIndex == 1) &&
         data.moveCount is number && data.moveCount >= 0 && data.moveCount <= 1000 &&
         data.p0R is number && data.p0R >= 0 && data.p0R <= 10 &&
         data.p0C is number && data.p0C >= 0 && data.p0C <= 10 &&
@@ -117,10 +126,10 @@ service cloud.firestore {
         data.p1R is number && data.p1R >= 0 && data.p1R <= 10 &&
         data.p1C is number && data.p1C >= 0 && data.p1C <= 10 &&
         data.p1Walls is number && data.p1Walls >= 0 && data.p1Walls <= 20 &&
-        data.wallsJson is string && data.wallsJson.size() >= 2 && data.wallsJson.size() <= 15000 &&
+        data.wallsJson is string && data.wallsJson.size() <= 15000 &&
         data.winnerIndex is number && data.winnerIndex >= -1 && data.winnerIndex <= 2 &&
         data.equalizerPendingIndex is number && data.equalizerPendingIndex >= -1 && data.equalizerPendingIndex <= 1 &&
-        data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 60;
+        data.updatedAt is string && data.updatedAt.size() <= 60;
     }
 
     function isValidSimulationSuggestion(data, suggestionId) {
@@ -130,87 +139,191 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'subject', 'cls', 'topicTitle', 'abstractConcept',
-          'teacherName', 'schoolName', 'contactInfo', 'upvotes', 'status', 'createdAt'
+          'teacherName', 'schoolName', 'upvotes', 'status', 'createdAt'
         ]) &&
-        data.id is string && data.id == suggestionId && isValidId(data.id) &&
+        data.id is string && data.id == suggestionId && data.id.size() > 0 && data.id.size() <= 150 &&
         data.subject is string && data.subject.size() > 0 && data.subject.size() <= 100 &&
         data.cls is string && data.cls.size() > 0 && data.cls.size() <= 60 &&
         data.topicTitle is string && data.topicTitle.size() >= 3 && data.topicTitle.size() <= 200 &&
-        data.abstractConcept is string && data.abstractConcept.size() >= 5 && data.abstractConcept.size() <= 1500 &&
-        data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 120 &&
-        data.schoolName is string && data.schoolName.size() <= 160 &&
-        (!('contactInfo' in data) || (data.contactInfo is string && data.contactInfo.size() <= 160)) &&
+        data.abstractConcept is string && data.abstractConcept.size() >= 10 && data.abstractConcept.size() <= 1500 &&
+        data.teacherName is string && data.teacherName.size() > 0 && data.teacherName.size() <= 120 &&
+        data.schoolName is string && data.schoolName.size() > 0 && data.schoolName.size() <= 160 &&
         data.upvotes is number && data.upvotes >= 1 && data.upvotes <= 100000 &&
         data.status in ['suggested', 'planned', 'in_progress', 'built'] &&
-        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 60;
+        data.createdAt is string && data.createdAt.size() <= 60;
     }
 
-    // ===============================================================
-    // Collection Rules
-    // ===============================================================
+    function isValidSuggestionContact(data, suggestionId) {
+      return data.keys().hasAll(['id', 'teacherName', 'contactInfo', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'teacherName', 'contactInfo', 'createdAt']) &&
+        data.id is string && data.id == suggestionId && data.id.size() > 0 && data.id.size() <= 150 &&
+        data.teacherName is string && data.teacherName.size() > 0 && data.teacherName.size() <= 120 &&
+        data.contactInfo is string && data.contactInfo.size() > 0 && data.contactInfo.size() <= 160 &&
+        data.createdAt is string && data.createdAt.size() <= 60;
+    }
+
+    function isValidUserActivity(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'activePage', 'playRoute', 'step', 'selectedClass', 'selectedSubject',
+          'selectedCategory', 'selectedYear', 'homeTeacherHubOpen', 'mohaActiveClass',
+          'mohaActiveSubject', 'mohaViewMode', 'booksPageLevel', 'booksPageSelectedClass',
+          'syllabusPageLevel', 'savedClass', 'themeMode', 'tsSchool', 'tsTeacher',
+          'tsClass', 'tsSubject', 'tsTopic', 'tsSubTopic', 'simulationsTab',
+          'activeDiagramPreset', 'lastDocId', 'lastDocType', 'recentPaperIds',
+          'mohaRecentMessages', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'activePage', 'playRoute', 'step', 'selectedClass', 'selectedSubject',
+          'selectedCategory', 'selectedYear', 'homeTeacherHubOpen', 'mohaActiveClass',
+          'mohaActiveSubject', 'mohaViewMode', 'booksPageLevel', 'booksPageSelectedClass',
+          'syllabusPageLevel', 'savedClass', 'themeMode', 'tsSchool', 'tsTeacher',
+          'tsClass', 'tsSubject', 'tsTopic', 'tsSubTopic', 'simulationsTab',
+          'activeDiagramPreset', 'lastDocId', 'lastDocType', 'recentPaperIds',
+          'mohaRecentMessages', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.activePage in ['home', 'papers', 'books', 'syllabus', 'schemes', 'lesson_plans', 'daily_quiz', 'virtual_lab', 'moha', 'game'] &&
+        data.playRoute is string && data.playRoute.size() <= 60 &&
+        data.step is number && data.step >= 1 && data.step <= 3 &&
+        data.selectedClass is string && data.selectedClass.size() <= 60 &&
+        data.selectedSubject is string && data.selectedSubject.size() <= 120 &&
+        data.selectedCategory is string && data.selectedCategory.size() <= 60 &&
+        data.selectedYear is string && data.selectedYear.size() <= 20 &&
+        data.homeTeacherHubOpen is bool &&
+        data.mohaActiveClass is string && data.mohaActiveClass.size() <= 60 &&
+        data.mohaActiveSubject is string && data.mohaActiveSubject.size() <= 120 &&
+        data.mohaViewMode in ['chat', 'studio', 'quiz', 'diagram'] &&
+        data.booksPageLevel in ['ALL', 'Primary', 'Secondary', 'Advanced'] &&
+        data.booksPageSelectedClass is string && data.booksPageSelectedClass.size() <= 60 &&
+        data.syllabusPageLevel in ['ALL', 'Primary', 'Secondary', 'Advanced'] &&
+        data.savedClass is string && data.savedClass.size() <= 60 &&
+        data.themeMode in ['light', 'dark', 'system'] &&
+        data.tsSchool is string && data.tsSchool.size() <= 120 &&
+        data.tsTeacher is string && data.tsTeacher.size() <= 120 &&
+        data.tsClass is string && data.tsClass.size() <= 60 &&
+        data.tsSubject is string && data.tsSubject.size() <= 120 &&
+        data.tsTopic is string && data.tsTopic.size() <= 200 &&
+        data.tsSubTopic is string && data.tsSubTopic.size() <= 200 &&
+        data.simulationsTab in ['diagrams', 'labs'] &&
+        data.activeDiagramPreset is string && data.activeDiagramPreset.size() <= 60 &&
+        data.lastDocId is string && data.lastDocId.size() <= 150 &&
+        data.lastDocType in ['', 'paper', 'book', 'syllabus'] &&
+        data.recentPaperIds is list && data.recentPaperIds.size() <= 12 &&
+        (data.recentPaperIds.size() == 0 || (data.recentPaperIds[0] is string && data.recentPaperIds[0].size() <= 150)) &&
+        data.mohaRecentMessages is list && data.mohaRecentMessages.size() <= 12 &&
+        (data.mohaRecentMessages.size() == 0 || (data.mohaRecentMessages[0] is map && data.mohaRecentMessages[0].keys().hasOnly(['role', 'text']) && data.mohaRecentMessages[0].role in ['user', 'ai'] && data.mohaRecentMessages[0].text is string && data.mohaRecentMessages[0].text.size() <= 1500)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 60;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // Public educational documents (NECTA past papers, TIE textbooks, syllabuses)
     match /documents/{docId} {
-      // Preserve legitimate public student read access to educational materials
-      allow get, list: if true;
-      // Only administrators or verified teachers can create/update educational documents
-      allow create, update: if (isAdmin() || isTeacher()) && isValidDocument(request.resource.data, docId);
-      allow delete: if isAdmin();
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isValidId(docId) && (isAdmin() || isTeacher()) && isValidDocument(request.resource.data);
+      allow update: if isValidId(docId) && (isAdmin() || isTeacher()) && isValidDocument(request.resource.data);
+      allow delete: if isValidId(docId) && isAdmin();
     }
 
+    // Student Mock Exam attempts (owner, teacher, or admin only)
     match /mockExams/{attemptId} {
-      allow get, list: if isAuthenticated() && (resource.data.uid == request.auth.uid || isAdmin() || isTeacher());
-      allow create: if isAuthenticated() && isValidMockExam(request.resource.data, attemptId);
-      allow update: if isAuthenticated() && resource.data.uid == request.auth.uid && isValidMockExam(request.resource.data, attemptId);
-      allow delete: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(attemptId) && isAuthenticated() &&
+        (resource.data.uid == request.auth.uid || isAdmin() || isTeacher());
+      allow list: if isAuthenticated() &&
+        (resource.data.uid == request.auth.uid || isAdmin() || isTeacher());
+      allow create: if isValidId(attemptId) && isAuthenticated() && isValidMockExam(request.resource.data);
+      allow update: if isValidId(attemptId) && isAdmin() && isValidMockExam(request.resource.data);
+      allow delete: if isValidId(attemptId) && isAdmin();
     }
 
+    // National Student XP Leaderboard
     match /leaderboard/{userId} {
-      allow get, list: if true;
-      allow create, update: if (isOwner(userId) || isAdmin()) && isValidLeaderboard(request.resource.data, userId);
-      allow delete: if isAdmin();
+      allow get: if isValidId(userId);
+      allow list: if true;
+      allow create: if isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidLeaderboard(request.resource.data, userId);
+      allow update: if isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidLeaderboard(request.resource.data, userId);
+      allow delete: if isValidId(userId) && isAdmin();
     }
 
+    // Private User Profiles & Roles (no self-assigned teacher/admin roles!)
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isAuthenticated() && isOwner(userId) && isValidUserProfile(request.resource.data, userId) &&
-        (request.resource.data.role in ['student', 'teacher'] || isAdmin());
-      allow update: if isAuthenticated() && isValidUserProfile(request.resource.data, userId) &&
-        ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
-      allow delete: if isAdmin();
+      allow create: if isValidId(userId) && isValidUserProfile(request.resource.data, userId) && (
+        isAdmin() ||
+        (isOwner(userId) && request.resource.data.role == 'student')
+      );
+      allow update: if isValidId(userId) && isValidUserProfile(request.resource.data, userId) && (
+        isAdmin() ||
+        (isOwner(userId) && request.resource.data.role == resource.data.role)
+      );
+      allow delete: if isValidId(userId) && isAdmin();
     }
 
+    // Real-time 2-Player Wrong Way Live Rooms (invite link sync; hostId/guestId protected against hijacking)
     match /wrongWayRooms/{roomId} {
       allow get: if isValidId(roomId);
       allow list: if false;
       allow create: if isValidId(roomId) && isValidWrongWayRoom(request.resource.data, roomId);
-      allow update: if isValidId(roomId) && isValidWrongWayRoom(request.resource.data, roomId) &&
-        request.resource.data.hostId == resource.data.hostId;
-      allow delete: if isAdmin();
+      allow update: if isValidId(roomId) &&
+        isValidWrongWayRoom(request.resource.data, roomId) &&
+        request.resource.data.roomId == resource.data.roomId &&
+        request.resource.data.hostId == resource.data.hostId &&
+        (resource.data.guestId == '' || request.resource.data.guestId == resource.data.guestId);
+      allow delete: if isValidId(roomId) && isAdmin();
     }
 
+    // Public Teacher Suggestions for Missing 3D Educational Simulations (PII excluded)
     match /simulationSuggestions/{suggestionId} {
-      allow get, list: if true;
+      allow get: if isValidId(suggestionId);
+      allow list: if true;
       allow create: if isValidId(suggestionId) &&
         isValidSimulationSuggestion(request.resource.data, suggestionId) &&
         request.resource.data.upvotes == 1 &&
         request.resource.data.status == 'suggested';
       allow update: if isValidId(suggestionId) &&
-        isValidSimulationSuggestion(request.resource.data, suggestionId) &&
-        (
+        isValidSimulationSuggestion(request.resource.data, suggestionId) && (
           isAdmin() ||
           (
-            request.resource.data.subject == resource.data.subject &&
-            request.resource.data.cls == resource.data.cls &&
-            request.resource.data.topicTitle == resource.data.topicTitle &&
-            request.resource.data.abstractConcept == resource.data.abstractConcept &&
-            request.resource.data.teacherName == resource.data.teacherName &&
-            request.resource.data.schoolName == resource.data.schoolName &&
-            request.resource.data.status == resource.data.status &&
-            request.resource.data.createdAt == resource.data.createdAt &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes']) &&
             request.resource.data.upvotes == resource.data.upvotes + 1
           )
         );
-      allow delete: if isAdmin();
+      allow delete: if isValidId(suggestionId) && isAdmin();
+    }
+
+    // Private Admin-Only Teacher Contact Details for Simulation Suggestions (write-only for submitters)
+    match /simulationSuggestionContacts/{suggestionId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(suggestionId) &&
+        isValidSuggestionContact(request.resource.data, suggestionId);
+      allow update, delete: if isValidId(suggestionId) && isAdmin();
+    }
+
+    // Private Owner-Only Recorded User Activity (Resume exactly where the user left off on sign-in)
+    match /userActivity/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        request.auth.token.email_verified == true &&
+        isValidUserActivity(request.resource.data, userId);
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        request.auth.token.email_verified == true &&
+        isValidUserActivity(request.resource.data, userId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'activePage', 'playRoute', 'step', 'selectedClass', 'selectedSubject',
+          'selectedCategory', 'selectedYear', 'homeTeacherHubOpen', 'mohaActiveClass',
+          'mohaActiveSubject', 'mohaViewMode', 'booksPageLevel', 'booksPageSelectedClass',
+          'syllabusPageLevel', 'savedClass', 'themeMode', 'tsSchool', 'tsTeacher',
+          'tsClass', 'tsSubject', 'tsTopic', 'tsSubTopic', 'simulationsTab',
+          'activeDiagramPreset', 'lastDocId', 'lastDocType', 'recentPaperIds',
+          'mohaRecentMessages', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
   }
 }

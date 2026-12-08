@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /s/
+Disallow: /elimika-tanzania-website.html
 
 User-agent: Google-adstxt
 Allow: /app-ads.txt
@@ -7,3 +10,5 @@ Allow: /ads.txt
 
 User-agent: Mediapartners-Google
 Allow: /
+
+Sitemap: https://elimika.online/sitemap.xml

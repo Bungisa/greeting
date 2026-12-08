@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import crypto from 'crypto';
+import dns from 'dns/promises';
 import express from 'express';
 import fs from 'fs';
+import net from 'net';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -180,8 +182,110 @@ const challengeMutationRateLimiter = createRateLimiter({
   message: 'Challenge submission rate limit reached. Please wait a minute.',
 });
 
+const publicProxyRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 40,
+  keyPrefix: 'public-proxy',
+  message: 'Download/sync rate limit reached. Please wait a moment.',
+});
+
+const classroomGamesRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 40,
+  keyPrefix: 'classroom-games',
+  message: 'Classroom games rate limit reached. Please wait a moment.',
+});
+
+const wrongWayRoomsRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 120,
+  keyPrefix: 'wrong-way-rooms',
+  message: 'Live match rate limit reached. Please wait a moment.',
+});
+
+// ==================== OUTBOUND URL / SSRF PROTECTION ====================
+function isPrivateOrReservedIpv4(ip: string): boolean {
+  const parts = ip.split('.').map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true; // link-local & cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a >= 224) return true; // multicast & reserved
+  return false;
+}
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  const normalized = ip.trim().toLowerCase();
+  if (net.isIPv4(normalized)) {
+    return isPrivateOrReservedIpv4(normalized);
+  }
+  if (net.isIPv6(normalized)) {
+    if (normalized === '::1' || normalized === '::') return true;
+    if (normalized.startsWith('::ffff:')) {
+      const mapped = normalized.slice(7);
+      return net.isIPv4(mapped) ? isPrivateOrReservedIpv4(mapped) : true;
+    }
+    if (/^(fc|fd|fe[89ab]|ff)/i.test(normalized)) return true; // ULA, link-local, multicast
+    return false;
+  }
+  return true;
+}
+
+async function validateSafeExternalHttpsUrl(rawUrl: string): Promise<URL | null> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.port && parsed.port !== '443') return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal'
+  ) {
+    return null;
+  }
+
+  if (net.isIP(host)) {
+    return isPrivateOrReservedIp(host) ? null : parsed;
+  }
+
+  try {
+    const records = await dns.lookup(host, { all: true, verbatim: true });
+    if (!records || records.length === 0) return null;
+    for (const rec of records) {
+      if (isPrivateOrReservedIp(rec.address)) {
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 // ==================== SERVER-SIDE ADMINISTRATOR AUTHENTICATION ====================
 const ADMIN_OWNER_EMAIL = 'mohamedshabani751@gmail.com';
+const ALLOWED_GOOGLE_TOKEN_AUDIENCES = new Set(
+  [
+    'strong-forklift-rw2pc',
+    '112096319693-57fvrpqm94sv9mt8v7cdk54a14ac8uoe.apps.googleusercontent.com',
+    (process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim(),
+  ].filter(Boolean)
+);
 const COMPROMISED_LEGACY_PINS = new Set(['elimika4045']);
 const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const ADMIN_HMAC_SECRET =
@@ -323,12 +427,16 @@ app.post('/api/admin/login', adminLoginRateLimiter, async (req, res) => {
         const info = (await tokenRes.json()) as {
           email?: string;
           email_verified?: string | boolean;
+          aud?: string;
         };
         const isEmailVerified = info.email_verified === true || info.email_verified === 'true';
+        const isValidAudience =
+          typeof info.aud === 'string' && ALLOWED_GOOGLE_TOKEN_AUDIENCES.has(info.aud.trim());
         if (
           info.email &&
           info.email.toLowerCase() === ADMIN_OWNER_EMAIL &&
-          isEmailVerified
+          isEmailVerified &&
+          isValidAudience
         ) {
           verifiedIdentity = info.email.toLowerCase();
         }
@@ -581,8 +689,11 @@ async function generateContentWithQuotaFallback(
 }
 
 // Proxy endpoint for Google Sheets CSV so client can sync reliably
-app.get('/api/sheets/:sheetId', async (req, res) => {
-  const { sheetId } = req.params;
+app.get('/api/sheets/:sheetId', publicProxyRateLimiter, async (req, res) => {
+  const sheetId = String(req.params.sheetId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{10,120}$/.test(sheetId)) {
+    return res.status(400).json({ error: 'Invalid Google Sheet ID format' });
+  }
   const endpoints = [
     `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:csv`,
     `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv`,
@@ -2755,7 +2866,19 @@ app.post('/api/video-download', aiStandardRateLimiter, async (req, res) => {
     if (!uri) {
       return res.status(404).json({ error: 'Generated video URI not found in completed operation.' });
     }
-    const videoRes = await fetch(uri, {
+    let parsedVideoUrl: URL;
+    try {
+      parsedVideoUrl = new URL(uri);
+    } catch {
+      return res.status(502).json({ error: 'Invalid generated video URI.' });
+    }
+    if (
+      parsedVideoUrl.protocol !== 'https:' ||
+      !parsedVideoUrl.hostname.toLowerCase().endsWith('.googleapis.com')
+    ) {
+      return res.status(502).json({ error: 'Untrusted video download host rejected.' });
+    }
+    const videoRes = await fetch(parsedVideoUrl.toString(), {
       headers: { 'x-goog-api-key': apiKey.trim() },
     });
     if (!videoRes.ok || !videoRes.body) {
@@ -3177,12 +3300,18 @@ app.get(['/s/:pageType/:docId', '/s/:docId'], async (req, res) => {
     queryDriveId
   );
 
-  const proto =
+  const rawProto = (
     (typeof req.headers['x-forwarded-proto'] === 'string'
       ? req.headers['x-forwarded-proto'].split(',')[0].trim()
-      : '') || req.protocol || 'https';
-  const host = req.get('host') || 'elimika.online';
-  const origin = `${proto}://${host}`;
+      : '') ||
+    req.protocol ||
+    'https'
+  ).toLowerCase();
+  const proto = rawProto === 'http' ? 'http' : 'https';
+  const rawHost = String(req.get('host') || '').trim();
+  const safeHost =
+    rawHost && isAllowedCorsOrigin(`${proto}://${rawHost}`) ? rawHost : 'elimika.online';
+  const origin = `${proto}://${safeHost}`;
 
   const cleanTitle = meta.title;
   const subtitle = [meta.form, meta.subject].filter(Boolean).join(' · ') || 'Elimika Tanzania';
@@ -3191,6 +3320,7 @@ app.get(['/s/:pageType/:docId', '/s/:docId'], async (req, res) => {
     : `${origin}/pwa-512x512.png`;
   const canonicalShareUrl = `${origin}${req.originalUrl}`;
   const targetAppUrl = `${origin}/#page=${encodeURIComponent(meta.pageType)}&doc=${encodeURIComponent(meta.id)}`;
+  const safeTargetAppUrlJson = JSON.stringify(targetAppUrl).replace(/</g, '\\u003c');
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
@@ -3201,6 +3331,7 @@ app.get(['/s/:pageType/:docId', '/s/:docId'], async (req, res) => {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(cleanTitle)}</title>
     <meta name="description" content="${escapeHtml(subtitle)}" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="elimika.online" />
     <meta property="og:title" content="${escapeHtml(cleanTitle)}" />
@@ -3214,7 +3345,7 @@ app.get(['/s/:pageType/:docId', '/s/:docId'], async (req, res) => {
     <meta name="twitter:title" content="${escapeHtml(cleanTitle)}" />
     <meta name="twitter:description" content="${escapeHtml(subtitle)}" />
     <meta name="twitter:image" content="${escapeHtml(coverUrl)}" />
-    <script>window.location.replace(${JSON.stringify(targetAppUrl)});</script>
+    <script>window.location.replace(${safeTargetAppUrlJson});</script>
   </head>
   <body style="font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;">
     <div>
@@ -3340,11 +3471,26 @@ app.post('/api/admob/config', requireAdminAuth, (req, res) => {
 });
 
 app.get('/assets/aistudio/:filename', (req, res) => {
-  const localAssetPath = path.join(__dirname, 'public', 'assets', 'aistudio', req.params.filename);
-  if (fs.existsSync(localAssetPath)) {
+  const rawFilename = String(req.params.filename || '').trim();
+  if (
+    !rawFilename ||
+    rawFilename.length > 180 ||
+    path.basename(rawFilename) !== rawFilename ||
+    rawFilename.includes('..') ||
+    !/^[a-zA-Z0-9_.\-() ]+$/.test(rawFilename)
+  ) {
+    return res.status(400).send('Invalid filename');
+  }
+  const allowedRoot = path.resolve(__dirname, 'public', 'assets', 'aistudio');
+  const localAssetPath = path.resolve(allowedRoot, rawFilename);
+  if (
+    localAssetPath.startsWith(allowedRoot + path.sep) &&
+    fs.existsSync(localAssetPath) &&
+    fs.statSync(localAssetPath).isFile()
+  ) {
     return res.sendFile(localAssetPath);
   }
-  const driveId = LEGACY_AISTUDIO_PDF_DRIVE_MAP[req.params.filename];
+  const driveId = LEGACY_AISTUDIO_PDF_DRIVE_MAP[rawFilename];
   if (driveId) {
     return res.redirect(302, `https://drive.google.com/file/d/${driveId}/view?usp=drive_link`);
   }
@@ -3352,7 +3498,7 @@ app.get('/assets/aistudio/:filename', (req, res) => {
 });
 
 // Direct PDF binary download proxy so mobile & desktop browsers save straight to internal storage
-app.get('/api/download-pdf', async (req, res) => {
+app.get('/api/download-pdf', publicProxyRateLimiter, async (req, res) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
   const rawFilename = typeof req.query.filename === 'string' ? req.query.filename.trim() : 'Elimika-Document.pdf';
   const cleanFilename =
@@ -3361,16 +3507,21 @@ app.get('/api/download-pdf', async (req, res) => {
       .replace(/\.pdf$/i, '')
       .slice(0, 110) + '.pdf';
 
-  if (!rawUrl) {
-    return res.status(400).json({ error: 'Missing PDF URL' });
+  if (!rawUrl || rawUrl.length > 2048) {
+    return res.status(400).json({ error: 'Missing or invalid PDF URL' });
   }
 
-  // 1. Check if it maps to a local file in public/
+  // 1. Check if it maps to a local PDF file in public/
   if (rawUrl.startsWith('/')) {
     const cleanRel = rawUrl.replace(/^\/+/, '').split('?')[0];
-    const candidatePath = path.resolve(__dirname, 'public', cleanRel);
     const publicRoot = path.resolve(__dirname, 'public');
-    if (candidatePath.startsWith(publicRoot) && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
+    const candidatePath = path.resolve(publicRoot, cleanRel);
+    if (
+      candidatePath.startsWith(publicRoot + path.sep) &&
+      candidatePath.toLowerCase().endsWith('.pdf') &&
+      fs.existsSync(candidatePath) &&
+      fs.statSync(candidatePath).isFile()
+    ) {
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${cleanFilename}"`);
       return res.sendFile(candidatePath);
@@ -3459,13 +3610,32 @@ app.get('/api/download-pdf', async (req, res) => {
     return res.status(422).json({ error: 'Upstream Google Drive file did not return a direct PDF binary.' });
   }
 
-  // 3. Direct external HTTPS PDF URL
-  if (/^https?:\/\//i.test(rawUrl)) {
+  // 3. Direct external HTTPS PDF URL (strictly validated against internal/private hosts)
+  if (/^https:\/\//i.test(rawUrl)) {
+    const safeUrl = await validateSafeExternalHttpsUrl(rawUrl);
+    if (!safeUrl) {
+      return res.status(400).json({ error: 'Only public HTTPS PDF URLs are permitted.' });
+    }
     try {
-      const upstream = await fetch(rawUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      const upstream = await fetch(safeUrl.toString(), {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const contentLength = Number(upstream.headers.get('content-length') || 0);
+      if (contentLength > 25 * 1024 * 1024) {
+        return res.status(413).json({ error: 'PDF exceeds maximum allowed download size (25 MB).' });
+      }
       if (upstream.ok) {
         const buf = Buffer.from(await upstream.arrayBuffer());
-        if (buf.byteLength > 100 && buf.slice(0, 5).toString('ascii') === '%PDF-') {
+        if (
+          buf.byteLength > 100 &&
+          buf.byteLength <= 25 * 1024 * 1024 &&
+          buf.slice(0, 5).toString('ascii') === '%PDF-'
+        ) {
           res.setHeader('Content-Type', 'application/pdf');
           res.setHeader('Content-Disposition', `attachment; filename="${cleanFilename}"`);
           res.setHeader('Content-Length', String(buf.byteLength));
@@ -3481,21 +3651,40 @@ app.get('/api/download-pdf', async (req, res) => {
 });
 
 // ==================== TEACHER CLASSROOM GAMES: AI QUESTION GENERATOR & PERSISTENCE ====================
+const MAX_CLASSROOM_STORE_ENTRIES = 400;
 const teacherSavedGamesStore = new Map<string, Record<string, unknown>>();
 const teacherGameResultsStore = new Map<string, Record<string, unknown>>();
 
-app.get('/api/classroom-games/saved', (_req, res) => {
+function trimMapIfNeeded<V>(map: Map<string, V>, maxEntries: number): void {
+  while (map.size >= maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
+app.get('/api/classroom-games/saved', classroomGamesRateLimiter, (_req, res) => {
   return res.json({
     games: Array.from(teacherSavedGamesStore.values()),
   });
 });
 
-app.post('/api/classroom-games/saved', (req, res) => {
+app.post('/api/classroom-games/saved', classroomGamesRateLimiter, (req, res) => {
   const { game } = (req.body || {}) as { game?: Record<string, unknown> };
   if (!game || typeof game !== 'object' || typeof game.id !== 'string' || !game.id.trim()) {
     return res.status(400).json({ error: 'Valid game object with id is required.' });
   }
-  const cleanId = game.id.trim().slice(0, 120);
+  const serializedSize = JSON.stringify(game).length;
+  if (serializedSize > 250_000) {
+    return res.status(413).json({ error: 'Game payload exceeds maximum allowed size.' });
+  }
+  const cleanId = game.id.trim().replace(/[^a-zA-Z0-9_.\-]/g, '').slice(0, 120);
+  if (!cleanId) {
+    return res.status(400).json({ error: 'Invalid game id format.' });
+  }
+  if (!teacherSavedGamesStore.has(cleanId)) {
+    trimMapIfNeeded(teacherSavedGamesStore, MAX_CLASSROOM_STORE_ENTRIES);
+  }
   teacherSavedGamesStore.set(cleanId, {
     ...game,
     id: cleanId,
@@ -3504,24 +3693,37 @@ app.post('/api/classroom-games/saved', (req, res) => {
   return res.json({ ok: true, id: cleanId });
 });
 
-app.delete('/api/classroom-games/saved/:id', (req, res) => {
-  const cleanId = String(req.params.id || '').trim();
+app.delete('/api/classroom-games/saved/:id', classroomGamesRateLimiter, (req, res) => {
+  const cleanId = String(req.params.id || '').trim().replace(/[^a-zA-Z0-9_.\-]/g, '').slice(0, 120);
+  if (!cleanId) {
+    return res.status(400).json({ error: 'Invalid game id format.' });
+  }
   teacherSavedGamesStore.delete(cleanId);
   return res.json({ ok: true, deletedId: cleanId });
 });
 
-app.get('/api/classroom-games/results', (_req, res) => {
+app.get('/api/classroom-games/results', classroomGamesRateLimiter, (_req, res) => {
   return res.json({
     results: Array.from(teacherGameResultsStore.values()),
   });
 });
 
-app.post('/api/classroom-games/results', (req, res) => {
+app.post('/api/classroom-games/results', classroomGamesRateLimiter, (req, res) => {
   const { result } = (req.body || {}) as { result?: Record<string, unknown> };
   if (!result || typeof result !== 'object' || typeof result.id !== 'string' || !result.id.trim()) {
     return res.status(400).json({ error: 'Valid session result with id is required.' });
   }
-  const cleanId = result.id.trim().slice(0, 120);
+  const serializedSize = JSON.stringify(result).length;
+  if (serializedSize > 120_000) {
+    return res.status(413).json({ error: 'Result payload exceeds maximum allowed size.' });
+  }
+  const cleanId = result.id.trim().replace(/[^a-zA-Z0-9_.\-]/g, '').slice(0, 120);
+  if (!cleanId) {
+    return res.status(400).json({ error: 'Invalid result id format.' });
+  }
+  if (!teacherGameResultsStore.has(cleanId)) {
+    trimMapIfNeeded(teacherGameResultsStore, MAX_CLASSROOM_STORE_ENTRIES);
+  }
   teacherGameResultsStore.set(cleanId, {
     ...result,
     id: cleanId,
@@ -3828,7 +4030,7 @@ app.get('/api/wrong-way/rooms/:roomId', (req, res) => {
   return res.json({ room });
 });
 
-app.post('/api/wrong-way/rooms', (req, res) => {
+app.post('/api/wrong-way/rooms', wrongWayRoomsRateLimiter, (req, res) => {
   const body = (req.body || {}) as Partial<ServerWrongWayRoom>;
   const cleanId = String(body.roomId || '')
     .replace(/[^a-zA-Z0-9_-]/g, '')
@@ -3838,11 +4040,24 @@ app.post('/api/wrong-way/rooms', (req, res) => {
     return res.status(400).json({ error: 'Invalid roomId' });
   }
   const existing = wrongWayRoomsStore.get(cleanId);
+  // Prevent room host/guest hijacking once players have claimed seats
+  if (existing) {
+    if (body.hostId && body.hostId !== existing.hostId) {
+      return res.status(403).json({ error: 'Cannot alter host identity for an existing room.' });
+    }
+    if (existing.guestId && body.guestId && body.guestId !== existing.guestId) {
+      return res.status(403).json({ error: 'Room already has a joined opponent.' });
+    }
+  } else {
+    trimMapIfNeeded(wrongWayRoomsStore, 500);
+  }
   const updated: ServerWrongWayRoom = {
     roomId: cleanId,
-    hostId: String(body.hostId || existing?.hostId || 'host').slice(0, 80),
+    hostId: existing ? existing.hostId : String(body.hostId || 'host').slice(0, 80),
     hostName: String(body.hostName || existing?.hostName || 'Player 1 (Cyan)').slice(0, 60),
-    guestId: String(body.guestId ?? existing?.guestId ?? '').slice(0, 80),
+    guestId: existing?.guestId
+      ? existing.guestId
+      : String(body.guestId ?? '').slice(0, 80),
     guestName: String(body.guestName ?? existing?.guestName ?? 'Friend (Pink)').slice(0, 60),
     status:
       body.status === 'playing' || body.status === 'finished' ? body.status : 'waiting',

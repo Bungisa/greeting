@@ -22,7 +22,7 @@ npm run android:setup
 npm run cap:open:android
 ```
 
-`npm run android:setup` automatically creates the `android/` project, wires `@capacitor-community/admob`, adds the `APPLICATION_ID` meta-data tag + `AD_ID` permission to `AndroidManifest.xml`, and adds `admob_app_id` to `strings.xml`.
+`npm run android:setup` automatically creates the `android/` project, wires `@capacitor-community/admob`, adds the `APPLICATION_ID` meta-data tag + `AD_ID` permission to `AndroidManifest.xml`, adds `admob_app_id` to `strings.xml`, and enables **R8 DEX code optimization & obfuscation** (`minifyEnabled true`, `shrinkResources true`, `proguard-android-optimize.txt`, and `proguard-rules.pro`) so Google Play Console's DEX Obfuscation check passes well above 25%.
 
 ---
 
@@ -38,6 +38,18 @@ Open `android/app/src/main/res/values/strings.xml` and replace the Google Test A
 ## 4. Bump `versionCode` for Google Play
 Open `android/app/build.gradle` and set `versionCode` to a number **higher** than your current PWABuilder version on Google Play (e.g., if Play Console shows `versionCode 5`, change it to `versionCode 6` and `versionName "2.0.0"`).
 
+Confirm your `release` block in `android/app/build.gradle` has R8 enabled (already patched automatically by `npm run android:setup`):
+
+```groovy
+buildTypes {
+    release {
+        minifyEnabled true
+        shrinkResources true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+    }
+}
+```
+
 ---
 
 ## 5. Paste Your Ad Unit IDs in Elimika Admin
@@ -50,7 +62,7 @@ Open `android/app/build.gradle` and set `versionCode` to a number **higher** tha
 ## 6. Build & Upload Your Signed `.aab`
 In **Android Studio**:
 1. Test first on your Android phone (**Run ▶**) — verify zero Chrome bar and Google Test Ads appearing cleanly at the bottom.
-2. When ready to publish: **Build → Generate Signed App Bundle / APK → Android App Bundle (`.aab`)**.
+2. When ready to publish: **Build → Generate Signed App Bundle / APK → Android App Bundle (`.aab`)** and choose the **`release`** build variant (Android Studio automatically includes the R8 `mapping.txt` deobfuscation file inside the `.aab`).
 3. Sign with your existing **PWABuilder keystore** so Google Play accepts it as an update to `online.elimika.ap`.
-4. Upload the `.aab` to **Google Play Console → Production → Create new release**.
+4. Upload the new `.aab` to **Google Play Console → Production → Create new release** — this resolves the **DEX code optimization / Obfuscation (0%)** warning.
 5. In **Google Play Console → App content → Advertising ID**, select **Yes (Advertising or marketing)**.

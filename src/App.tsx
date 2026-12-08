@@ -1,4 +1,5 @@
 import React, { Suspense, useDeferredValue, useEffect, useRef, useState } from 'react';
+import type { User as FirebaseAuthUser } from 'firebase/auth';
 import {
   ArrowLeft,
   BarChart3,
@@ -11,19 +12,28 @@ import {
   FileText,
   GraduationCap,
   Home,
+  LogOut,
   Mic,
   Moon,
   Printer,
   RefreshCw,
   Search,
   Send,
-  ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  loadUserActivityFromCloud,
+  saveUserActivityToCloud,
+  signInWithGoogle,
+  signOutFirebase,
+  subscribeToFirebaseAuth,
+  testFirestoreConnection,
+  UserActivityCloudDoc,
+} from './firebase';
 import {
   buildContentIntegratedQuizQuestions,
   buildInstantOfficialDocument,
@@ -1707,6 +1717,337 @@ export default function App() {
     // Replace private ais-dev URL (which shows 403 Forbidden to friends) with the shared ais-pre preview URL
     return rawOrigin.replace('https://ais-dev-', 'https://ais-pre-');
   }
+
+  // ==================== FIREBASE SIGN-IN & AUTOMATIC ACTIVITY SYNC / RESUME ====================
+  const [authUser, setAuthUser] = useState<FirebaseAuthUser | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [activityHydrated, setActivityHydrated] = useState<boolean>(false);
+  const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const activityRestoredUidRef = useRef<string | null>(null);
+  const isApplyingCloudActivityRef = useRef<boolean>(false);
+  const lastSavedActivitySignatureRef = useRef<string>('');
+  const pendingRestoreDocRef = useRef<{
+    id: string;
+    type: '' | 'paper' | 'book' | 'syllabus';
+    recentIds: string[];
+  } | null>(null);
+
+  const getUserInitial = (user: FirebaseAuthUser | null): string => {
+    const raw = (user?.displayName || user?.email || 'U').trim();
+    return raw ? raw.charAt(0).toUpperCase() : 'U';
+  };
+
+  const buildCurrentActivitySnapshot = (): Omit<UserActivityCloudDoc, 'uid' | 'updatedAt'> => {
+    const activeDoc =
+      viewerPaper || selectedExamDetail || selectedBookDetail || selectedSyllabusDetail || null;
+    const lastDocId = activeDoc?.id || '';
+    const lastDocType: '' | 'paper' | 'book' | 'syllabus' = activeDoc
+      ? activeDoc.isSyllabus
+        ? 'syllabus'
+        : activeDoc.isBook
+        ? 'book'
+        : 'paper'
+      : '';
+
+    return {
+      activePage,
+      playRoute,
+      step,
+      selectedClass,
+      selectedSubject,
+      selectedCategory,
+      selectedYear,
+      homeTeacherHubOpen,
+      mohaActiveClass,
+      mohaActiveSubject,
+      mohaViewMode,
+      booksPageLevel,
+      booksPageSelectedClass,
+      syllabusPageLevel,
+      savedClass,
+      themeMode,
+      tsSchool,
+      tsTeacher,
+      tsClass,
+      tsSubject,
+      tsTopic,
+      tsSubTopic,
+      simulationsTab,
+      activeDiagramPreset,
+      lastDocId,
+      lastDocType,
+      recentPaperIds: recentPapers.map((p) => p.id).slice(0, 12),
+      mohaRecentMessages: mohaMessages
+        .filter((m) => !m.loading && m.text.trim().length > 0)
+        .slice(-12)
+        .map((m) => ({
+          role: m.role,
+          text: m.text.slice(0, 1500),
+        })),
+    };
+  };
+
+  const applyRestoredPapersFromIds = (
+    papersList: PaperRecord[],
+    docId: string,
+    docType: '' | 'paper' | 'book' | 'syllabus',
+    recentIds: string[]
+  ) => {
+    if (recentIds.length > 0 && papersList.length > 0) {
+      const matchedRecents = recentIds
+        .map((rid) => papersList.find((p) => p.id === rid))
+        .filter((p): p is PaperRecord => Boolean(p))
+        .map((p) => ({
+          id: p.id,
+          title: p.title,
+          form: p.form,
+          subject: p.subject,
+          year: p.year,
+        }));
+      if (matchedRecents.length > 0) {
+        setRecentPapers(matchedRecents);
+      }
+    }
+
+    if (docId && papersList.length > 0) {
+      const targetDoc = papersList.find((p) => p.id === docId);
+      if (targetDoc) {
+        if (docType === 'book' || targetDoc.isBook) {
+          setSelectedBookDetail(targetDoc);
+        } else if (docType === 'syllabus' || targetDoc.isSyllabus) {
+          setSelectedSyllabusDetail(targetDoc);
+        } else {
+          setSelectedExamDetail(targetDoc);
+        }
+        pendingRestoreDocRef.current = null;
+      }
+    } else {
+      pendingRestoreDocRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    void testFirestoreConnection();
+    const unsubscribe = subscribeToFirebaseAuth(async (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+
+      if (!user) {
+        activityRestoredUidRef.current = null;
+        lastSavedActivitySignatureRef.current = '';
+        pendingRestoreDocRef.current = null;
+        setActivityHydrated(false);
+        setUserMenuOpen(false);
+        return;
+      }
+
+      if (user.displayName) {
+        setUserProfile((prev) => ({
+          ...prev,
+          name:
+            !prev.name || prev.name === 'Teacher / Student' ? user.displayName || prev.name : prev.name,
+        }));
+      }
+
+      if (activityRestoredUidRef.current === user.uid) return;
+
+      const saved = await loadUserActivityFromCloud(user.uid);
+      activityRestoredUidRef.current = user.uid;
+
+      if (saved) {
+        isApplyingCloudActivityRef.current = true;
+        setSelectedClass(saved.selectedClass);
+        setSelectedSubject(saved.selectedSubject);
+        setSelectedCategory(saved.selectedCategory || 'ALL');
+        setSelectedYear(saved.selectedYear || 'ALL');
+        setStep(saved.step);
+        setHomeTeacherHubOpen(saved.homeTeacherHubOpen);
+        setMohaActiveClass(saved.mohaActiveClass);
+        setMohaActiveSubject(saved.mohaActiveSubject);
+        setMohaViewMode(saved.mohaViewMode);
+        setBooksPageLevel(saved.booksPageLevel);
+        setBooksPageSelectedClass(saved.booksPageSelectedClass || 'ALL');
+        setSyllabusPageLevel(saved.syllabusPageLevel);
+        if (saved.savedClass) {
+          setSavedClass(saved.savedClass);
+          try {
+            localStorage.setItem('savedClass', saved.savedClass);
+          } catch {
+            // ignore
+          }
+        }
+        if (saved.themeMode) {
+          selectThemeMode(saved.themeMode);
+        }
+        if (saved.tsSchool) setTsSchool(saved.tsSchool);
+        if (saved.tsTeacher) setTsTeacher(saved.tsTeacher);
+        if (saved.tsClass) setTsClass(saved.tsClass);
+        if (saved.tsSubject) setTsSubject(saved.tsSubject);
+        if (saved.tsTopic) setTsTopic(saved.tsTopic);
+        if (saved.tsSubTopic) setTsSubTopic(saved.tsSubTopic);
+        setSimulationsTab(saved.simulationsTab);
+        if (saved.activeDiagramPreset) {
+          setActiveDiagramPreset(saved.activeDiagramPreset as DiagramPreset);
+        }
+        setPlayRoute((saved.playRoute || 'hub') as PlayGameRoute);
+
+        if (saved.mohaRecentMessages.length > 0) {
+          setMohaMessages(
+            saved.mohaRecentMessages.map((m, idx) => ({
+              id: `cloud_msg_${idx}_${m.role}`,
+              role: m.role,
+              text: m.text,
+            }))
+          );
+        }
+
+        pendingRestoreDocRef.current = {
+          id: saved.lastDocId,
+          type: saved.lastDocType,
+          recentIds: saved.recentPaperIds,
+        };
+        applyRestoredPapersFromIds(
+          allPapers,
+          saved.lastDocId,
+          saved.lastDocType,
+          saved.recentPaperIds
+        );
+
+        setActivePage(saved.activePage);
+        if (saved.activePage === 'moha') {
+          setMohaOpen(true);
+        }
+
+        const { uid: _u, updatedAt: _t, ...restoredCore } = saved;
+        lastSavedActivitySignatureRef.current = JSON.stringify(restoredCore);
+
+        window.setTimeout(() => {
+          isApplyingCloudActivityRef.current = false;
+        }, 400);
+
+        const firstName = (user.displayName || user.email || 'back').split(' ')[0];
+        if (saved.activePage !== 'home' || saved.selectedClass || saved.lastDocId) {
+          showToast(`Welcome back, ${firstName}! Continuing where you left off.`);
+        }
+      }
+      setActivityHydrated(true);
+    });
+
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!pendingRestoreDocRef.current || allPapers.length === 0) return;
+    const pending = pendingRestoreDocRef.current;
+    applyRestoredPapersFromIds(allPapers, pending.id, pending.type, pending.recentIds);
+  }, [allPapers]);
+
+  // Automatically record signed-in user activity (debounced to stay lightweight and quota-efficient)
+  useEffect(() => {
+    if (
+      !authReady ||
+      !authUser ||
+      !activityHydrated ||
+      activityRestoredUidRef.current !== authUser.uid ||
+      isApplyingCloudActivityRef.current
+    ) {
+      return;
+    }
+
+    const snapshot = buildCurrentActivitySnapshot();
+    const signature = JSON.stringify(snapshot);
+    if (signature === lastSavedActivitySignatureRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastSavedActivitySignatureRef.current = signature;
+      void saveUserActivityToCloud(authUser.uid, snapshot);
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    authReady,
+    authUser,
+    activityHydrated,
+    activePage,
+    playRoute,
+    step,
+    selectedClass,
+    selectedSubject,
+    selectedCategory,
+    selectedYear,
+    homeTeacherHubOpen,
+    mohaActiveClass,
+    mohaActiveSubject,
+    mohaViewMode,
+    booksPageLevel,
+    booksPageSelectedClass,
+    syllabusPageLevel,
+    savedClass,
+    themeMode,
+    tsSchool,
+    tsTeacher,
+    tsClass,
+    tsSubject,
+    tsTopic,
+    tsSubTopic,
+    simulationsTab,
+    activeDiagramPreset,
+    selectedExamDetail,
+    selectedBookDetail,
+    selectedSyllabusDetail,
+    viewerPaper,
+    recentPapers,
+    mohaMessages,
+  ]);
+
+  // Close initial-letter account dropdown on outside click
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [userMenuOpen]);
+
+  const handleUserSignIn = async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      const signedIn = await signInWithGoogle();
+      if (signedIn) {
+        const firstName = (signedIn.displayName || signedIn.email || 'User').split(' ')[0];
+        showToast(`Signed in as ${firstName}`);
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        showToast('Could not complete sign in. Please try again.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleUserSignOut = async () => {
+    setUserMenuOpen(false);
+    if (authUser) {
+      const latestSnapshot = buildCurrentActivitySnapshot();
+      await saveUserActivityToCloud(authUser.uid, latestSnapshot);
+    }
+    try {
+      await signOutFirebase();
+      showToast('Signed out. Your progress is saved.');
+    } catch {
+      showToast('Could not sign out right now.');
+    }
+  };
 
   function buildPublicChallengeLink(
     challengeId: string,
@@ -5000,22 +5341,11 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Quick Actions (PWA, Legal & Policies Hub, Theme Switcher) */}
+          {/* Zone 3: Quick Actions (PWA, Theme Switcher, Top-Right Sign In / Initial Avatar) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="hidden sm:block">
               <PWAInstallButton />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setLegalModalType('privacy')}
-              aria-label="Privacy Policy, Terms & Official Info"
-              title="Privacy Policy, Terms, Disclaimer & Contact Info"
-              className="h-8 sm:h-9 px-2.5 rounded-xl elimika-glass-card flex items-center gap-1.5 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span className="hidden sm:inline">Policies &amp; Info</span>
-            </button>
 
             <button
               type="button"
@@ -5030,6 +5360,51 @@ export default function App() {
                 <Moon className="w-4 h-4 fill-[#0A1E5E]" />
               )}
             </button>
+
+            {authUser ? (
+              <div ref={userMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-label={`Account (${authUser.displayName || authUser.email || 'Signed in'})`}
+                  title={authUser.displayName || authUser.email || 'Account'}
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-black text-sm flex items-center justify-center shadow-xs cursor-pointer transition-transform duration-150 hover:scale-105 active:scale-95 select-none"
+                >
+                  {getUserInitial(authUser)}
+                </button>
+                {userMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-2xl elimika-glass-panel border border-slate-200/80 dark:border-slate-700/80 shadow-xl p-3 z-50 space-y-2.5">
+                    <div className="min-w-0 border-b border-slate-200/70 dark:border-slate-700/70 pb-2">
+                      <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                        {authUser.displayName || 'Elimika User'}
+                      </div>
+                      {authUser.email && (
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                          {authUser.email}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleUserSignOut}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/50 text-slate-700 hover:text-rose-600 dark:text-slate-200 dark:hover:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={handleUserSignIn}
+                className="h-8 sm:h-9 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer transition-all duration-150 shadow-2xs flex items-center justify-center disabled:opacity-60 whitespace-nowrap"
+              >
+                {authBusy ? '...' : 'Sign In'}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -5041,7 +5416,7 @@ export default function App() {
       {activePage === 'home' && (
         <div
           key="view-home-library"
-          className="relative z-10 flex-grow overflow-hidden bg-transparent pb-24"
+          className="relative z-10 flex-grow overflow-hidden bg-transparent pb-4"
         >
           <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-4">
             {/* ==================== CLEAN COLORLESS GLASS HERO BANNER (NO 3D MATH / PLAY GAME BUTTONS) ==================== */}
@@ -6865,7 +7240,7 @@ export default function App() {
                     Schemes of Work (2027)
                   </h1>
                   <p className="text-[11px] font-medium text-slate-500">
-                    Official TIE 12-Column Teaching Plans · MS Word (.doc) &amp; PDF Download
+                    Official TIE 12-Column Teaching Plans · MS Word (.doc) &amp; Excel (.xlsx) Download
                   </p>
                 </div>
               </div>
@@ -7513,7 +7888,7 @@ export default function App() {
                               </div>
                               <div
                                 className="w-full overflow-x-auto"
-                                dangerouslySetInnerHTML={{ __html: diagramSpec.svgHtml }}
+                                dangerouslySetInnerHTML={{ __html: sanitizeUntrustedHtml(diagramSpec.svgHtml) }}
                               />
                               {diagramSpec.caption && (
                                 <p className="text-[11px] text-slate-500 text-center font-medium">
@@ -8318,53 +8693,35 @@ export default function App() {
             {legalModalType === 'privacy' && (
               <div className="space-y-3">
                 <p>
-                  <strong>Effective Date:</strong> January 1, 2026 · <strong>Publisher ID:</strong>{' '}
-                  <code>ca-pub-7814843623545511</code>
+                  <strong>Elimika Tanzania</strong> respects your privacy. We keep things simple and transparent:
                 </p>
                 <p>
-                  At <strong>Elimika Tanzania</strong> (<code>https://elimika.online</code>), we respect and protect the privacy of all students, teachers, and parents using our educational platform. This Privacy Policy explains how information is handled when you browse Past Papers, TIE Books, Official Syllabuses, and Teacher Tools.
+                  <strong>1. Sign-In &amp; Saved Progress:</strong> When you sign in, we use your name initial for your account badge and save your study or teaching activity (pages visited, selected class, subjects, and recent documents) privately to your account so you can continue right where you left off.
                 </p>
-                <h3 className="font-bold text-slate-900">1. Google AdSense &amp; DoubleClick DART Cookie Disclosure</h3>
                 <p>
-                  Third-party vendors, including <strong>Google (Google AdSense)</strong>, use cookies (such as the DoubleClick DART cookie) to serve ads based on a user&apos;s prior visits to <code>https://elimika.online</code> or other websites on the internet. Google&apos;s use of advertising cookies enables it and its partners to serve relevant educational and general ads to our users based on their visit to Elimika Tanzania and/or other sites on the Internet. Users may opt out of personalized advertising at any time by visiting{' '}
+                  <strong>2. Cookies &amp; Ads:</strong> We use browser storage for your theme and study settings. Third-party ad services like Google AdSense may use cookies to show relevant ads. You can manage ad preferences in{' '}
                   <a
                     href="https://www.google.com/settings/ads"
                     target="_blank"
                     rel="noreferrer"
                     className="text-blue-600 underline font-semibold"
                   >
-                    Google Ads Settings (https://www.google.com/settings/ads)
-                  </a>{' '}
-                  or{' '}
-                  <a
-                    href="https://www.aboutads.info/choices/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-600 underline font-semibold"
-                  >
-                    www.aboutads.info
+                    Google Ads Settings
                   </a>
                   .
                 </p>
-                <h3 className="font-bold text-slate-900">2. Information Stored Locally</h3>
                 <p>
-                  Elimika uses your browser&apos;s <code>localStorage</code> to save your preferred theme mode (Light Mode, Dark Mode, or System Default), preferred class level, quiz progress, and offline print basket. This data stays on your device and can be cleared by you at any time.
-                </p>
-                <h3 className="font-bold text-slate-900">3. Educational Resources &amp; Student Safety</h3>
-                <p>
-                  Our library links to publicly accessible educational PDFs for curriculum study and revision. We do not knowingly collect personal financial or sensitive data from students, and we never sell, rent, or trade user data to third parties.
+                  <strong>3. No Selling of Data:</strong> We never sell, rent, or trade your personal information to anyone.
                 </p>
                 <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-500">
-                    Direct standalone URL for Google Play Store &amp; AdSense:
-                  </span>
+                  <span className="text-slate-500">Full standalone policy:</span>
                   <a
                     href="/privacy.html"
                     target="_blank"
                     rel="noreferrer"
                     className="font-bold text-blue-600 hover:text-blue-700 underline"
                   >
-                    https://www.elimika.online/privacy.html ↗
+                    elimika.online/privacy.html ↗
                   </a>
                 </div>
               </div>
@@ -9465,6 +9822,7 @@ export default function App() {
                       <a
                         href="/elimika-tanzania-website.html?v=20261110"
                         download="index.html"
+                        rel="nofollow"
                         className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs inline-flex items-center gap-1.5 shadow-sm"
                       >
                         <span>⬇️ Download Updated index.html</span>
@@ -9488,7 +9846,7 @@ export default function App() {
                       <a
                         href="/elimika-tanzania-website.html?v=20261110"
                         target="_blank"
-                        rel="noreferrer"
+                        rel="nofollow noreferrer"
                         className="px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs inline-flex items-center gap-1"
                       >
                         <span>↗ View Raw Website File</span>
@@ -9683,7 +10041,28 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom footer removed from Home & content flow — all Privacy Policy, Terms, Disclaimer, About & Contact links now reside in the Top Navigation "Policies & Info" modal */}
+      {/* SIMPLE FOOTER AT THE BOTTOM: HELP & PRIVACY POLICY */}
+      {activePage !== 'moha' && activePage !== 'game' && (
+        <footer className="relative z-10 w-full max-w-3xl mx-auto px-4 pt-2 pb-24 lg:pb-8 text-center print:hidden">
+          <div className="flex items-center justify-center gap-4 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => setLegalModalType('about')}
+              className="hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-2 cursor-pointer"
+            >
+              Help
+            </button>
+            <span aria-hidden="true">&middot;</span>
+            <button
+              type="button"
+              onClick={() => setLegalModalType('privacy')}
+              className="hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-2 cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+          </div>
+        </footer>
+      )}
 
       {/* GLOBAL TEXTBOOK UPLOAD & PERSISTENT NON-REPEATING QUESTION BANK MODAL */}
       {textbookExtractorModalOpen && (

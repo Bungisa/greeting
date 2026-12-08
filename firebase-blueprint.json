@@ -130,7 +130,6 @@
         "abstractConcept": { "type": "string", "description": "Description of the abstract concept and what 3D interaction would help students understand faster", "maxLength": 1500 },
         "teacherName": { "type": "string", "description": "Teacher name", "maxLength": 120 },
         "schoolName": { "type": "string", "description": "School or institution name", "maxLength": 160 },
-        "contactInfo": { "type": "string", "description": "Optional phone or email contact", "maxLength": 160 },
         "upvotes": { "type": "number", "description": "Community teacher upvote count" },
         "status": { "type": "string", "enum": ["suggested", "planned", "in_progress", "built"], "description": "Implementation status" },
         "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 60 }
@@ -147,6 +146,91 @@
         "status",
         "createdAt"
       ]
+    },
+    "TeacherSimulationContact": {
+      "title": "TeacherSimulationContact",
+      "description": "Private admin-only teacher contact information submitted alongside a 3D simulation suggestion.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Matching suggestion identifier", "maxLength": 150, "pattern": "^[a-zA-Z0-9_.-]+$" },
+        "teacherName": { "type": "string", "description": "Teacher name", "maxLength": 120 },
+        "contactInfo": { "type": "string", "description": "Private phone or email contact readable only by admins", "maxLength": 160 },
+        "createdAt": { "type": "string", "description": "ISO creation timestamp", "maxLength": 60 }
+      },
+      "required": ["id", "teacherName", "contactInfo", "createdAt"]
+    },
+    "UserActivity": {
+      "title": "UserActivity",
+      "description": "Per-user recorded learning and teaching activity state so signed-in users resume exactly where they left off across sessions and devices.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the owner", "maxLength": 128, "pattern": "^[a-zA-Z0-9_.-]+$" },
+        "activePage": {
+          "type": "string",
+          "enum": ["home", "papers", "books", "syllabus", "schemes", "lesson_plans", "daily_quiz", "virtual_lab", "moha", "game"],
+          "description": "Last active section/page"
+        },
+        "playRoute": { "type": "string", "description": "Last active game route in Elimika Play", "maxLength": 60 },
+        "step": { "type": "number", "description": "Last Past Papers step (1, 2, or 3)" },
+        "selectedClass": { "type": "string", "description": "Selected class level", "maxLength": 60 },
+        "selectedSubject": { "type": "string", "description": "Selected subject", "maxLength": 120 },
+        "selectedCategory": { "type": "string", "description": "Selected category filter", "maxLength": 60 },
+        "selectedYear": { "type": "string", "description": "Selected year filter", "maxLength": 20 },
+        "homeTeacherHubOpen": { "type": "boolean", "description": "Whether Teacher Studio Hub was open on Home" },
+        "mohaActiveClass": { "type": "string", "description": "Active class in Moha AI / Quiz / Simulations", "maxLength": 60 },
+        "mohaActiveSubject": { "type": "string", "description": "Active subject in Moha AI / Quiz / Simulations", "maxLength": 120 },
+        "mohaViewMode": { "type": "string", "enum": ["chat", "studio", "quiz", "diagram"], "description": "Active view inside Moha AI" },
+        "booksPageLevel": { "type": "string", "enum": ["ALL", "Primary", "Secondary", "Advanced"], "description": "TIE Books level filter" },
+        "booksPageSelectedClass": { "type": "string", "description": "TIE Books class filter", "maxLength": 60 },
+        "syllabusPageLevel": { "type": "string", "enum": ["ALL", "Primary", "Secondary", "Advanced"], "description": "Syllabus level filter" },
+        "savedClass": { "type": "string", "description": "Saved default class", "maxLength": 60 },
+        "themeMode": { "type": "string", "enum": ["light", "dark", "system"], "description": "Preferred UI theme mode" },
+        "tsSchool": { "type": "string", "description": "Saved school name for teacher tools", "maxLength": 120 },
+        "tsTeacher": { "type": "string", "description": "Saved teacher name for teacher tools", "maxLength": 120 },
+        "tsClass": { "type": "string", "description": "Saved teacher tool class", "maxLength": 60 },
+        "tsSubject": { "type": "string", "description": "Saved teacher tool subject", "maxLength": 120 },
+        "tsTopic": { "type": "string", "description": "Saved teacher tool topic", "maxLength": 200 },
+        "tsSubTopic": { "type": "string", "description": "Saved teacher tool subtopic", "maxLength": 200 },
+        "simulationsTab": { "type": "string", "enum": ["diagrams", "labs"], "description": "Last active simulations tab" },
+        "activeDiagramPreset": { "type": "string", "description": "Last active interactive diagram preset", "maxLength": 60 },
+        "lastDocId": { "type": "string", "description": "Last viewed paper, book, or syllabus ID", "maxLength": 150 },
+        "lastDocType": { "type": "string", "enum": ["", "paper", "book", "syllabus"], "description": "Last viewed document type" },
+        "recentPaperIds": { "type": "array", "description": "Up to 12 most recently opened document IDs" },
+        "mohaRecentMessages": { "type": "array", "description": "Up to 12 most recent Moha AI chat messages" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last recorded activity", "maxLength": 60 }
+      },
+      "required": [
+        "uid",
+        "activePage",
+        "playRoute",
+        "step",
+        "selectedClass",
+        "selectedSubject",
+        "selectedCategory",
+        "selectedYear",
+        "homeTeacherHubOpen",
+        "mohaActiveClass",
+        "mohaActiveSubject",
+        "mohaViewMode",
+        "booksPageLevel",
+        "booksPageSelectedClass",
+        "syllabusPageLevel",
+        "savedClass",
+        "themeMode",
+        "tsSchool",
+        "tsTeacher",
+        "tsClass",
+        "tsSubject",
+        "tsTopic",
+        "tsSubTopic",
+        "simulationsTab",
+        "activeDiagramPreset",
+        "lastDocId",
+        "lastDocType",
+        "recentPaperIds",
+        "mohaRecentMessages",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -156,7 +240,7 @@
     },
     "/mockExams/{attemptId}": {
       "schema": { "$ref": "#/entities/MockExamAttempt" },
-      "description": "Student mock exam results. Readable by authenticated users for national ranking, writable by the owner student or admin."
+      "description": "Student mock exam results. Readable by owner student, teachers, or admin; writable by the owner student or admin."
     },
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
@@ -164,7 +248,11 @@
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user profile and role document. Readable and writable only by the owner or admin."
+      "description": "Private user profile and role document. Readable and writable only by the owner or admin; non-admins can only create student accounts."
+    },
+    "/userActivity/{userId}": {
+      "schema": { "$ref": "#/entities/UserActivity" },
+      "description": "Private owner-only recorded user activity state so users resume exactly where they left off when signing in."
     },
     "/wrongWayRooms/{roomId}": {
       "schema": { "$ref": "#/entities/WrongWayLiveRoom" },
@@ -172,7 +260,11 @@
     },
     "/simulationSuggestions/{suggestionId}": {
       "schema": { "$ref": "#/entities/TeacherSimulationSuggestion" },
-      "description": "Teacher-submitted missing 3D simulation suggestions and community teacher upvotes."
+      "description": "Publicly readable teacher-submitted missing 3D simulation suggestions and community teacher upvotes (PII excluded)."
+    },
+    "/simulationSuggestionContacts/{suggestionId}": {
+      "schema": { "$ref": "#/entities/TeacherSimulationContact" },
+      "description": "Private write-only teacher contact details for simulation suggestions, readable and manageable strictly by admins."
     }
   }
 }

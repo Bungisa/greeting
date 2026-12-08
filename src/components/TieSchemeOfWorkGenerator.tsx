@@ -7,6 +7,7 @@ import {
   TieSubjectKey,
   mapElimikaContextToTie,
 } from '../data/tieSchemeSyllabi2027';
+import { generateGenuineSchemeXlsxBytes } from '../utils/tieExcelTools';
 
 type RevisionMode = 'auto4' | 'auto8' | 'natural';
 
@@ -148,11 +149,21 @@ function buildRawScheduleRows(
 ): ScheduleItem[] {
   const totalWeekSlots = cal.filter((c) => c.type === 'week').length;
   const minRevWeeks = revMode === 'auto8' ? 8 : revMode === 'auto4' ? 4 : 0;
-  const maxTeachingWeeks = Math.max(10, totalWeekSlots - minRevWeeks);
+  const rawTotalPeriods = activities.reduce((s, a) => s + a.periods, 0);
+
+  // Determine how many weeks are used for syllabus teaching vs. end-of-year revision
+  const naturalWeeks = Math.min(
+    totalWeekSlots,
+    Math.max(activities.length, Math.round(rawTotalPeriods / ppw))
+  );
+  const targetTeachingWeeks =
+    revMode === 'natural'
+      ? Math.min(totalWeekSlots, naturalWeeks)
+      : Math.max(activities.length, totalWeekSlots - minRevWeeks);
+  const maxTeachingWeeks = Math.min(totalWeekSlots, Math.max(activities.length, targetTeachingWeeks));
   const maxTeachingPeriods = maxTeachingWeeks * ppw;
 
-  // Clone activities and scale periods proportionally ONLY if total exceeds maxTeachingPeriods
-  const rawTotalPeriods = activities.reduce((s, a) => s + a.periods, 0);
+  // Clone activities and scale periods proportionally if total exceeds maxTeachingPeriods
   const workingActs = activities.map((a, idx) => {
     let effPeriods = a.periods;
     if (rawTotalPeriods > maxTeachingPeriods) {
@@ -161,173 +172,295 @@ function buildRawScheduleRows(
     return { ...a, effPeriods, actId: idx };
   });
 
-  const rawItems: ScheduleItem[] = [];
-  let qPtr = 0;
-  let rem = workingActs.length ? workingActs[0].effPeriods : 0;
-  let cIdx = 0;
+  // 1. Parse calendar into contiguous segments of 'week' slots separated by 'banner' slots
+  type CalSegment =
+    | { kind: 'banner'; text: string }
+    | { kind: 'weeks'; weeks: { month: string; week: number }[] };
 
-  while (cIdx < cal.length && qPtr < workingActs.length) {
-    const slot = cal[cIdx];
+  const calSegments: CalSegment[] = [];
+  for (const slot of cal) {
     if (slot.type === 'banner') {
-      rawItems.push({ type: 'banner', text: slot.text });
-      cIdx++;
-      continue;
-    }
-
-    const act = workingActs[qPtr];
-    const monthName = slot.month;
-    const weeks: number[] = [];
-    let alloc = 0;
-
-    while (
-      cIdx < cal.length &&
-      cal[cIdx].type === 'week' &&
-      (cal[cIdx] as { type: 'week'; month: string; week: number }).month === monthName &&
-      rem > 0
-    ) {
-      const weekSlot = cal[cIdx] as { type: 'week'; month: string; week: number };
-      weeks.push(weekSlot.week);
-      const take = Math.min(ppw, rem);
-      alloc += take;
-      rem -= take;
-      cIdx++;
-    }
-
-    const weekText =
-      weeks.length > 1 ? `${weeks[0]}&${weeks[weeks.length - 1]}` : `${weeks[0]}`;
-
-    rawItems.push({
-      type: 'data',
-      isRevision: false,
-      actId: act.actId,
-      mainComp: act.mainComp,
-      specComp: act.specComp,
-      mainAct: act.mainAct,
-      specActsArray: act.specActs,
-      specAct: '',
-      month: monthName,
-      week: weekText,
-      periods: alloc,
-      methods: act.methods,
-      resources: act.resources,
-      assessment: act.assessment,
-      ref: activeBook,
-      remarks: '',
-      _spans: {
-        mainComp: 1,
-        specComp: 1,
-        mainAct: 1,
-        specAct: 1,
-        month: 1,
-        methods: 1,
-        resources: 1,
-        assessment: 1,
-        ref: 1,
-      },
-    });
-
-    if (rem <= 0) {
-      qPtr++;
-      if (qPtr < workingActs.length) rem = workingActs[qPtr].effPeriods;
+      calSegments.push({ kind: 'banner', text: slot.text });
+    } else {
+      const last = calSegments[calSegments.length - 1];
+      if (last && last.kind === 'weeks') {
+        last.weeks.push({ month: slot.month, week: slot.week });
+      } else {
+        calSegments.push({ kind: 'weeks', weeks: [{ month: slot.month, week: slot.week }] });
+      }
     }
   }
 
-  // Fill ALL remaining calendar weeks before the final Annual Exam banner with structured Exam Revision!
-  let revPhase = 1;
-  while (cIdx < cal.length) {
-    const slot = cal[cIdx];
-    if (slot.type === 'banner') {
-      rawItems.push({ type: 'banner', text: slot.text });
-      cIdx++;
-      continue;
-    }
+  const weekBlocks = calSegments.filter(
+    (s): s is { kind: 'weeks'; weeks: { month: string; week: number }[] } => s.kind === 'weeks'
+  );
 
-    const monthName = slot.month;
-    const weeks: number[] = [];
-    let alloc = 0;
+  // 2. Split each weekBlock into teachingWeeks (up to maxTeachingWeeks cumulative) and revisionWeeks
+  let remTeachingBudget = maxTeachingWeeks;
+  const blockTeachingWeeks: { month: string; week: number }[][] = [];
+  const blockRevisionWeeks: { month: string; week: number }[][] = [];
 
-    while (
-      cIdx < cal.length &&
-      cal[cIdx].type === 'week' &&
-      (cal[cIdx] as { type: 'week'; month: string; week: number }).month === monthName
-    ) {
-      const weekSlot = cal[cIdx] as { type: 'week'; month: string; week: number };
-      weeks.push(weekSlot.week);
-      alloc += ppw;
-      cIdx++;
-    }
-
-    const weekText =
-      weeks.length > 1 ? `${weeks[0]}&${weeks[weeks.length - 1]}` : `${weeks[0]}`;
-    const isMonth1 = revPhase === 1;
-
-    rawItems.push({
-      type: 'data',
-      isRevision: true,
-      actId: `rev_${revPhase}`,
-      mainComp: `Comprehensive Revision & Examination Preparation (${subj})`,
-      specComp: isMonth1
-        ? `Consolidate mastery of Term I & Term II competences in ${subj}`
-        : `Demonstrate examination readiness through NECTA/TIE past papers and timed mock drills`,
-      mainAct: isMonth1
-        ? `(a) Review core concepts, theories, practical skills, and challenging topics across the ${formKey} syllabus`
-        : `(b) Solve past examination papers, conduct timed assessment drills, and review marking schemes`,
-      specActsArray: [
-        isMonth1
-          ? `i. Guide students in groups to review key syllabus competences, summarise main concepts, and resolve difficult questions.`
-          : `i. Administer timed past examination papers, guide peer/teacher marking scheme discussions, and provide targeted remediation.`,
-      ],
-      specAct: '',
-      month: monthName,
-      week: weekText,
-      periods: alloc,
-      methods: 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
-      resources: `${subj} Past Examination Papers, Marking Schemes, TIE Student's Book (${formKey}), Summary Charts`,
-      assessment: 'Timed Revision Tests, Past Paper Drills, Mock/Annual Exam Practice',
-      ref: activeBook,
-      remarks: '',
-      _spans: {
-        mainComp: 1,
-        specComp: 1,
-        mainAct: 1,
-        specAct: 1,
-        month: 1,
-        methods: 1,
-        resources: 1,
-        assessment: 1,
-        ref: 1,
-      },
-    });
-    revPhase++;
+  for (const blk of weekBlocks) {
+    const tCount = Math.max(0, Math.min(blk.weeks.length, remTeachingBudget));
+    blockTeachingWeeks.push(blk.weeks.slice(0, tCount));
+    blockRevisionWeeks.push(blk.weeks.slice(tCount));
+    remTeachingBudget -= tCount;
   }
 
-  // Distribute specific sub-activities across rows belonging to the same atomic activity
-  const rowsByAct: Record<string, ScheduleDataRow[]> = {};
-  rawItems.forEach((item) => {
-    if (item.type === 'data') {
-      const id = String(item.actId);
-      if (!rowsByAct[id]) rowsByAct[id] = [];
-      rowsByAct[id].push(item);
-    }
+  // Ensure no active teaching block has more weeks than remaining activities or 0 activities when it has weeks
+  const activeBlockIndices: number[] = [];
+  blockTeachingWeeks.forEach((tw, idx) => {
+    if (tw.length > 0) activeBlockIndices.push(idx);
   });
 
-  Object.values(rowsByAct).forEach((rows) => {
-    const lines = rows[0].specActsArray;
-    const numRows = rows.length;
-    if (numRows === 1) {
-      rows[0].specAct = lines.join('\n');
-    } else {
-      rows.forEach((r, idx) => {
-        if (lines.length >= numRows) {
-          const start = Math.floor((idx * lines.length) / numRows);
-          const end = Math.floor(((idx + 1) * lines.length) / numRows);
-          r.specAct = lines.slice(start, Math.max(start + 1, end)).join('\n');
-        } else {
-          r.specAct = lines[idx] || lines[lines.length - 1];
+  // 3. Partition workingActs across activeBlockIndices so NO activity ever crosses a break banner
+  const numActs = workingActs.length;
+  const numSegs = activeBlockIndices.length;
+  const segActRanges: [number, number][] = [];
+
+  if (numSegs > 0 && numActs > 0) {
+    const segWeekCounts = activeBlockIndices.map((bIdx) => blockTeachingWeeks[bIdx].length);
+    const totalTeachW = segWeekCounts.reduce((a, b) => a + b, 0);
+    const totalEffP = workingActs.reduce((s, a) => s + a.effPeriods, 0);
+
+    // Prefix sums of effPeriods
+    const prefixP = new Array<number>(numActs + 1).fill(0);
+    for (let i = 0; i < numActs; i++) {
+      prefixP[i + 1] = prefixP[i] + workingActs[i].effPeriods;
+    }
+
+    // Dynamic programming: dp[s][i] = min cost to partition first i activities across first s segments
+    const INF = 1e15;
+    const dp: number[][] = Array.from({ length: numSegs + 1 }, () =>
+      new Array<number>(numActs + 1).fill(INF)
+    );
+    const parent: number[][] = Array.from({ length: numSegs + 1 }, () =>
+      new Array<number>(numActs + 1).fill(-1)
+    );
+    dp[0][0] = 0;
+
+    for (let s = 1; s <= numSegs; s++) {
+      const wCount = segWeekCounts[s - 1];
+      const targetShare = wCount / totalTeachW;
+      for (let i = s; i <= numActs; i++) {
+        // Segment s-1 receives activities [k .. i-1], count = i - k
+        // Every activity in the segment needs at least 1 week, so 1 <= i - k <= wCount (unless numActs < totalSegs)
+        const maxActsInSeg = Math.max(1, wCount);
+        const minK = Math.max(s - 1, i - maxActsInSeg);
+        for (let k = minK; k <= i - 1; k++) {
+          if (dp[s - 1][k] >= INF) continue;
+          const segP = prefixP[i] - prefixP[k];
+          const actualShare = totalEffP > 0 ? segP / totalEffP : targetShare;
+          const diff = actualShare - targetShare;
+          let cost = diff * diff * 100;
+
+          // Prefer placing break banners between different Specific Competences (Topics)
+          if (i < numActs && workingActs[i - 1].specComp === workingActs[i].specComp) {
+            cost += 0.35;
+          }
+
+          const totalCost = dp[s - 1][k] + cost;
+          if (totalCost < dp[s][i]) {
+            dp[s][i] = totalCost;
+            parent[s][i] = k;
+          }
         }
+      }
+    }
+
+    // Fallback greedy partition if DP state was unreachable (e.g., very few activities)
+    if (dp[numSegs][numActs] >= INF) {
+      let cursor = 0;
+      for (let s = 0; s < numSegs; s++) {
+        const remSegs = numSegs - s;
+        const remActs = numActs - cursor;
+        const take = s === numSegs - 1 ? remActs : Math.max(1, Math.round(remActs / remSegs));
+        segActRanges.push([cursor, cursor + take]);
+        cursor += take;
+      }
+    } else {
+      let currI = numActs;
+      const revRanges: [number, number][] = [];
+      for (let s = numSegs; s >= 1; s--) {
+        const prevK = parent[s][currI];
+        revRanges.push([prevK, currI]);
+        currI = prevK;
+      }
+      revRanges.reverse().forEach((r) => segActRanges.push(r));
+    }
+  }
+
+  // Helper to allocate integer week counts >= 1 to each activity in a segment summing to segWeeks.length
+  const allocateWeeksToSegmentActivities = (
+    segActs: typeof workingActs,
+    totalW: number
+  ): number[] => {
+    const k = segActs.length;
+    if (k === 0) return [];
+    if (totalW <= k) {
+      return segActs.map((_, idx) => (idx < totalW ? 1 : 0));
+    }
+    const counts = new Array<number>(k).fill(1);
+    const remW = totalW - k;
+    const sumP = segActs.reduce((s, a) => s + a.effPeriods, 0);
+
+    const exactExtra = segActs.map((a) => (sumP > 0 ? (a.effPeriods / sumP) * remW : remW / k));
+    const floorExtra = exactExtra.map((v) => Math.floor(v));
+    let usedExtra = 0;
+    for (let i = 0; i < k; i++) {
+      counts[i] += floorExtra[i];
+      usedExtra += floorExtra[i];
+    }
+    const remainders = exactExtra
+      .map((v, i) => ({ i, rem: v - floorExtra[i] }))
+      .sort((a, b) => b.rem - a.rem);
+    for (let r = 0; r < remW - usedExtra; r++) {
+      counts[remainders[r].i] += 1;
+    }
+    return counts;
+  };
+
+  // 4. Emit schedule items segment by segment
+  const rawItems: ScheduleItem[] = [];
+  let activeSegPtr = 0;
+  let blockIdx = 0;
+  let revPhase = 1;
+
+  for (const seg of calSegments) {
+    if (seg.kind === 'banner') {
+      rawItems.push({ type: 'banner', text: seg.text });
+      continue;
+    }
+
+    const teachWeeks = blockTeachingWeeks[blockIdx] || [];
+    const revWeeks = blockRevisionWeeks[blockIdx] || [];
+
+    if (teachWeeks.length > 0 && activeSegPtr < segActRanges.length) {
+      const [startAct, endAct] = segActRanges[activeSegPtr];
+      activeSegPtr++;
+      const segActs = workingActs.slice(startAct, endAct);
+      const actWeekCounts = allocateWeeksToSegmentActivities(segActs, teachWeeks.length);
+
+      let wCursor = 0;
+      segActs.forEach((act, localIdx) => {
+        const wTake = actWeekCounts[localIdx];
+        if (wTake <= 0) return;
+        const assignedWeeks = teachWeeks.slice(wCursor, wCursor + wTake);
+        wCursor += wTake;
+
+        // Group assignedWeeks by contiguous month inside this segment
+        const monthGroups: { month: string; weeks: number[] }[] = [];
+        for (const wSlot of assignedWeeks) {
+          const lastGrp = monthGroups[monthGroups.length - 1];
+          if (lastGrp && lastGrp.month === wSlot.month) {
+            lastGrp.weeks.push(wSlot.week);
+          } else {
+            monthGroups.push({ month: wSlot.month, weeks: [wSlot.week] });
+          }
+        }
+
+        monthGroups.forEach((grp) => {
+          const weekText =
+            grp.weeks.length > 1
+              ? `${grp.weeks[0]}&${grp.weeks[grp.weeks.length - 1]}`
+              : `${grp.weeks[0]}`;
+          const rowPeriods = grp.weeks.length * ppw;
+
+          rawItems.push({
+            type: 'data',
+            isRevision: false,
+            actId: act.actId,
+            mainComp: act.mainComp,
+            specComp: act.specComp,
+            mainAct: act.mainAct,
+            specActsArray: act.specActs,
+            // Set identical full specAct string so multi-month rows of the same activity merge into 1 cell!
+            specAct: act.specActs.join('\n'),
+            month: grp.month,
+            week: weekText,
+            periods: rowPeriods,
+            methods: act.methods,
+            resources: act.resources,
+            assessment: act.assessment,
+            ref: activeBook,
+            remarks: '',
+            _spans: {
+              mainComp: 1,
+              specComp: 1,
+              mainAct: 1,
+              specAct: 1,
+              month: 1,
+              methods: 1,
+              resources: 1,
+              assessment: 1,
+              ref: 1,
+            },
+          });
+        });
       });
     }
-  });
+
+    // Emit structured Exam Revision rows for any revision weeks in this block
+    if (revWeeks.length > 0) {
+      const revMonthGroups: { month: string; weeks: number[] }[] = [];
+      for (const wSlot of revWeeks) {
+        const lastGrp = revMonthGroups[revMonthGroups.length - 1];
+        if (lastGrp && lastGrp.month === wSlot.month) {
+          lastGrp.weeks.push(wSlot.week);
+        } else {
+          revMonthGroups.push({ month: wSlot.month, weeks: [wSlot.week] });
+        }
+      }
+
+      for (const grp of revMonthGroups) {
+        const weekText =
+          grp.weeks.length > 1
+            ? `${grp.weeks[0]}&${grp.weeks[grp.weeks.length - 1]}`
+            : `${grp.weeks[0]}`;
+        const isPhase1 = revPhase === 1;
+        const specText = isPhase1
+          ? `i. Guide students in groups to review key syllabus competences, summarise main concepts, and resolve difficult questions.`
+          : `i. Administer timed past examination papers, guide peer/teacher marking scheme discussions, and provide targeted remediation.`;
+
+        rawItems.push({
+          type: 'data',
+          isRevision: true,
+          actId: `rev_${revPhase}`,
+          mainComp: `Comprehensive Revision & Examination Preparation (${subj})`,
+          specComp: isPhase1
+            ? `Consolidate mastery of Term I & Term II competences in ${subj}`
+            : `Demonstrate examination readiness through NECTA/TIE past papers and timed mock drills`,
+          mainAct: isPhase1
+            ? `(a) Review core concepts, theories, practical skills, and challenging topics across the ${formKey} syllabus`
+            : `(b) Solve past examination papers, conduct timed assessment drills, and review marking schemes`,
+          specActsArray: [specText],
+          specAct: specText,
+          month: grp.month,
+          week: weekText,
+          periods: grp.weeks.length * ppw,
+          methods: 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
+          resources: `${subj} Past Examination Papers, Marking Schemes, TIE Student's Book (${formKey}), Summary Charts`,
+          assessment: 'Timed Revision Tests, Past Paper Drills, Mock/Annual Exam Practice',
+          ref: activeBook,
+          remarks: '',
+          _spans: {
+            mainComp: 1,
+            specComp: 1,
+            mainAct: 1,
+            specAct: 1,
+            month: 1,
+            methods: 1,
+            resources: 1,
+            assessment: 1,
+            ref: 1,
+          },
+        });
+        revPhase++;
+      }
+    }
+
+    blockIdx++;
+  }
 
   return rawItems;
 }
@@ -423,18 +556,6 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   const [currentActivities, setCurrentActivities] = useState<TieAtomicActivity[]>(() =>
     currentSyllabus.activities.map((a) => ({ ...a, specActs: [...a.specActs] }))
   );
-  const [mobileControlsOpen, setMobileControlsOpen] = useState<boolean>(true);
-
-  useEffect(() => {
-    const cleanAfterPrint = () => {
-      document.body.classList.remove('tie-scheme-print-mode');
-    };
-    window.addEventListener('afterprint', cleanAfterPrint);
-    return () => {
-      window.removeEventListener('afterprint', cleanAfterPrint);
-      document.body.classList.remove('tie-scheme-print-mode');
-    };
-  }, []);
 
   const loadSyllabusData = (nextSubj: TieSubjectKey, nextForm: TieFormKey) => {
     const forms = Object.keys(ALL_SYLLABI[nextSubj]) as TieFormKey[];
@@ -448,6 +569,17 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     setCurrentActivities(data.activities.map((a) => ({ ...a, specActs: [...a.specActs] })));
   };
 
+  useEffect(() => {
+    const cleanAfterPrint = () => {
+      document.body.classList.remove('tie-scheme-print-mode');
+    };
+    window.addEventListener('afterprint', cleanAfterPrint);
+    return () => {
+      window.removeEventListener('afterprint', cleanAfterPrint);
+      document.body.classList.remove('tie-scheme-print-mode');
+    };
+  }, []);
+
   const handleSubjectChange = (nextSubj: TieSubjectKey) => {
     loadSyllabusData(nextSubj, formKey);
   };
@@ -456,33 +588,224 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     loadSyllabusData(subject, nextForm);
   };
 
-  const updatePeriods = (idx: number, raw: string) => {
-    const parsed = Math.max(1, parseInt(raw, 10) || 1);
-    setCurrentActivities((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, periods: parsed } : item))
-    );
+  // Group atomic subtopic activities into syllabus Topics so switching/reordering operates ONLY on Topics
+  const getActivityTopicMeta = (
+    subj: TieSubjectKey,
+    fKey: TieFormKey,
+    act: TieAtomicActivity
+  ): { topicKey: string; topicCode: string; topicTitle: string } => {
+    if (subj === 'BUSINESS STUDIES' && fKey === 'FORM ONE') {
+      if (act.code.startsWith('1.1(a')) {
+        return {
+          topicKey: 'BS1_1.1A',
+          topicCode: '1.1 (Topic 1)',
+          topicTitle: 'Concept & Scope of Business Studies & School Business Club',
+        };
+      }
+      if (act.code.startsWith('1.1(b')) {
+        return {
+          topicKey: 'BS1_1.1B',
+          topicCode: '1.1 (Topic 2)',
+          topicTitle: 'Concept, Characteristics & Theories of Entrepreneurship',
+        };
+      }
+      return {
+        topicKey: 'BS1_1.1C',
+        topicCode: '1.1 (Topic 3)',
+        topicTitle: 'Sole Proprietorship (Features, Registration & Start-Up)',
+      };
+    }
+
+    if (subj === 'GEOGRAPHY' && fKey === 'FORM ONE') {
+      if (act.code === '1.1(a)') {
+        return {
+          topicKey: 'GEO1_1.1A',
+          topicCode: '1.1 (Topic 1)',
+          topicTitle: 'Concept and Scope of Geography',
+        };
+      }
+      if (act.code.startsWith('1.1(b')) {
+        return {
+          topicKey: 'GEO1_1.1B',
+          topicCode: '1.1 (Topic 2)',
+          topicTitle: 'The Earth, Solar System, Movements, Parallels & Meridians',
+        };
+      }
+    }
+
+    if (subj === 'GEOGRAPHY' && fKey === 'FORM TWO') {
+      if (act.code.startsWith('2.1(a')) {
+        return {
+          topicKey: 'GEO2_2.1A',
+          topicCode: '2.1 (Topic 1)',
+          topicTitle: 'Map Reading & Topographical / Statistical Map Interpretation',
+        };
+      }
+      if (act.code === '2.1(b)' || act.code === '2.1(c)') {
+        return {
+          topicKey: 'GEO2_2.1B',
+          topicCode: '2.1 (Topic 2)',
+          topicTitle: 'Concept & Principles of Photograph Interpretation',
+        };
+      }
+    }
+
+    if (subj === 'GEOGRAPHY' && fKey === 'FORM FOUR') {
+      if (act.code.startsWith('1.1(a')) {
+        return {
+          topicKey: 'GEO4_1.1A',
+          topicCode: '1.1 (Topic 1)',
+          topicTitle: 'Geographical Factors Influencing Population, Settlements & Economy',
+        };
+      }
+      if (act.code.startsWith('1.1(b')) {
+        return {
+          topicKey: 'GEO4_1.1B',
+          topicCode: '1.1 (Topic 2)',
+          topicTitle: 'Impacts of Population Distribution on Economy & Environment',
+        };
+      }
+    }
+
+    if (subj === 'HISTORY' && fKey === 'FORM TWO') {
+      if (act.code === '1.2(a)' || act.code === '1.2(b)') {
+        return {
+          topicKey: 'HIST2_1.2A',
+          topicCode: '1.2 (Topic 1)',
+          topicTitle: 'Early Afro-Middle Eastern, Far Eastern & European Contacts (1st–18th C)',
+        };
+      }
+      if (act.code === '1.2(c)') {
+        return {
+          topicKey: 'HIST2_1.2B',
+          topicCode: '1.2 (Topic 2)',
+          topicTitle: 'Origin, Development & Effects of the Slave Trade (15th–19th C)',
+        };
+      }
+    }
+
+    if (subj === 'CHEMISTRY' && fKey === 'FORM ONE') {
+      if (act.code === '1.1(a)' || act.code === '1.1(b)') {
+        return {
+          topicKey: 'CHEM1_1.1A',
+          topicCode: '1.1 (Topic 1)',
+          topicTitle: 'Concept of Chemistry & Contribution to Modern Society',
+        };
+      }
+      if (act.code.startsWith('1.1(')) {
+        return {
+          topicKey: 'CHEM1_1.1B',
+          topicCode: '1.1 (Topic 2)',
+          topicTitle: 'Matter, Elements, Compounds, Mixtures & the Periodic Table',
+        };
+      }
+    }
+
+    if (subj === 'COMPUTER SCIENCE' && fKey === 'FORM TWO') {
+      if (
+        act.code === '2.2(a)' ||
+        act.code === '2.2(b)' ||
+        act.code === '2.2(c)' ||
+        act.code === '2.2(d)'
+      ) {
+        return {
+          topicKey: 'CS2_2.2A',
+          topicCode: '2.2 (Topic 1)',
+          topicTitle: 'Concept of Programming Languages & Programming Tools (IDE/Compiler)',
+        };
+      }
+      if (act.code.startsWith('2.2(')) {
+        return {
+          topicKey: 'CS2_2.2B',
+          topicCode: '2.2 (Topic 2)',
+          topicTitle: 'Variables, Data Types, Conditional Branching & Debugging Programs',
+        };
+      }
+    }
+
+    // Default: group by Specific Competence (Topic)
+    const match = act.specComp.match(/^(\d+\.\d+)\s+(.*)$/);
+    const codeNum = match ? match[1] : act.code.split('(')[0];
+    const rawDesc = match ? match[2] : act.specComp;
+    const cleanTitle = rawDesc
+      .replace(/^Demonstrate (an understanding|mastery|the mastery) of (the )?/i, '')
+      .replace(/^(basic )?(concepts|principles|theories|skills)( and (theories|principles|techniques))? (of|in) /i, '')
+      .replace(/^([a-z])/, (c) => c.toUpperCase());
+
+    return {
+      topicKey: `SPEC_${act.specComp}`,
+      topicCode: codeNum,
+      topicTitle: cleanTitle,
+    };
   };
 
-  const moveStep = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= currentActivities.length) return;
-    setCurrentActivities((prev) => {
-      const next = [...prev];
-      const temp = next[idx];
-      next[idx] = next[target];
-      next[target] = temp;
-      return next;
+  const topicGroups = useMemo(() => {
+    const groups: {
+      topicKey: string;
+      topicCode: string;
+      topicTitle: string;
+      activities: TieAtomicActivity[];
+      totalPeriods: number;
+    }[] = [];
+
+    currentActivities.forEach((act) => {
+      const meta = getActivityTopicMeta(subject, formKey, act);
+      const last = groups[groups.length - 1];
+      if (last && last.topicKey === meta.topicKey) {
+        last.activities.push(act);
+        last.totalPeriods += act.periods;
+      } else {
+        groups.push({
+          topicKey: meta.topicKey,
+          topicCode: meta.topicCode,
+          topicTitle: meta.topicTitle,
+          activities: [act],
+          totalPeriods: act.periods,
+        });
+      }
     });
+    return groups;
+  }, [currentActivities, subject, formKey]);
+
+  const updateTopicPeriods = (topicIdx: number, raw: string) => {
+    const grp = topicGroups[topicIdx];
+    if (!grp) return;
+    const minPeriods = grp.activities.length;
+    const parsedTotal = Math.max(minPeriods, parseInt(raw, 10) || minPeriods);
+    const oldTotal = grp.totalPeriods || minPeriods;
+
+    const updatedGroups = topicGroups.map((g, idx) => {
+      if (idx !== topicIdx) return g.activities;
+      let allocated = 0;
+      return g.activities.map((a, aIdx) => {
+        if (aIdx === g.activities.length - 1) {
+          return { ...a, periods: Math.max(1, parsedTotal - allocated) };
+        }
+        const scaled = Math.max(1, Math.round((a.periods / oldTotal) * parsedTotal));
+        allocated += scaled;
+        return { ...a, periods: scaled };
+      });
+    });
+
+    setCurrentActivities(updatedGroups.flat());
   };
 
-  const moveFirst = (idx: number) => {
-    if (idx === 0) return;
-    setCurrentActivities((prev) => {
-      const next = [...prev];
-      const [item] = next.splice(idx, 1);
-      next.unshift(item);
-      return next;
-    });
+  const moveTopicStep = (topicIdx: number, dir: -1 | 1) => {
+    const target = topicIdx + dir;
+    if (target < 0 || target >= topicGroups.length) return;
+    const nextGroups = [...topicGroups];
+    const temp = nextGroups[topicIdx];
+    nextGroups[topicIdx] = nextGroups[target];
+    nextGroups[target] = temp;
+    setCurrentActivities(nextGroups.flatMap((g) => g.activities));
+  };
+
+  const moveTopicFirst = (topicIdx: number) => {
+    if (topicIdx <= 0 || topicIdx >= topicGroups.length) return;
+    const nextGroups = [...topicGroups];
+    const [picked] = nextGroups.splice(topicIdx, 1);
+    nextGroups.unshift(picked);
+    setCurrentActivities(nextGroups.flatMap((g) => g.activities));
   };
 
   const mergedItems = useMemo(() => {
@@ -502,27 +825,59 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
 
   const effectiveYear = yearVal.trim() || '2027';
 
-  const handleDownloadWord = () => {
+  const [downloadFormat, setDownloadFormat] = useState<'word' | 'excel'>('word');
+
+  const handleDownloadScheme = () => {
+    const baseName = `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}`;
+
+    if (downloadFormat === 'excel') {
+      const xlsxBytes = generateGenuineSchemeXlsxBytes({
+        subject,
+        formKey,
+        schoolName,
+        teacherName,
+        effectiveYear,
+        mergedItems,
+      });
+
+      const blob = new Blob([xlsxBytes.buffer as ArrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${baseName}.xlsx`;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      window.setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1500);
+      return;
+    }
+
     let tbodyHtml = '';
     mergedItems.forEach((item) => {
       if (item.type === 'banner') {
-        tbodyHtml += `<tr><td colspan="12" class="break-row">${escapeHtml(item.text)}</td></tr>`;
+        tbodyHtml += `<tr><td colspan="12" class="break-row" style="background:#e2e8f0; text-align:center; font-weight:bold; border:1px solid #000000; padding:6px;">${escapeHtml(item.text)}</td></tr>`;
       } else {
         const trClass = item.isRevision ? ' class="revision-row"' : '';
+        const rowBg = item.isRevision ? ' background:#fefce8;' : '';
         tbodyHtml += `
-          <tr${trClass}>
+          <tr${trClass} style="${rowBg}">
             ${renderWordCell(item, 'mainComp', item.mainComp, false, true)}
             ${renderWordCell(item, 'specComp', item.specComp, false, true)}
             ${renderWordCell(item, 'mainAct', item.mainAct, false, true)}
             ${renderWordCell(item, 'specAct', item.specAct, false, true)}
             ${renderWordCell(item, 'month', item.month, true)}
-            <td style="text-align:center;">${escapeHtml(item.week)}</td>
-            <td style="text-align:center;">${item.periods}</td>
+            <td style="text-align:center; border:1px solid #000000; mso-number-format:'\\@';">${escapeHtml(item.week)}</td>
+            <td style="text-align:center; border:1px solid #000000;">${item.periods}</td>
             ${renderWordCell(item, 'methods', item.methods)}
             ${renderWordCell(item, 'resources', item.resources)}
             ${renderWordCell(item, 'assessment', item.assessment)}
             ${renderWordCell(item, 'ref', item.ref)}
-            <td>${escapeHtml(item.remarks)}</td>
+            <td style="border:1px solid #000000;">${escapeHtml(item.remarks)}</td>
           </tr>
         `;
       }
@@ -589,12 +944,11 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       </html>
     `;
 
-    const filename = `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}.doc`;
     const blob = new Blob(['\ufeff', docFile], { type: 'application/msword;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
+    a.download = `${baseName}.doc`;
     a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
@@ -604,61 +958,14 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     }, 1500);
   };
 
-  const handlePrintPdf = () => {
-    document.body.classList.add('tie-scheme-print-mode');
-    window.setTimeout(() => {
-      window.print();
-    }, 40);
-  };
-
   return (
     <div className="tie-scheme-generator-root w-full max-w-[1600px] mx-auto space-y-3">
-      {/* Top Action Header Bar (Hidden on Print) */}
-      <div className="no-print print:hidden elimika-glass-panel rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
-            TIE All-Subjects Master Scheme of Work Generator (2027)
-          </h2>
-          <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-            All 8 Subjects • Separate (a), (b), (c), (d) Activities • Zero Repetition • Auto-Fills Remaining 1–2 Months with Exam Revision
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMobileControlsOpen((v) => !v)}
-            className="xl:hidden elimika-glass-card px-3 py-2 rounded-lg text-slate-900 dark:text-white font-bold text-xs cursor-pointer transition-colors"
-          >
-            {mobileControlsOpen ? '✕ Hide Settings' : '⚙️ Configure & Reorder'}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadWord}
-            className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
-          >
-            <span>📄 Download MS Word (.doc)</span>
-          </button>
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
-          >
-            <span>🖨️ Print / Save PDF</span>
-          </button>
-        </div>
-      </div>
-
       {/* Main Layout: Sidebar Controls + 12-Column Live Preview */}
       <div className="tie-scheme-layout grid grid-cols-1 xl:grid-cols-[410px_minmax(0,1fr)] gap-4 items-start">
         {/* Left Control Card (Hidden on Print) */}
-        <aside
-          className={`no-print print:hidden elimika-glass-panel rounded-xl p-4 space-y-3 ${
-            mobileControlsOpen ? 'block' : 'hidden xl:block'
-          }`}
-        >
+        <aside className="no-print print:hidden elimika-glass-panel rounded-xl p-4 space-y-3 block">
           <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5">
-            1. Select Subject, Class &amp; Revision Window
+            1. Select Subject, Class &amp; Download Scheme
           </div>
 
           <div className="space-y-2.5 text-xs">
@@ -806,34 +1113,74 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               />
               <span>Include Form 1 Orientation Course (Jan W2 – Feb W2 2027)</span>
             </label>
+
+            <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 space-y-2">
+              <div>
+                <label
+                  htmlFor="tie-download-format"
+                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
+                >
+                  Download File Format (Word or Excel)
+                </label>
+                <select
+                  id="tie-download-format"
+                  value={downloadFormat}
+                  onChange={(e) => setDownloadFormat(e.target.value as 'word' | 'excel')}
+                  className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
+                >
+                  <option value="word" className="bg-white dark:bg-slate-900">
+                    Microsoft Word File (.doc)
+                  </option>
+                  <option value="excel" className="bg-white dark:bg-slate-900">
+                    Microsoft Excel File (.xlsx)
+                  </option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownloadScheme}
+                className="w-full px-3.5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs cursor-pointer transition-colors flex items-center justify-center gap-2"
+              >
+                <span>
+                  {downloadFormat === 'excel'
+                    ? '📊 Download Scheme in Excel (.xlsx)'
+                    : '📄 Download Scheme in Word (.doc)'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5 pt-2">
-            2. Reorder Atomic Learning Activities
+            2. Switch Topic Teaching Order
           </div>
           <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-            Every single <strong>(a), (b), (c)...</strong> activity is separate. Reorder with{' '}
-            <strong>1st</strong>, <strong>↑</strong>, or <strong>↓</strong>.
+            Switch which <strong>Topic</strong> to start teaching using <strong>1st</strong>,{' '}
+            <strong>↑</strong>, or <strong>↓</strong>. All subtopics inside a topic move together.
           </p>
 
           <ul className="space-y-1.5 max-h-[430px] overflow-y-auto pr-1">
-            {currentActivities.map((act, i) => (
+            {topicGroups.map((grp, tIdx) => (
               <li
-                key={`${subject}-${formKey}-${act.code}-${i}`}
+                key={`${subject}-${formKey}-${grp.topicKey}-${tIdx}`}
                 className="elimika-glass-card border-l-4 border-l-blue-600 rounded-md px-2.5 py-2 flex items-center justify-between gap-2"
               >
                 <div className="flex-1 min-w-0 text-[11px]">
-                  <strong className="block text-slate-900 dark:text-white leading-tight mb-1">
-                    #{i + 1} [{act.code}]: {act.title}
+                  <strong className="block text-slate-900 dark:text-white leading-tight mb-0.5">
+                    Topic #{tIdx + 1} [{grp.topicCode}]: {grp.topicTitle}
                   </strong>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Includes {grp.activities.length} subtopic{grp.activities.length > 1 ? 's' : ''}{' '}
+                    ({grp.activities.map((a) => a.code).join(', ')})
+                  </span>
                   <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
-                    Syllabus Periods:
+                    Topic Periods:
                     <input
                       type="number"
-                      min={1}
-                      max={120}
-                      value={act.periods}
-                      onChange={(e) => updatePeriods(i, e.target.value)}
+                      min={grp.activities.length}
+                      max={250}
+                      value={grp.totalPeriods}
+                      onChange={(e) => updateTopicPeriods(tIdx, e.target.value)}
                       className="elimika-glass-card w-14 px-1.5 py-0.5 rounded text-xs font-bold bg-transparent text-slate-900 dark:text-white"
                     />
                   </span>
@@ -842,24 +1189,24 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => moveFirst(i)}
-                    title="Start with this activity"
+                    onClick={() => moveTopicFirst(tIdx)}
+                    title="Start teaching with this Topic"
                     className="elimika-glass-card px-1.5 py-1 text-[10px] font-bold hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-200 rounded cursor-pointer transition-colors"
                   >
                     1st
                   </button>
                   <button
                     type="button"
-                    onClick={() => moveStep(i, -1)}
-                    title="Move up"
+                    onClick={() => moveTopicStep(tIdx, -1)}
+                    title="Move Topic up"
                     className="elimika-glass-card px-1.5 py-1 text-[10px] font-bold hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-200 rounded cursor-pointer transition-colors"
                   >
                     ↑
                   </button>
                   <button
                     type="button"
-                    onClick={() => moveStep(i, 1)}
-                    title="Move down"
+                    onClick={() => moveTopicStep(tIdx, 1)}
+                    title="Move Topic down"
                     className="elimika-glass-card px-1.5 py-1 text-[10px] font-bold hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-200 rounded cursor-pointer transition-colors"
                   >
                     ↓

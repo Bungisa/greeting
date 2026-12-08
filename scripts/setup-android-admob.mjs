@@ -6,6 +6,9 @@ const rootDir = process.cwd();
 const androidDir = path.join(rootDir, 'android');
 const manifestPath = path.join(androidDir, 'app', 'src', 'main', 'AndroidManifest.xml');
 const stringsPath = path.join(androidDir, 'app', 'src', 'main', 'res', 'values', 'strings.xml');
+const appBuildGradlePath = path.join(androidDir, 'app', 'build.gradle');
+const proguardRulesPath = path.join(androidDir, 'app', 'proguard-rules.pro');
+const gradlePropsPath = path.join(androidDir, 'gradle.properties');
 
 const APP_ID_REGEX = /^ca-app-pub-\d{16}~\d{10}$/;
 const envAppId = (process.env.ADMOB_ANDROID_APP_ID || '').trim();
@@ -56,5 +59,66 @@ if (fs.existsSync(stringsPath)) {
   }
 }
 
+// Enable R8 DEX shrinking, optimization & obfuscation for Google Play Console compliance (>25% obfuscation)
+if (fs.existsSync(appBuildGradlePath)) {
+  let buildGradle = fs.readFileSync(appBuildGradlePath, 'utf-8');
+  buildGradle = buildGradle.replace(/minifyEnabled\s+false/g, 'minifyEnabled true');
+  if (!buildGradle.includes('shrinkResources')) {
+    buildGradle = buildGradle.replace(
+      /minifyEnabled\s+true/,
+      'minifyEnabled true\n            shrinkResources true'
+    );
+  }
+  buildGradle = buildGradle.replace(
+    /getDefaultProguardFile\(['"]proguard-android\.txt['"]\)/g,
+    "getDefaultProguardFile('proguard-android-optimize.txt')"
+  );
+  fs.writeFileSync(appBuildGradlePath, buildGradle, 'utf-8');
+  console.log('✓ Enabled R8 minifyEnabled, shrinkResources & proguard-android-optimize.txt in android/app/build.gradle.');
+}
+
+if (fs.existsSync(proguardRulesPath)) {
+  const r8Rules = `# Elimika Tanzania — R8 DEX Optimization & Obfuscation Rules (Google Play compliant)
+# Keep only reflection entry points required by Capacitor & WebView JS bridge so R8 obfuscates the rest.
+
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# Keep Android app entry Activity
+-keep public class online.elimika.ap.MainActivity { *; }
+
+# Keep Capacitor plugin classes and @PluginMethod / @JavascriptInterface methods
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * {
+    public <init>(...);
+    @com.getcapacitor.PluginMethod <methods>;
+}
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.getcapacitor.BridgeActivity { *; }
+-keep class com.getcapacitor.Plugin { *; }
+-keep class com.getcapacitor.community.admob.AdMob {
+    public <init>(...);
+    @com.getcapacitor.PluginMethod <methods>;
+}
+
+# Repackage obfuscated classes cleanly for stronger DEX optimization
+-repackageclasses 'o'
+-allowaccessmodification
+`;
+  fs.writeFileSync(proguardRulesPath, r8Rules, 'utf-8');
+  console.log('✓ Updated android/app/proguard-rules.pro with R8 DEX obfuscation & Capacitor keep rules.');
+}
+
+if (fs.existsSync(gradlePropsPath)) {
+  let props = fs.readFileSync(gradlePropsPath, 'utf-8');
+  if (/android\.enableR8\.fullMode\s*=\s*false/.test(props)) {
+    props = props.replace(/android\.enableR8\.fullMode\s*=\s*false/g, 'android.enableR8.fullMode=true');
+  } else if (!props.includes('android.enableR8.fullMode')) {
+    props = `${props.trimEnd()}\nandroid.enableR8.fullMode=true\n`;
+  }
+  fs.writeFileSync(gradlePropsPath, props, 'utf-8');
+  console.log('✓ Verified android.enableR8.fullMode=true in android/gradle.properties.');
+}
+
 run('npx cap sync android');
-console.log('\n✅ Android Capacitor + AdMob project is ready! Run: npm run cap:open:android');
+console.log('\n✅ Android Capacitor + AdMob + R8 DEX Obfuscation project is ready! Run: npm run cap:open:android');

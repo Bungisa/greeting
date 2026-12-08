@@ -19,6 +19,7 @@ import {
   orderBy,
   query,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import { PaperRecord } from './data/curriculumData';
@@ -100,19 +101,44 @@ export async function signInWithGoogle(): Promise<User | null> {
   const provider = new GoogleAuthProvider();
   const cred = await signInWithPopup(auth, provider);
   if (cred.user) {
-    const isBootstrappedAdmin = cred.user.email === 'mohamedshabani751@gmail.com';
+    const isBootstrappedAdmin =
+      cred.user.email?.toLowerCase() === 'mohamedshabani751@gmail.com' &&
+      cred.user.emailVerified;
+    const userRef = doc(db, 'users', cred.user.uid);
+    const displayName = (cred.user.displayName || cred.user.email || 'Elimika User').slice(0, 110);
+    const email = (cred.user.email || '').slice(0, 160);
+    const updatedAt = new Date().toISOString();
     try {
-      await setDoc(
-        doc(db, 'users', cred.user.uid),
-        {
+      const existingSnap = await getDoc(userRef);
+      if (existingSnap.exists()) {
+        // Preserve existing role (e.g., admin-promoted 'teacher') on repeat sign-ins
+        const existingRole = existingSnap.data()?.role;
+        const nextRole =
+          isBootstrappedAdmin
+            ? 'admin'
+            : existingRole === 'teacher' || existingRole === 'admin'
+            ? existingRole
+            : 'student';
+        await setDoc(
+          userRef,
+          {
+            uid: cred.user.uid,
+            displayName,
+            email,
+            role: nextRole,
+            updatedAt,
+          },
+          { merge: true }
+        );
+      } else {
+        await setDoc(userRef, {
           uid: cred.user.uid,
-          displayName: (cred.user.displayName || cred.user.email || 'Elimika User').slice(0, 110),
-          email: cred.user.email || '',
+          displayName,
+          email,
           role: isBootstrappedAdmin ? 'admin' : 'student',
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
+          updatedAt,
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${cred.user.uid}`);
     }
@@ -164,9 +190,13 @@ export async function saveCloudDocument(record: PaperRecord): Promise<boolean> {
     ? 'textbook'
     : 'paper';
 
+  const safeDocId =
+    String(record.id || `doc_${Date.now()}`)
+      .replace(/[^a-zA-Z0-9_.\-]/g, '_')
+      .slice(0, 140) || `doc_${Date.now()}`;
   const safePaperUrl = (record.paperUrl || record.customContent || 'https://elimika.online').slice(0, 850000);
   const payload = {
-    id: record.id.slice(0, 190),
+    id: safeDocId,
     cls: (record.form || 'Form 4').slice(0, 55),
     subject: (record.subject || 'Basic Mathematics').slice(0, 110),
     title: (record.title || 'Elimika Document').slice(0, 290),
@@ -174,15 +204,15 @@ export async function saveCloudDocument(record: PaperRecord): Promise<boolean> {
     paperUrl: safePaperUrl,
     solutionUrl: (record.answersUrl || '').slice(0, 5000),
     docType,
-    uploadedBy: auth.currentUser.email || auth.currentUser.uid,
+    uploadedBy: (auth.currentUser.email || auth.currentUser.uid).slice(0, 140),
     createdAt: new Date().toISOString(),
   };
 
   try {
-    await setDoc(doc(db, 'documents', record.id), payload);
+    await setDoc(doc(db, 'documents', safeDocId), payload);
     return true;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `documents/${record.id}`);
+    handleFirestoreError(error, OperationType.WRITE, `documents/${safeDocId}`);
     return false;
   }
 }
@@ -542,18 +572,30 @@ export async function submitSimulationSuggestionToCloud(
     createdAt: new Date().toISOString(),
   });
 
+  // Never store teacher contact PII (phone/email) on the public simulationSuggestions document
+  const privateContact = safeDoc.contactInfo ? safeDoc.contactInfo.trim().slice(0, 160) : '';
+  const { contactInfo: _omittedPii, ...publicSafeDoc } = safeDoc;
+
   // Always save locally immediately so offline teachers see their suggestion right away
   const existingLocal = loadLocalSimulationSuggestions();
-  const mergedLocal = [safeDoc, ...existingLocal.filter((item) => item.id !== safeDoc.id)];
+  const mergedLocal = [publicSafeDoc, ...existingLocal.filter((item) => item.id !== publicSafeDoc.id)];
   saveLocalSimulationSuggestions(mergedLocal);
 
   try {
-    await setDoc(doc(db, 'simulationSuggestions', safeDoc.id), safeDoc);
+    await setDoc(doc(db, 'simulationSuggestions', publicSafeDoc.id), publicSafeDoc);
+    if (privateContact) {
+      await setDoc(doc(db, 'simulationSuggestionContacts', publicSafeDoc.id), {
+        id: publicSafeDoc.id,
+        teacherName: publicSafeDoc.teacherName,
+        contactInfo: privateContact,
+        createdAt: publicSafeDoc.createdAt,
+      });
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `simulationSuggestions/${safeDoc.id}`);
+    handleFirestoreError(error, OperationType.CREATE, `simulationSuggestions/${publicSafeDoc.id}`);
   }
 
-  return safeDoc;
+  return publicSafeDoc;
 }
 
 export async function upvoteSimulationSuggestionInCloud(
@@ -571,7 +613,9 @@ export async function upvoteSimulationSuggestionInCloud(
   // Only push to Firestore if not a local-only seed
   if (!item.id.startsWith('seed_')) {
     try {
-      await setDoc(doc(db, 'simulationSuggestions', updated.id), updated);
+      await updateDoc(doc(db, 'simulationSuggestions', updated.id), {
+        upvotes: updated.upvotes,
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `simulationSuggestions/${updated.id}`);
     }
@@ -620,5 +664,195 @@ export function subscribeToSimulationSuggestions(
     }
   );
 }
+
+// ==================== PER-USER RECORDED ACTIVITY SYNC (RESUME ON SIGN-IN) ====================
+export interface UserActivityCloudDoc {
+  uid: string;
+  activePage:
+    | 'home'
+    | 'papers'
+    | 'books'
+    | 'syllabus'
+    | 'schemes'
+    | 'lesson_plans'
+    | 'daily_quiz'
+    | 'virtual_lab'
+    | 'moha'
+    | 'game';
+  playRoute: string;
+  step: 1 | 2 | 3;
+  selectedClass: string;
+  selectedSubject: string;
+  selectedCategory: string;
+  selectedYear: string;
+  homeTeacherHubOpen: boolean;
+  mohaActiveClass: string;
+  mohaActiveSubject: string;
+  mohaViewMode: 'chat' | 'studio' | 'quiz' | 'diagram';
+  booksPageLevel: 'ALL' | 'Primary' | 'Secondary' | 'Advanced';
+  booksPageSelectedClass: string;
+  syllabusPageLevel: 'ALL' | 'Primary' | 'Secondary' | 'Advanced';
+  savedClass: string;
+  themeMode: 'light' | 'dark' | 'system';
+  tsSchool: string;
+  tsTeacher: string;
+  tsClass: string;
+  tsSubject: string;
+  tsTopic: string;
+  tsSubTopic: string;
+  simulationsTab: 'diagrams' | 'labs';
+  activeDiagramPreset: string;
+  lastDocId: string;
+  lastDocType: '' | 'paper' | 'book' | 'syllabus';
+  recentPaperIds: string[];
+  mohaRecentMessages: Array<{ role: 'user' | 'ai'; text: string }>;
+  updatedAt: string;
+}
+
+const VALID_ACTIVE_PAGES = new Set([
+  'home',
+  'papers',
+  'books',
+  'syllabus',
+  'schemes',
+  'lesson_plans',
+  'daily_quiz',
+  'virtual_lab',
+  'moha',
+  'game',
+]);
+
+const VALID_LEVELS = new Set(['ALL', 'Primary', 'Secondary', 'Advanced']);
+const VALID_MOHA_MODES = new Set(['chat', 'studio', 'quiz', 'diagram']);
+const VALID_THEMES = new Set(['light', 'dark', 'system']);
+const VALID_DOC_TYPES = new Set(['', 'paper', 'book', 'syllabus']);
+
+export function sanitizeUserActivityDoc(
+  uid: string,
+  input: Partial<UserActivityCloudDoc>
+): UserActivityCloudDoc {
+  const safeUid = String(uid || '').slice(0, 128);
+  const rawPage = String(input.activePage || 'home');
+  const activePage = (VALID_ACTIVE_PAGES.has(rawPage)
+    ? rawPage
+    : 'home') as UserActivityCloudDoc['activePage'];
+
+  const rawStep = Number(input.step);
+  const step: 1 | 2 | 3 = rawStep === 2 ? 2 : rawStep === 3 ? 3 : 1;
+
+  const rawMohaMode = String(input.mohaViewMode || 'chat');
+  const mohaViewMode = (VALID_MOHA_MODES.has(rawMohaMode)
+    ? rawMohaMode
+    : 'chat') as UserActivityCloudDoc['mohaViewMode'];
+
+  const rawBooksLevel = String(input.booksPageLevel || 'ALL');
+  const booksPageLevel = (VALID_LEVELS.has(rawBooksLevel)
+    ? rawBooksLevel
+    : 'ALL') as UserActivityCloudDoc['booksPageLevel'];
+
+  const rawSyllabusLevel = String(input.syllabusPageLevel || 'ALL');
+  const syllabusPageLevel = (VALID_LEVELS.has(rawSyllabusLevel)
+    ? rawSyllabusLevel
+    : 'ALL') as UserActivityCloudDoc['syllabusPageLevel'];
+
+  const rawTheme = String(input.themeMode || 'system');
+  const themeMode = (VALID_THEMES.has(rawTheme)
+    ? rawTheme
+    : 'system') as UserActivityCloudDoc['themeMode'];
+
+  const simulationsTab: 'diagrams' | 'labs' =
+    input.simulationsTab === 'labs' ? 'labs' : 'diagrams';
+
+  const rawDocType = String(input.lastDocType || '');
+  const lastDocType = (VALID_DOC_TYPES.has(rawDocType)
+    ? rawDocType
+    : '') as UserActivityCloudDoc['lastDocType'];
+
+  const recentPaperIds = Array.isArray(input.recentPaperIds)
+    ? input.recentPaperIds
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        .map((id) => id.trim().slice(0, 150))
+        .slice(0, 12)
+    : [];
+
+  const mohaRecentMessages = Array.isArray(input.mohaRecentMessages)
+    ? input.mohaRecentMessages
+        .filter(
+          (m): m is { role: 'user' | 'ai'; text: string } =>
+            Boolean(m) &&
+            (m.role === 'user' || m.role === 'ai') &&
+            typeof m.text === 'string' &&
+            m.text.trim().length > 0
+        )
+        .slice(-12)
+        .map((m) => ({
+          role: m.role,
+          text: m.text.slice(0, 1500),
+        }))
+    : [];
+
+  return {
+    uid: safeUid,
+    activePage,
+    playRoute: String(input.playRoute || 'hub').slice(0, 60),
+    step,
+    selectedClass: String(input.selectedClass || '').slice(0, 60),
+    selectedSubject: String(input.selectedSubject || '').slice(0, 120),
+    selectedCategory: String(input.selectedCategory || 'ALL').slice(0, 60),
+    selectedYear: String(input.selectedYear || 'ALL').slice(0, 20),
+    homeTeacherHubOpen: Boolean(input.homeTeacherHubOpen),
+    mohaActiveClass: String(input.mohaActiveClass || 'Form 3').slice(0, 60),
+    mohaActiveSubject: String(input.mohaActiveSubject || 'Basic Mathematics').slice(0, 120),
+    mohaViewMode,
+    booksPageLevel,
+    booksPageSelectedClass: String(input.booksPageSelectedClass || 'ALL').slice(0, 60),
+    syllabusPageLevel,
+    savedClass: String(input.savedClass || '').slice(0, 60),
+    themeMode,
+    tsSchool: String(input.tsSchool || '').slice(0, 120),
+    tsTeacher: String(input.tsTeacher || '').slice(0, 120),
+    tsClass: String(input.tsClass || 'Form 3').slice(0, 60),
+    tsSubject: String(input.tsSubject || 'Basic Mathematics').slice(0, 120),
+    tsTopic: String(input.tsTopic || '').slice(0, 200),
+    tsSubTopic: String(input.tsSubTopic || '').slice(0, 200),
+    simulationsTab,
+    activeDiagramPreset: String(input.activeDiagramPreset || 'physics_ohm').slice(0, 60),
+    lastDocId: String(input.lastDocId || '').slice(0, 150),
+    lastDocType,
+    recentPaperIds,
+    mohaRecentMessages,
+    updatedAt: new Date().toISOString().slice(0, 60),
+  };
+}
+
+export async function loadUserActivityFromCloud(
+  uid: string
+): Promise<UserActivityCloudDoc | null> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'userActivity', uid));
+    if (!snap.exists()) return null;
+    return sanitizeUserActivityDoc(uid, snap.data() as Partial<UserActivityCloudDoc>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `userActivity/${uid}`);
+    return null;
+  }
+}
+
+export async function saveUserActivityToCloud(
+  uid: string,
+  activity: Partial<UserActivityCloudDoc>
+): Promise<boolean> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return false;
+  const payload = sanitizeUserActivityDoc(uid, activity);
+  try {
+    await setDoc(doc(db, 'userActivity', uid), payload);
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `userActivity/${uid}`);
+    return false;
+  }
+}
+
 
 

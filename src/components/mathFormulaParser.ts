@@ -217,8 +217,21 @@ export function parseCustomFormula(input: string, degMode = false): ParsedCustom
     tokenized = tokenized.replace(/\bP\b/g, '(Math.PI)');
     tokenized = tokenized.replace(/\be\b/g, '(Math.E)');
 
-    // Validate only safe characters remain
-    const strippedCheck = tokenized.replace(/_fn\.[a-z0-9]+|Math\.PI|Math\.E/g, '');
+    // Reject internal token or helper property access attempts in user input
+    if (/_fn\b|__FN\d+__|constructor|prototype|__proto__/i.test(raw)) {
+      return {
+        raw,
+        cleanExpr: expr,
+        isPolar,
+        latex,
+        evaluate: null,
+        error: 'Unsupported symbol in formula',
+      };
+    }
+
+    // Validate only safe characters and explicitly allowlisted math helper calls remain
+    const allowedFnRegex = new RegExp(`_fn\\.(?:${fnNames.join('|')})\\b|Math\\.PI|Math\\.E`, 'g');
+    const strippedCheck = tokenized.replace(allowedFnRegex, '');
     if (/[^0-9xt+\-*/().\s,]/.test(strippedCheck)) {
       return {
         raw,
