@@ -39,13 +39,20 @@ export interface QuestionBankStats {
   uploadedTextbookTitles: string[];
 }
 
-const QUESTION_BANK_STORAGE_KEY = 'elimika_textbook_question_bank_v20';
+const QUESTION_BANK_STORAGE_KEY = 'elimika_textbook_question_bank_v23';
 const SEEN_QUESTIONS_STORAGE_KEY = 'elimika_seen_questions_v7';
 
 export function normalizeClassSubjectKey(cls: string, subject: string): string {
   const c = (typeof cls === 'string' && cls.trim() ? cls : 'Form 1')
     .trim()
     .toLowerCase()
+    .replace(/\b(?:std|standard)\s*(?:one|i)\b/i, 'standard 1')
+    .replace(/\b(?:std|standard)\s*(?:two|ii)\b/i, 'standard 2')
+    .replace(/\b(?:std|standard)\s*(?:three|iii)\b/i, 'standard 3')
+    .replace(/\b(?:std|standard)\s*(?:four|iv)\b/i, 'standard 4')
+    .replace(/\b(?:std|standard)\s*(?:five|v|5)\b/i, 'standard 5')
+    .replace(/\b(?:std|standard)\s*(?:six|vi)\b/i, 'standard 6')
+    .replace(/\b(?:std|standard)\s*(?:seven|vii)\b/i, 'standard 7')
     .replace(/\bform\s+one\b/i, 'form 1')
     .replace(/\bform\s+i\b/i, 'form 1')
     .replace(/\bform\s+two\b/i, 'form 2')

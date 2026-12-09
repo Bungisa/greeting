@@ -25,8 +25,34 @@ if (!fs.existsSync(path.join(rootDir, 'dist'))) {
   run('npm run build');
 }
 
-if (!fs.existsSync(androidDir)) {
+const rootBuildGradlePath = path.join(androidDir, 'build.gradle');
+const wrapperPropsPath = path.join(androidDir, 'gradle', 'wrapper', 'gradle-wrapper.properties');
+
+if (!fs.existsSync(androidDir) || !fs.existsSync(rootBuildGradlePath)) {
+  if (fs.existsSync(androidDir)) {
+    console.log('⚠️ Found incomplete android/ directory (missing root build.gradle). Recreating clean Capacitor Android project...');
+    fs.rmSync(androidDir, { recursive: true, force: true });
+  }
   run('npx cap add android');
+}
+
+if (!fs.existsSync(wrapperPropsPath)) {
+  fs.mkdirSync(path.dirname(wrapperPropsPath), { recursive: true });
+  fs.writeFileSync(
+    wrapperPropsPath,
+    [
+      'distributionBase=GRADLE_USER_HOME',
+      'distributionPath=wrapper/dists',
+      'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-all.zip',
+      'networkTimeout=10000',
+      'validateDistributionUrl=true',
+      'zipStoreBase=GRADLE_USER_HOME',
+      'zipStorePath=wrapper/dists',
+      '',
+    ].join('\n'),
+    'utf-8'
+  );
+  console.log('✓ Restored android/gradle/wrapper/gradle-wrapper.properties.');
 }
 
 if (fs.existsSync(manifestPath)) {
@@ -109,6 +135,19 @@ if (fs.existsSync(proguardRulesPath)) {
   console.log('✓ Updated android/app/proguard-rules.pro with R8 DEX obfuscation & Capacitor keep rules.');
 }
 
+// Redirect Gradle build outputs outside OneDrive (into Windows Local Temp) so OneDrive never locks build directories
+if (fs.existsSync(rootBuildGradlePath)) {
+  let rootGradle = fs.readFileSync(rootBuildGradlePath, 'utf-8');
+  if (!rootGradle.includes('elimika-android-build')) {
+    rootGradle = rootGradle.replace(
+      /allprojects\s*\{/,
+      'allprojects {\n    layout.buildDirectory.set(new File(System.getProperty("java.io.tmpdir"), "elimika-android-build/" + project.name))'
+    );
+    fs.writeFileSync(rootBuildGradlePath, rootGradle, 'utf-8');
+    console.log('✓ Redirected Gradle build directories outside OneDrive in android/build.gradle.');
+  }
+}
+
 if (fs.existsSync(gradlePropsPath)) {
   let props = fs.readFileSync(gradlePropsPath, 'utf-8');
   if (/android\.enableR8\.fullMode\s*=\s*false/.test(props)) {
@@ -116,8 +155,11 @@ if (fs.existsSync(gradlePropsPath)) {
   } else if (!props.includes('android.enableR8.fullMode')) {
     props = `${props.trimEnd()}\nandroid.enableR8.fullMode=true\n`;
   }
+  if (!props.includes('org.gradle.vfs.watch')) {
+    props = `${props.trimEnd()}\norg.gradle.vfs.watch=false\n`;
+  }
   fs.writeFileSync(gradlePropsPath, props, 'utf-8');
-  console.log('✓ Verified android.enableR8.fullMode=true in android/gradle.properties.');
+  console.log('✓ Verified android.enableR8.fullMode=true & org.gradle.vfs.watch=false in android/gradle.properties.');
 }
 
 run('npx cap sync android');

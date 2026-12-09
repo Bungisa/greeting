@@ -15,6 +15,7 @@ type DiagramLookupFn = (
 let cachedBank: ExtractedTextbookExerciseSeed[] = [];
 let cachedMathF1DiagramFn: DiagramLookupFn | null = null;
 let cachedAdvMathF6DiagramFn: DiagramLookupFn | null = null;
+let cachedMathStd5DiagramFn: DiagramLookupFn | null = null;
 let loadPromise: Promise<ExtractedTextbookExerciseSeed[]> | null = null;
 
 /**
@@ -55,6 +56,14 @@ export function getLoadedAdvMathF6DiagramSvg(
   return cachedAdvMathF6DiagramFn ? cachedAdvMathF6DiagramFn(questionText, topic, subTopic) : null;
 }
 
+export function getLoadedMathStd5DiagramSvg(
+  questionText: string,
+  topic?: string,
+  subTopic?: string
+): LazyDiagramSpec | null {
+  return cachedMathStd5DiagramFn ? cachedMathStd5DiagramFn(questionText, topic, subTopic) : null;
+}
+
 /**
  * Dynamically imports the large textbook exercise bank only when needed
  * (Quiz, Exam Builder, Moha AI, or Textbook Bank tools).
@@ -66,11 +75,13 @@ export function loadTextbookBank(): Promise<ExtractedTextbookExerciseSeed[]> {
       import('./extractedTextbookExerciseBank.ts'),
       import('./mathF1Bank.ts'),
       import('./advMathF6Bank.ts'),
+      import('./mathStd5Bank.ts'),
     ])
-      .then(([bankMod, mathF1Mod, advMathF6Mod]) => {
+      .then(([bankMod, mathF1Mod, advMathF6Mod, mathStd5Mod]) => {
         cachedBank = bankMod.FULL_EXTRACTED_TEXTBOOK_BANK;
         cachedMathF1DiagramFn = mathF1Mod.getMathF1DiagramSvg;
         cachedAdvMathF6DiagramFn = advMathF6Mod.getAdvMathF6DiagramSvg;
+        cachedMathStd5DiagramFn = mathStd5Mod.getMathStd5DiagramSvg;
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('elimika-question-bank-updated'));
         }

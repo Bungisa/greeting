@@ -2,6 +2,7 @@ import { getPhysicsF2DiagramSvg } from '../data/physicsF2Diagrams.ts';
 import {
   getLoadedMathF1DiagramSvg as getMathF1DiagramSvg,
   getLoadedAdvMathF6DiagramSvg as getAdvMathF6DiagramSvg,
+  getLoadedMathStd5DiagramSvg as getMathStd5DiagramSvg,
 } from '../data/textbookBankLoader';
 
 export interface QuestionDiagramSpec {
@@ -74,6 +75,10 @@ export function getQuestionDiagramSvg(
   // Check Form 6 Advanced Mathematics exact vector SVG diagrams
   const advMathF6Diagram = getAdvMathF6DiagramSvg(questionText, _topic, _subTopic);
   if (advMathF6Diagram) return advMathF6Diagram;
+
+  // Check Standard 5 Mathematics exact vector SVG diagrams (division brackets, circle & factor-tree figures)
+  const mathStd5Diagram = getMathStd5DiagramSvg(questionText, _topic, _subTopic);
+  if (mathStd5Diagram) return mathStd5Diagram;
 
   // Check Form 2 Physics high-precision vector SVG diagrams first when subject is Physics or question has Physics F2 figures
   if (

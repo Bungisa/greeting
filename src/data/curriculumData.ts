@@ -981,7 +981,15 @@ export const TIE_SYLLABUS_COMPETENCES: Record<string, Record<string, string[]>> 
   'Hisabati (Mathematics)': {
     'Standard 3': ['1.0 Namba Nzima (Kusoma na Kuandika hadi 10,000)', '2.0 Matendo katika Namba (Kujumlisha na Kutoa)', '3.0 Sehemu, Fedha ya Tanzania na Wakati', '4.0 Maumbo Bapa na Vipimo vya Urefu na Uzito'],
     'Standard 4': ['1.0 Namba Nzima na Namba za Kirumi', '2.0 Kujumlisha, Kutoa, Kuzidisha na Kugawanya', '3.0 Sehemu, Fedha, Wakati na Vipimo', '4.0 Maumbo, Mzingo na Takwimu za Msingi'],
-    'Standard 5': ['1.0 Namba Nzima hadi Milioni Moja, Vigawe na Vigawanyo (KKS na KKT)', '2.0 Sehemu na Desimali', '3.0 Jometria (Pembe, Pembetatu, Mstatili, Mraba na Eneo)', '4.0 Aljebra ya Msingi, Fedha na Takwimu'],
+    'Standard 5': [
+      'Chapter 1: Measurements of Length, Mass and Volume',
+      'Chapter 2: Circumference and Area of a Circle',
+      'Chapter 3: Types, Factors and Multiples of Numbers',
+      'Chapter 4: Fractions',
+      'Chapter 5: Decimals',
+      'Chapter 6: Algebra',
+      'Chapter 7: Financial Mathematics',
+    ],
     'Standard 6': ['1.0 Namba Nzima hadi Milioni Kumi, Sehemu, Desimali na Asilimia', '2.0 Uwiano, Faida na Hasara, na Hesabu za Biashara', '3.0 Jometria ya Majira ya Nukta, Maumbo ya Mche na Mzingo/Eneo la Duara', '4.0 Aljebra na Majedwali ya Takwimu/Chati za Duara'],
     'Standard 7': ['1.0 Namba Nzima hadi Bilioni Moja, Namba Hasi na Chanya (Integers), Kipeuo cha Pili', '2.0 Sehemu, Desimali, Asilimia, Faida, Hasara na Riba Rahisi (Simple Interest)', '3.0 Mwendokasi, Umbali na Wakati (Speed, Distance & Time)', '4.0 Jometria, Theorem ya Pythagoras, Eneo la Uso na Ujazo wa Maumbo ya 3D, Aljebra na Takwimu'],
   },
