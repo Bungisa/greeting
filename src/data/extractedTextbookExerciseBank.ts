@@ -1,8 +1,10 @@
 import { COMPUTER_SCIENCE_F5_BANK } from './computerScienceF5Bank.ts';
 import { PHYSICS_F2_BANK } from './physicsF2Bank.ts';
 import { MATH_F1_BANK } from './mathF1Bank.ts';
+import { MATH_F4_BANK } from './mathF4Bank.ts';
 import { ADV_MATH_F6_BANK } from './advMathF6Bank.ts';
 import { MATH_STD5_BANK } from './mathStd5Bank.ts';
+import { balanceQuestionBankOptions } from '../utils/questionOptionBalancer.ts';
 
 export interface ExtractedTextbookExerciseSeed {
   id: string;
@@ -7320,14 +7322,16 @@ function buildExpandedTextbookExerciseItems(): ExtractedTextbookExerciseSeed[] {
   return expanded;
 }
 
-export const FULL_EXTRACTED_TEXTBOOK_BANK: ExtractedTextbookExerciseSeed[] = [
-  ...buildExpandedTextbookExerciseItems(),
-  ...COMPUTER_SCIENCE_F5_BANK,
-  ...PHYSICS_F2_BANK,
-  ...MATH_F1_BANK,
-  ...ADV_MATH_F6_BANK,
-  ...MATH_STD5_BANK,
-];
+export const FULL_EXTRACTED_TEXTBOOK_BANK: ExtractedTextbookExerciseSeed[] =
+  balanceQuestionBankOptions([
+    ...buildExpandedTextbookExerciseItems(),
+    ...COMPUTER_SCIENCE_F5_BANK,
+    ...PHYSICS_F2_BANK,
+    ...MATH_F1_BANK,
+    ...MATH_F4_BANK,
+    ...ADV_MATH_F6_BANK,
+    ...MATH_STD5_BANK,
+  ]);
 
 
 

@@ -29,10 +29,8 @@ import {
   type SiteResourceContext,
   type TeacherMetadata,
 } from './src/data/curriculumData.ts';
-import { FULL_EXTRACTED_TEXTBOOK_BANK } from './src/data/extractedTextbookExerciseBank.ts';
+import type { ExtractedTextbookExerciseSeed } from './src/data/extractedTextbookExerciseBank.ts';
 import { setLoadedTextbookBank } from './src/data/textbookBankLoader.ts';
-
-setLoadedTextbookBank(FULL_EXTRACTED_TEXTBOOK_BANK);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1072,8 +1070,9 @@ interface ServerStoredTextbookQuestion {
 
 const QUESTION_BANK_FILE_PATH = path.join(os.tmpdir(), 'elimika-question-bank-v8.json');
 const serverQuestionBank = new Map<string, ServerStoredTextbookQuestion>();
-const builtinSeedIds = new Set<string>(FULL_EXTRACTED_TEXTBOOK_BANK.map((s) => s.id));
+const builtinSeedIds = new Set<string>();
 let isQuestionBankSeeded = false;
+let questionBankSeedPromise: Promise<void> | null = null;
 
 function computeServerQuestionSignature(questionText: string): string {
   return String(questionText || '')
@@ -1161,8 +1160,9 @@ function saveServerQuestionBankToDisk(): void {
   }
 }
 
-function seedBuiltinExtractedBankOnServer(): void {
-  for (const seed of FULL_EXTRACTED_TEXTBOOK_BANK) {
+function seedBuiltinExtractedBankOnServer(bank: ExtractedTextbookExerciseSeed[]): void {
+  for (const seed of bank) {
+    builtinSeedIds.add(seed.id);
     const sig = computeServerQuestionSignature(seed.question);
     const key = `${seed.cls.toLowerCase()}__${seed.subject.toLowerCase()}__${sig}`;
     serverQuestionBank.set(key, {
@@ -1184,10 +1184,22 @@ function seedBuiltinExtractedBankOnServer(): void {
   }
 }
 
-function ensureServerQuestionBankSeeded(): void {
+async function ensureServerQuestionBankSeeded(): Promise<void> {
   if (isQuestionBankSeeded) return;
-  isQuestionBankSeeded = true;
-  seedBuiltinExtractedBankOnServer();
+  if (!questionBankSeedPromise) {
+    questionBankSeedPromise = import('./src/data/extractedTextbookExerciseBank.ts')
+      .then(({ FULL_EXTRACTED_TEXTBOOK_BANK }) => {
+        setLoadedTextbookBank(FULL_EXTRACTED_TEXTBOOK_BANK);
+        seedBuiltinExtractedBankOnServer(FULL_EXTRACTED_TEXTBOOK_BANK);
+        loadServerQuestionBankFromDisk();
+        isQuestionBankSeeded = true;
+      })
+      .catch((err) => {
+        questionBankSeedPromise = null;
+        console.error('Failed to lazy-load textbook question bank:', err);
+      });
+  }
+  await questionBankSeedPromise;
 }
 
 function doesServerSubjectMatchStrict(itemSub: string, targetSub: string): boolean {
@@ -1225,8 +1237,8 @@ function doesServerSubjectMatchStrict(itemSub: string, targetSub: string): boole
   return a.includes(b) || b.includes(a);
 }
 
-function getServerStoredQuestions(cls?: string, subject?: string): ServerStoredTextbookQuestion[] {
-  ensureServerQuestionBankSeeded();
+async function getServerStoredQuestions(cls?: string, subject?: string): Promise<ServerStoredTextbookQuestion[]> {
+  await ensureServerQuestionBankSeeded();
   const all = Array.from(serverQuestionBank.values());
   return all.filter((q) => {
     if (cls && q.cls.toLowerCase().trim() !== cls.toLowerCase().trim()) return false;
@@ -1337,7 +1349,7 @@ async function extractAndStoreQuestionsIntoServerBank(params: {
     .join('\n\n')
     .slice(0, 11000);
 
-  const existingForSubject = getServerStoredQuestions(cls, subject);
+  const existingForSubject = await getServerStoredQuestions(cls, subject);
   const existingSignatures = new Set(existingForSubject.map((q) => q.signature));
 
   const newlyExtracted: ServerStoredTextbookQuestion[] = [];
@@ -1460,7 +1472,7 @@ CRITICAL RULES:
     saveServerQuestionBankToDisk();
   }
 
-  const updatedForSubject = getServerStoredQuestions(cls, subject);
+  const updatedForSubject = await getServerStoredQuestions(cls, subject);
   return {
     addedCount,
     totalStoredForSubject: updatedForSubject.length,
@@ -1469,10 +1481,10 @@ CRITICAL RULES:
 }
 
 // Get stored textbook questions from server bank
-app.get('/api/question-bank', (req, res) => {
+app.get('/api/question-bank', async (req, res) => {
   const cls = req.query.cls ? String(req.query.cls) : undefined;
   const subject = req.query.subject ? String(req.query.subject) : undefined;
-  const questions = getServerStoredQuestions(cls, subject);
+  const questions = await getServerStoredQuestions(cls, subject);
   return res.json({
     questions,
     totalCount: questions.length,
@@ -2229,7 +2241,7 @@ app.post('/api/moha/quiz', aiStandardRateLimiter, async (req, res) => {
     return { chapterNum, core };
   };
 
-  const storedForClassSubject = getServerStoredQuestions(cls, subject).filter((q) => {
+  const storedForClassSubject = (await getServerStoredQuestions(cls, subject)).filter((q) => {
     if (topic && topic !== 'ALL') {
       const sel = parseTopicLabelServer(topic);
       const qTop = parseTopicLabelServer(q.topic || '');
@@ -4121,7 +4133,18 @@ app.get('/api/wrong-way/rooms/:roomId/events', (req, res) => {
 });
 
 async function startServer() {
-  const PORT = Number(process.env.PORT) || 3000;
+  const portArgIndex = process.argv.indexOf('--port');
+  const cliPort =
+    portArgIndex !== -1 && process.argv[portArgIndex + 1]
+      ? Number(process.argv[portArgIndex + 1])
+      : NaN;
+  const hostArgIndex = process.argv.indexOf('--host');
+  const cliHost =
+    hostArgIndex !== -1 && process.argv[hostArgIndex + 1]
+      ? process.argv[hostArgIndex + 1]
+      : '';
+  const PORT = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT) || 3000;
+  const HOST = cliHost || '0.0.0.0';
   const distPath = path.join(__dirname, 'dist');
   const distIndexPath = path.join(distPath, 'index.html');
   const rootIndexPath = path.join(__dirname, 'index.html');
@@ -4225,12 +4248,20 @@ async function startServer() {
     }
     app.use(serveFallbackAssetIfNeeded);
 
-    const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
-      createViteServer({
-        server: { middlewareMode: true, hmr: false },
-        appType: 'spa',
-      })
-    );
+    const vitePromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: { middlewareMode: true, hmr: false, ws: false },
+          appType: 'spa',
+        })
+      )
+      .catch((err) => {
+        console.error('Failed to initialize Vite middleware:', err);
+        throw err;
+      });
+    // Prevent Node unhandledRejection crash if Vite init rejects before first request
+    vitePromise.catch(() => {});
+
     app.use(async (req, res, next) => {
       try {
         const vite = await vitePromise;
@@ -4260,15 +4291,14 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Elimika Tanzania server listening on http://0.0.0.0:${PORT}`);
-    setImmediate(() => {
-      try {
-        ensureServerQuestionBankSeeded();
-      } catch {
-        // ignore background seed errors
-      }
-    });
+  const httpServer = app.listen(PORT, HOST, () => {
+    console.log(`Elimika Tanzania server listening on http://${HOST}:${PORT}`);
+    setTimeout(() => {
+      void ensureServerQuestionBankSeeded();
+    }, 500);
+  });
+  httpServer.on('error', (err) => {
+    console.error(`Server failed to bind ${HOST}:${PORT}:`, err);
   });
 }
 

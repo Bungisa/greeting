@@ -475,6 +475,31 @@ html.dark table.tie-scheme th {
   font-weight: bold;
 }
 
+table.tie-scheme th.tie-month-col,
+html.dark table.tie-scheme th.tie-month-col {
+  width: 34px;
+  min-width: 32px;
+  max-width: 38px;
+  padding: 4px 2px;
+  font-size: 9pt;
+  text-align: center;
+  vertical-align: middle;
+}
+
+table.tie-scheme td.tie-month-col,
+html.dark table.tie-scheme td.tie-month-col {
+  width: 34px;
+  min-width: 32px;
+  max-width: 38px;
+  padding: 4px 2px;
+  text-align: center;
+  vertical-align: middle;
+  white-space: pre-line;
+  line-height: 1.12;
+  font-weight: bold;
+  letter-spacing: 0.02em;
+}
+
 table.tie-scheme td.tie-break-row,
 html.dark table.tie-scheme td.tie-break-row {
   background-color: #e2e8f0 !important;

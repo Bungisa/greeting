@@ -1481,18 +1481,13 @@ const SVG_CH8_NUMERICAL = `<svg viewBox="0 0 760 235" width="100%" height="220" 
 
 export function getAdvMathF6DiagramSvg(
   questionText: string,
-  topic?: string,
-  subTopic?: string
+  _topic?: string,
+  _subTopic?: string
 ): { title: string; svgHtml: string; caption?: string } | null {
-  const combined = `${questionText} ${topic || ''} ${subTopic || ''}`.toLowerCase();
+  const q = String(questionText || '').toLowerCase();
 
-  // Chapter 1 diagrams
-  if (
-    combined.includes('cooling tower') ||
-    combined.includes('revision exercise 1 q30') ||
-    (combined.includes('coordinate geometry ii') &&
-      (combined.includes('figure') || combined.includes('latus rectum') || combined.includes('foci')))
-  ) {
+  // Chapter 1 diagrams: only explicit cooling tower / Rev Ex 1 Q30 / explicit figure reference
+  if (q.includes('cooling tower') || q.includes('revision exercise 1 q30')) {
     return {
       title: 'Chapter 1: Conic Sections & Hyperbolic Cooling Tower',
       caption: 'Standard Parabola y² = 4ax, Ellipse x²/a² + y²/b² = 1, and Hyperbolic Cooling Tower (Rev Ex 1 Q30)',
@@ -1500,16 +1495,9 @@ export function getAdvMathF6DiagramSvg(
     };
   }
 
-  // Chapter 2 diagrams
+  // Chapter 2 diagrams: only explicit Figure 2.2 / 2.8 / 2.10 references (avoiding 2.23)
   if (
-    combined.includes('figure 2.2') ||
-    combined.includes('fig 2.2') ||
-    combined.includes('figure 2.8') ||
-    combined.includes('fig 2.8') ||
-    combined.includes('figure 2.10') ||
-    combined.includes('fig 2.10') ||
-    (combined.includes('chapter 2: vectors') &&
-      (combined.includes('projection') || combined.includes('ratio theorem')))
+    /\b(?:figure|fig\.?)\s*2\.(?:2|8|10)\b/i.test(q)
   ) {
     return {
       title: 'Chapter 2: 3D Vector, Ratio Theorem & Vector Projection',
@@ -1518,13 +1506,10 @@ export function getAdvMathF6DiagramSvg(
     };
   }
 
-  // Chapter 3 diagrams
+  // Chapter 3 diagrams: only explicit Figures 3.1 / 3.2 or Exercise 3.7 Q10
   if (
-    combined.includes('figures 3.1') ||
-    combined.includes('fig 3.1') ||
-    combined.includes('exercise 3.7 q10') ||
-    (combined.includes('hyperbolic functions') &&
-      (combined.includes('bounded region') || combined.includes('sketch the graphs')))
+    /\b(?:figures?|fig\.?)\s*3\.[12]\b/i.test(q) ||
+    q.includes('exercise 3.7 q10')
   ) {
     return {
       title: 'Chapter 3: Hyperbolic Functions y = cosh x, y = sinh x & Bounded Area',
@@ -1533,13 +1518,8 @@ export function getAdvMathF6DiagramSvg(
     };
   }
 
-  // Chapter 5 diagrams
-  if (
-    combined.includes('figures 5.3') ||
-    combined.includes('figure 5.7') ||
-    (combined.includes('chapter 5: probability') &&
-      (combined.includes('venn diagram') || combined.includes('z ~ n(0, 1)')))
-  ) {
+  // Chapter 5 diagrams: only explicit Figures 5.3 / 5.4 / 5.7
+  if (/\b(?:figures?|fig\.?)\s*5\.[347]\b/i.test(q)) {
     return {
       title: 'Chapter 5: Venn Diagram of Events & Standard Normal Curve Z ~ N(0, 1)',
       caption: 'Figures 5.3, 5.4 & 5.7 — Probability of Combined Events and Standard Normal Distribution Area',
@@ -1547,12 +1527,10 @@ export function getAdvMathF6DiagramSvg(
     };
   }
 
-  // Chapter 6 diagrams
+  // Chapter 6 diagrams: only explicit Figure 6.4 or the exact circular locus diagram question
   if (
-    combined.includes('figure 6.4') ||
-    combined.includes('argand diagram') ||
-    combined.includes('circular locus') ||
-    combined.includes('|z + 2 − i| = 5')
+    /\b(?:figure|fig\.?)\s*6\.4\b/i.test(q) ||
+    q.includes('|z + 2 − i| = 5')
   ) {
     return {
       title: 'Chapter 6: Argand Diagram in Polar Form & Circular Locus',
@@ -1561,15 +1539,8 @@ export function getAdvMathF6DiagramSvg(
     };
   }
 
-  // Chapter 7 diagrams
-  if (
-    combined.includes('figure 7.1') ||
-    combined.includes('figures 7.2') ||
-    combined.includes('figure 7.4') ||
-    combined.includes('falling body') ||
-    combined.includes('vibrating spring') ||
-    combined.includes('rlc circuit')
-  ) {
+  // Chapter 7 diagrams: only explicit Figures 7.1–7.4
+  if (/\b(?:figures?|fig\.?)\s*7\.[1234]\b/i.test(q)) {
     return {
       title: 'Chapter 7: Differential Equation Physical Models',
       caption: 'Figures 7.1–7.4 — Falling Body with Air Resistance, Damped Vibrating Spring & Series RLC Circuit',
@@ -1577,15 +1548,11 @@ export function getAdvMathF6DiagramSvg(
     };
   }
 
-  // Chapter 8 diagrams
+  // Chapter 8 diagrams: only explicit Figures 8.1 / 8.3 / 8.4, tent roof, or Example 8.33
   if (
-    combined.includes('figure 8.1') ||
-    combined.includes('figure 8.3') ||
-    combined.includes('figure 8.4') ||
-    combined.includes('tent roof') ||
-    combined.includes('example 8.33') ||
-    (combined.includes('numerical methods') &&
-      (combined.includes('geometric derivation') || combined.includes('parabolic strips')))
+    /\b(?:figures?|fig\.?)\s*8\.[134]\b/i.test(q) ||
+    q.includes('tent roof') ||
+    q.includes('example 8.33')
   ) {
     return {
       title: 'Chapter 8: Newton-Raphson Tangent, Trapezium/Simpson Strips & Tent Roof',

@@ -2518,17 +2518,24 @@ const CHAPTER_ID_TO_TOPIC: Record<string, string> = {
 };
 
 function buildPhysicsDistractors(topic: string, answer: string): [string, string, string] {
-  const numMatch = answer.match(/(-?\d+(?:\.\d+)?)\s*(cm|m\/s|m|V|A|Ω|μF|pF|F|C|J|W|D|°)/i);
-  if (numMatch) {
-    const val = parseFloat(numMatch[1]);
-    const unit = numMatch[2];
-    if (!Number.isNaN(val) && val !== 0) {
-      const d1 = `${Number((val * 2).toFixed(2))} ${unit}`;
-      const d2 = `${Number((val * 0.5).toFixed(2))} ${unit}`;
-      const d3 = `${Number((val + (val > 0 ? 5 : -5)).toFixed(2))} ${unit}`;
-      if (d1 !== answer && d2 !== answer && d3 !== answer) {
-        return [d1, d2, d3];
-      }
+  const hasNumberWithUnit = /(-?\d+(?:\.\d+)?)\s*(cm|m\/s|m|V|A|Ω|μF|pF|F|C|J|W|D|°)/i.test(answer);
+  if (hasNumberWithUnit && answer.length <= 160 && !/\b(because|therefore|when|which|consists|travels|bends)\b/i.test(answer)) {
+    const transformNumbers = (mult: number, offset: number) =>
+      answer.replace(/(-?\d+(?:\.\d+)?)(\s*(?:cm|m\/s|m|V|A|Ω|μF|pF|F|C|J|W|D|°)?)/gi, (full, numStr, unitSuffix, pos) => {
+        // Do not alter option labels like (1), (2) or powers of 10 like 10^8
+        const prevChar = pos > 0 ? answer[pos - 1] : '';
+        const nextChar = answer[pos + full.length] || '';
+        if (prevChar === '(' || prevChar === '^' || nextChar === ')' || nextChar === '^') return full;
+        const val = parseFloat(numStr);
+        if (Number.isNaN(val) || val === 0) return full;
+        const nextVal = Number((val * mult + offset).toFixed(2));
+        return `${nextVal}${unitSuffix}`;
+      });
+    const d1 = transformNumbers(1.5, 0);
+    const d2 = transformNumbers(0.5, 0);
+    const d3 = transformNumbers(1, 4);
+    if (d1 !== answer && d2 !== answer && d3 !== answer) {
+      return [d1, d2, d3];
     }
   }
 

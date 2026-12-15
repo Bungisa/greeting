@@ -255,7 +255,13 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       <div className="pb-16 lg:pb-0">
         {renderActiveGameBackStrip('Math Challenge · STEM Arena')}
         <Suspense fallback={gameLoadingFallback}>
-          <StemArenaGame onExitGame={() => navigateToGame('hub')} />
+          <StemArenaGame
+            initialClass={selectedLaunchClass}
+            initialSubject={selectedLaunchSubject}
+            initialTopic={selectedLaunchTopic}
+            allPapers={allPapers}
+            onExitGame={() => navigateToGame('hub')}
+          />
         </Suspense>
       </div>
     );
@@ -433,7 +439,7 @@ export const ElimikaPlayHub: React.FC<ElimikaPlayHubProps> = ({
       id: 'stem_arena',
       kicker: '60FPS Reflex Arena',
       title: 'Math Challenge Arena',
-      tagline: '20 Arcade Waves · Fast Mental Math Orbs',
+      tagline: 'Custom Questions · Accelerating Orbs · Fast Reflex',
       cta: 'Play Arena',
       image: imgMathArena,
       fallbackGradient: 'from-orange-600 via-amber-600 to-slate-900',

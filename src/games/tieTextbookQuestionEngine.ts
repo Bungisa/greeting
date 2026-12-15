@@ -7,6 +7,10 @@ import {
   getVariantOffsetForClassSubject,
   resetSeenQuestionsForClassSubject,
 } from '../utils/questionBankManager';
+import {
+  balanceQuestionBankOptions,
+  balanceSingleQuestionOptions,
+} from '../utils/questionOptionBalancer';
 
 export interface LevelSpecificSeed {
   cls: string;
@@ -28,7 +32,7 @@ export interface LevelSpecificSeed {
  * Curated, challenging, level-specific questions directly grounded in Official TIE Student's Textbooks
  * for Form 1, Form 2, Form 3, Form 4, Form 5, Form 6, and Standard 1–7.
  */
-export const TIE_LEVEL_TEXTBOOK_BANK: LevelSpecificSeed[] = [
+export const TIE_LEVEL_TEXTBOOK_BANK: LevelSpecificSeed[] = balanceQuestionBankOptions([
   // ============================================================================
   // FORM 1 — BASIC MATHEMATICS (TIE Form 1 Student's Book — All 12 Chapters)
   // ============================================================================
@@ -992,7 +996,7 @@ export const TIE_LEVEL_TEXTBOOK_BANK: LevelSpecificSeed[] = [
       'Step 1: Unlike Britain or France, Portugal under Estado Novo dictatorship refused constitutional decolonisation, violently suppressed peaceful protests (e.g. Mueda Massacre 1960 in Mozambique), forcing FRELIMO (1962), MPLA (1956), and PAIGC to wage guerrilla warfare until 1974/1975.',
     hint: 'Consider Portugal’s dictatorship and its refusal to allow peaceful political parties.',
   },
-];
+]);
 
 function doesSubjectMatchStrict(seedSubject: string, targetSubject: string): boolean {
   const s = seedSubject.trim().toLowerCase();
@@ -1078,7 +1082,8 @@ export function buildLevelAccurateTextbookQuestions(
   const seenFallbackPool: GameQuestion[] = [];
   const addedSignatures = new Set<string>();
 
-  const pushCandidate = (q: GameQuestion) => {
+  const pushCandidate = (rawQ: GameQuestion) => {
+    const q = balanceSingleQuestionOptions(rawQ, unseenPool.length + seenFallbackPool.length);
     const sig = computeQuestionSignature(q.question);
     if (!sig || addedSignatures.has(sig)) return;
     addedSignatures.add(sig);

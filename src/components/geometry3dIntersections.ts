@@ -33,9 +33,18 @@ export interface LinePlaneParams {
   showNormal: boolean;
 }
 
+export interface InteractivePlaneMeshInfo {
+  id: string;
+  label: string;
+  mesh: THREE.Mesh;
+  halfSize: number;
+}
+
 export interface BuiltIntersectionRig<TParams> {
   root: THREE.Group;
   update: (params: TParams) => void;
+  interactivePlanes: InteractivePlaneMeshInfo[];
+  setHighlightedPlanes: (selectedIds: string[], hoveredId: string | null) => void;
   dispose: () => void;
 }
 
@@ -441,14 +450,58 @@ export function buildPlanePlaneRig(
     const edges = new THREE.LineSegments(edgeGeo, edgeMat);
     group.add(edges);
 
-    return { group, mat, edgeMat };
+    return { group, mesh, mat, edgeMat, baseOpacity: opacity, baseBorderHex: borderHex };
   };
 
   // Plane 1 (Sky Blue), Plane 2 (Warm Amber), Plane 3 (Emerald - for 3-planes mode)
   const p1 = makeArchitecturalPlane('#0284c7', '#38bdf8', 0.44);
   const p2 = makeArchitecturalPlane('#d97706', '#fbbf24', 0.46);
   const p3 = makeArchitecturalPlane('#059669', '#34d399', 0.44);
+  p1.mesh.userData = { interactiveKind: 'face', faceId: 'plane_p1', faceLabel: 'Plane Π₁' };
+  p2.mesh.userData = { interactiveKind: 'face', faceId: 'plane_p2', faceLabel: 'Plane Π₂' };
+  p3.mesh.userData = { interactiveKind: 'face', faceId: 'plane_p3', faceLabel: 'Plane Π₃' };
   root.add(p1.group, p2.group, p3.group);
+
+  const interactivePlanes: InteractivePlaneMeshInfo[] = [
+    { id: 'plane_p1', label: 'Plane Π₁', mesh: p1.mesh, halfSize: PLANE_SIZE * 0.5 },
+    { id: 'plane_p2', label: 'Plane Π₂', mesh: p2.mesh, halfSize: PLANE_SIZE * 0.5 },
+    { id: 'plane_p3', label: 'Plane Π₃', mesh: p3.mesh, halfSize: PLANE_SIZE * 0.5 },
+  ];
+
+  const planeLookup = new Map([
+    ['plane_p1', p1],
+    ['plane_p2', p2],
+    ['plane_p3', p3],
+  ]);
+
+  const setHighlightedPlanes = (selectedIds: string[], hoveredId: string | null) => {
+    const selSet = new Set(selectedIds);
+    planeLookup.forEach((entry, id) => {
+      const isSelected = selSet.has(id);
+      const isHovered = hoveredId === id;
+      if (isSelected) {
+        entry.mat.opacity = Math.min(0.84, entry.baseOpacity + 0.3);
+        entry.mat.emissive.set('#fde047');
+        entry.mat.emissiveIntensity = 0.28;
+        entry.edgeMat.color.set('#fde047');
+        entry.edgeMat.opacity = 1.0;
+      } else if (isHovered) {
+        entry.mat.opacity = Math.min(0.72, entry.baseOpacity + 0.16);
+        entry.mat.emissive.set('#38bdf8');
+        entry.mat.emissiveIntensity = 0.16;
+        entry.edgeMat.color.set('#f8fafc');
+        entry.edgeMat.opacity = 1.0;
+      } else {
+        entry.mat.opacity = entry.baseOpacity;
+        entry.mat.emissive.set('#000000');
+        entry.mat.emissiveIntensity = 0;
+        entry.edgeMat.color.set(entry.baseBorderHex);
+        entry.edgeMat.opacity = 0.95;
+      }
+      entry.mat.needsUpdate = true;
+      entry.edgeMat.needsUpdate = true;
+    });
+  };
 
   // Reusable unit cylinder & cone for glowing intersection lines & arrows
   const unitCylGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 20));
@@ -907,7 +960,7 @@ export function buildPlanePlaneRig(
     badges.forEach((b) => b.dispose());
   };
 
-  return { root, update, dispose };
+  return { root, update, interactivePlanes, setHighlightedPlanes, dispose };
 }
 
 // ============================================================================
@@ -963,6 +1016,7 @@ export function buildLinePlaneRig(
   );
   const planeMesh = new THREE.Mesh(planeGeo, planeMat);
   planeMesh.renderOrder = 2;
+  planeMesh.userData = { interactiveKind: 'face', faceId: 'plane_main', faceLabel: 'Plane Π' };
   root.add(planeMesh);
 
   const planeEdgeGeo = trackGeo(new THREE.EdgesGeometry(planeGeo));
@@ -970,6 +1024,36 @@ export function buildLinePlaneRig(
     new THREE.LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.95 })
   );
   root.add(new THREE.LineSegments(planeEdgeGeo, planeEdgeMat));
+
+  const interactivePlanes: InteractivePlaneMeshInfo[] = [
+    { id: 'plane_main', label: 'Plane Π', mesh: planeMesh, halfSize: PLANE_SIZE * 0.5 },
+  ];
+
+  const setHighlightedPlanes = (selectedIds: string[], hoveredId: string | null) => {
+    const isSelected = selectedIds.includes('plane_main');
+    const isHovered = hoveredId === 'plane_main';
+    if (isSelected) {
+      planeMat.opacity = 0.76;
+      planeMat.emissive.set('#fde047');
+      planeMat.emissiveIntensity = 0.25;
+      planeEdgeMat.color.set('#fde047');
+      planeEdgeMat.opacity = 1.0;
+    } else if (isHovered) {
+      planeMat.opacity = 0.62;
+      planeMat.emissive.set('#38bdf8');
+      planeMat.emissiveIntensity = 0.14;
+      planeEdgeMat.color.set('#f8fafc');
+      planeEdgeMat.opacity = 1.0;
+    } else {
+      planeMat.opacity = 0.48;
+      planeMat.emissive.set('#000000');
+      planeMat.emissiveIntensity = 0;
+      planeEdgeMat.color.set('#38bdf8');
+      planeEdgeMat.opacity = 0.95;
+    }
+    planeMat.needsUpdate = true;
+    planeEdgeMat.needsUpdate = true;
+  };
 
   // Reusable cylinder & cone
   const unitCylGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 20));
@@ -1449,5 +1533,5 @@ export function buildLinePlaneRig(
     badges.forEach((b) => b.dispose());
   };
 
-  return { root, update, dispose };
+  return { root, update, interactivePlanes, setHighlightedPlanes, dispose };
 }

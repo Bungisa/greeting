@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ALL_SYLLABI,
-  TIE_SUBJECT_OPTIONS,
   TieAtomicActivity,
+  TieEducationLevel,
   TieFormKey,
   TieSubjectKey,
+  getTieFormsForLevel,
+  getTieSubjectsForLevel,
+  isALevelForm,
+  isSwahiliTieSubject,
   mapElimikaContextToTie,
 } from '../data/tieSchemeSyllabi2027';
 import { generateGenuineSchemeXlsxBytes } from '../utils/tieExcelTools';
+import type { SchemeLessonPlanLink } from './TieLessonPlanGenerator';
 
 type RevisionMode = 'auto4' | 'auto8' | 'natural';
 
@@ -30,6 +35,7 @@ interface ScheduleDataRow {
   type: 'data';
   isRevision: boolean;
   actId: number | string;
+  actCode?: string;
   mainComp: string;
   specComp: string;
   mainAct: string;
@@ -53,6 +59,9 @@ export interface TieSchemeOfWorkGeneratorProps {
   initialSubject?: string;
   initialSchool?: string;
   initialTeacher?: string;
+  linkedSubject?: TieSubjectKey;
+  linkedForm?: TieFormKey;
+  onPrepareLessonPlan?: (link: SchemeLessonPlanLink) => void;
 }
 
 const MERGE_COLS: { key: MergeableColKey; parentKey: MergeableColKey | null }[] = [
@@ -76,26 +85,182 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildCalendar(includeOrient: boolean): CalendarSlot[] {
-  const months = [
-    'JANUARY',
-    'FEBRUARY',
-    'MARCH',
-    'APRIL',
-    'MAY',
-    'JUNE',
-    'JULY',
-    'AUGUST',
-    'SEPTEMBER',
-    'OCTOBER',
-    'NOVEMBER',
-  ];
+function formatWeekSpan(weeks: number[]): string {
+  if (weeks.length <= 1) return `${weeks[0] ?? 1}`;
+  if (weeks.length === 2) return `${weeks[0]} & ${weeks[1]}`;
+  return `${weeks[0]}–${weeks[weeks.length - 1]}`;
+}
+
+function splitSpecificActivityParts(specActs: string[]): string[] {
+  const parts: string[] = [];
+  for (const raw of specActs) {
+    const lines = String(raw || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    parts.push(...lines);
+  }
+  return parts.length > 0 ? parts : [''];
+}
+
+const SWAHILI_FORM_LABELS: Record<TieFormKey, string> = {
+  'FORM ONE': 'KIDATO CHA KWANZA',
+  'FORM TWO': 'KIDATO CHA PILI',
+  'FORM THREE': 'KIDATO CHA TATU',
+  'FORM FOUR': 'KIDATO CHA NNE',
+  'FORM FIVE': 'KIDATO CHA TANO',
+  'FORM SIX': 'KIDATO CHA SITA',
+};
+
+function buildCalendar(
+  includeOrient: boolean,
+  yearLabel: string,
+  isSwahili = false,
+  formKey?: TieFormKey
+): CalendarSlot[] {
+  const yr = yearLabel.trim() || '2027';
+  const isALevel = formKey === 'FORM FIVE' || formKey === 'FORM SIX';
+
+  if (isALevel) {
+    const startYearNum = Number.parseInt(yr, 10);
+    const nextYr = Number.isFinite(startYearNum) ? String(startYearNum + 1) : yr;
+    const aMonths = isSwahili
+      ? [
+          'JULAI',
+          'AGOSTI',
+          'SEPTEMBA',
+          'OKTOBA',
+          'NOVEMBA',
+          'DESEMBA',
+          'JANUARI',
+          'FEBRUARI',
+          'MACHI',
+          'APRILI',
+          'MEI',
+        ]
+      : [
+          'JULY',
+          'AUGUST',
+          'SEPTEMBER',
+          'OCTOBER',
+          'NOVEMBER',
+          'DECEMBER',
+          'JANUARY',
+          'FEBRUARY',
+          'MARCH',
+          'APRIL',
+          'MAY',
+        ];
+    const cal: CalendarSlot[] = [];
+
+    if (includeOrient && formKey === 'FORM FIVE') {
+      cal.push({
+        type: 'banner',
+        text: isSwahili
+          ? `USAJILI NA MAANDALIZI YA KIDATO CHA TANO (WIKI YA 1 JULAI ${yr})`
+          : `FORM V REGISTRATION & ORIENTATION (1ST WEEK OF JULY ${yr})`,
+      });
+    }
+
+    for (let m = 0; m < aMonths.length; m++) {
+      for (let w = 1; w <= 4; w++) {
+        // July Wk 1 orientation for Form V
+        if (includeOrient && formKey === 'FORM FIVE' && m === 0 && w === 1) continue;
+        // Mid-Term I Break: September Week 3
+        if (m === 2 && w === 3) {
+          cal.push({
+            type: 'banner',
+            text: isSwahili
+              ? `MTIHANI WA KATI YA MUHULA WA KWANZA NA LIKIZO FUPI (SEPTEMBA ${yr})`
+              : `FIRST-TERM MID-TERM ASSESSMENT & BREAK (SEPTEMBER ${yr})`,
+          });
+          continue;
+        }
+        // Terminal Exams & Holiday: December Weeks 1-4
+        if (m === 5) {
+          if (w === 1) {
+            cal.push({
+              type: 'banner',
+              text: isSwahili
+                ? `MTIHANI WA MUHULA WA KWANZA NA LIKIZO (DESEMBA ${yr})`
+                : `TERMINAL EXAMINATIONS & FIRST-TERM HOLIDAY (DECEMBER ${yr})`,
+            });
+          }
+          continue;
+        }
+        // Opening week in Jan (Wk 1 travel/opening)
+        if (m === 6 && w === 1) continue;
+        // Mid-Term II / Form VI Mock Exams: March Week 4
+        if (m === 8 && w === 4) {
+          cal.push({
+            type: 'banner',
+            text:
+              formKey === 'FORM SIX'
+                ? isSwahili
+                  ? `MTIHANI WA UTAMILIFU (MOCK) NA LIKIZO FUPI (MACHI – APRILI ${nextYr})`
+                  : `FORM VI MOCK EXAMINATIONS & SHORT BREAK (MARCH – APRIL ${nextYr})`
+                : isSwahili
+                ? `MTIHANI WA KATI YA MUHULA WA PILI NA LIKIZO FUPI (MACHI – APRILI ${nextYr})`
+                : `SECOND-TERM MID-TERM TEST & BREAK (MARCH – APRIL ${nextYr})`,
+          });
+          continue;
+        }
+        // Form VI stops after May Week 1 for ACSEE; Form V stops after May Week 3 for Annual Exams
+        if (m === 10 && formKey === 'FORM SIX' && w >= 2) continue;
+        if (m === 10 && formKey === 'FORM FIVE' && w >= 4) continue;
+
+        cal.push({ type: 'week', month: aMonths[m], week: w });
+      }
+    }
+
+    cal.push({
+      type: 'banner',
+      text:
+        formKey === 'FORM SIX'
+          ? isSwahili
+            ? `MTIHANI WA TAIFA WA KIDATO CHA SITA — ACSEE (MEI ${nextYr})`
+            : `ADVANCED CERTIFICATE OF SECONDARY EDUCATION EXAMINATION — ACSEE (MAY ${nextYr})`
+          : isSwahili
+          ? `MTIHANI WA MWISHO WA MWAKA NA LIKIZO KUU (MEI – JUNI ${nextYr})`
+          : `ANNUAL EXAMINATIONS & END OF YEAR HOLIDAY (MAY – JUNE ${nextYr})`,
+    });
+    return cal;
+  }
+  const months = isSwahili
+    ? [
+        'JANUARI',
+        'FEBRUARI',
+        'MACHI',
+        'APRILI',
+        'MEI',
+        'JUNI',
+        'JULAI',
+        'AGOSTI',
+        'SEPTEMBA',
+        'OKTOBA',
+        'NOVEMBA',
+      ]
+    : [
+        'JANUARY',
+        'FEBRUARY',
+        'MARCH',
+        'APRIL',
+        'MAY',
+        'JUNE',
+        'JULY',
+        'AUGUST',
+        'SEPTEMBER',
+        'OCTOBER',
+        'NOVEMBER',
+      ];
   const cal: CalendarSlot[] = [];
 
   if (includeOrient) {
     cal.push({
       type: 'banner',
-      text: 'REGISTRATION & ORIENTATION COURSE (2ND WEEK OF JANUARY TO 2ND WEEK OF FEBRUARY 2027)',
+      text: isSwahili
+        ? `USAJILI NA KOZI YA MAANDALIZI YA KIDATO CHA KWANZA (WIKI YA 2 JANUARI HADI WIKI YA 2 FEBRUARI ${yr})`
+        : `REGISTRATION & ORIENTATION COURSE (2ND WEEK OF JANUARY TO 2ND WEEK OF FEBRUARY ${yr})`,
     });
   }
 
@@ -105,7 +270,9 @@ function buildCalendar(includeOrient: boolean): CalendarSlot[] {
       if (m === 2 && w === 4) {
         cal.push({
           type: 'banner',
-          text: 'MID-TERM ASSESSMENT & MID-TERM BREAK (MARCH – APRIL 2027)',
+          text: isSwahili
+            ? `MTIHANI WA KATI YA MUHULA WA KWANZA NA LIKIZO FUPI (MACHI – APRILI ${yr})`
+            : `MID-TERM ASSESSMENT & MID-TERM BREAK (MARCH – APRIL ${yr})`,
         });
         continue;
       }
@@ -114,7 +281,9 @@ function buildCalendar(includeOrient: boolean): CalendarSlot[] {
         if (w === 1) {
           cal.push({
             type: 'banner',
-            text: 'TERMINAL EXAMINATIONS & FIRST-TERM BREAK (JUNE – JULY 2027)',
+            text: isSwahili
+              ? `MTIHANI WA MUHULA WA KWANZA NA LIKIZO (JUNI – JULAI ${yr})`
+              : `TERMINAL EXAMINATIONS & FIRST-TERM BREAK (JUNE – JULY ${yr})`,
           });
         }
         continue;
@@ -123,7 +292,9 @@ function buildCalendar(includeOrient: boolean): CalendarSlot[] {
       if (m === 8 && w === 1) {
         cal.push({
           type: 'banner',
-          text: 'MID-TERM TEST & MID-TERM BREAK (SEPTEMBER 2027)',
+          text: isSwahili
+            ? `MTIHANI WA KATI YA MUHULA WA PILI NA LIKIZO FUPI (SEPTEMBA ${yr})`
+            : `MID-TERM TEST & MID-TERM BREAK (SEPTEMBER ${yr})`,
         });
         continue;
       }
@@ -133,7 +304,9 @@ function buildCalendar(includeOrient: boolean): CalendarSlot[] {
 
   cal.push({
     type: 'banner',
-    text: 'ANNUAL EXAMINATIONS & END OF YEAR HOLIDAY (NOVEMBER – DECEMBER 2027)',
+    text: isSwahili
+      ? `MTIHANI WA MWISHO WA MWAKA NA LIKIZO KUU (NOVEMBA – DESEMBA ${yr})`
+      : `ANNUAL EXAMINATIONS & END OF YEAR HOLIDAY (NOVEMBER – DECEMBER ${yr})`,
   });
   return cal;
 }
@@ -348,36 +521,28 @@ function buildRawScheduleRows(
         const assignedWeeks = teachWeeks.slice(wCursor, wCursor + wTake);
         wCursor += wTake;
 
-        // Group assignedWeeks by contiguous month inside this segment
-        const monthGroups: { month: string; weeks: number[] }[] = [];
-        for (const wSlot of assignedWeeks) {
-          const lastGrp = monthGroups[monthGroups.length - 1];
-          if (lastGrp && lastGrp.month === wSlot.month) {
-            lastGrp.weeks.push(wSlot.week);
-          } else {
-            monthGroups.push({ month: wSlot.month, weeks: [wSlot.week] });
-          }
-        }
+        const specParts = splitSpecificActivityParts(act.specActs);
+        const P = specParts.length;
+        const W = assignedWeeks.length;
 
-        monthGroups.forEach((grp) => {
-          const weekText =
-            grp.weeks.length > 1
-              ? `${grp.weeks[0]}&${grp.weeks[grp.weeks.length - 1]}`
-              : `${grp.weeks[0]}`;
-          const rowPeriods = grp.weeks.length * ppw;
-
+        const pushSubRow = (
+          partText: string,
+          monthName: string,
+          weeksList: number[],
+          rowPeriods: number
+        ) => {
           rawItems.push({
             type: 'data',
             isRevision: false,
             actId: act.actId,
+            actCode: act.code,
             mainComp: act.mainComp,
             specComp: act.specComp,
             mainAct: act.mainAct,
-            specActsArray: act.specActs,
-            // Set identical full specAct string so multi-month rows of the same activity merge into 1 cell!
-            specAct: act.specActs.join('\n'),
-            month: grp.month,
-            week: weekText,
+            specActsArray: [partText],
+            specAct: partText,
+            month: monthName,
+            week: formatWeekSpan(weeksList),
             periods: rowPeriods,
             methods: act.methods,
             resources: act.resources,
@@ -396,7 +561,80 @@ function buildRawScheduleRows(
               ref: 1,
             },
           });
-        });
+        };
+
+        if (P <= 1 || W >= P) {
+          // Allocate contiguous week slices to each Specific Learning Activity part (i., ii., iii., ...)
+          const baseW = Math.floor(W / P);
+          const remW = W % P;
+          let partWeekPtr = 0;
+
+          specParts.forEach((partText, pIdx) => {
+            const countW = baseW + (pIdx < remW ? 1 : 0);
+            const partWeeks = assignedWeeks.slice(partWeekPtr, partWeekPtr + countW);
+            partWeekPtr += countW;
+
+            const monthGroups: { month: string; weeks: number[] }[] = [];
+            for (const wSlot of partWeeks) {
+              const lastGrp = monthGroups[monthGroups.length - 1];
+              if (lastGrp && lastGrp.month === wSlot.month) {
+                lastGrp.weeks.push(wSlot.week);
+              } else {
+                monthGroups.push({ month: wSlot.month, weeks: [wSlot.week] });
+              }
+            }
+
+            monthGroups.forEach((grp) => {
+              pushSubRow(partText, grp.month, grp.weeks, grp.weeks.length * ppw);
+            });
+          });
+        } else {
+          // W < P: divide the activity's total periods cleanly across all parts (i., ii., iii., ...)
+          const totalActPeriods = W * ppw;
+          if (totalActPeriods >= P) {
+            const baseP = Math.floor(totalActPeriods / P);
+            const remP = totalActPeriods % P;
+            let cumP = 0;
+
+            specParts.forEach((partText, pIdx) => {
+              const pLen = baseP + (pIdx < remP ? 1 : 0);
+              const pStart = cumP;
+              const pEnd = cumP + pLen;
+              cumP = pEnd;
+
+              const monthGroups: { month: string; weeks: number[]; periods: number }[] = [];
+              for (let wi = 0; wi < W; wi++) {
+                const ovStart = Math.max(pStart, wi * ppw);
+                const ovEnd = Math.min(pEnd, (wi + 1) * ppw);
+                const ovPeriods = ovEnd - ovStart;
+                if (ovPeriods <= 0) continue;
+
+                const wSlot = assignedWeeks[wi];
+                const lastGrp = monthGroups[monthGroups.length - 1];
+                if (lastGrp && lastGrp.month === wSlot.month) {
+                  lastGrp.weeks.push(wSlot.week);
+                  lastGrp.periods += ovPeriods;
+                } else {
+                  monthGroups.push({
+                    month: wSlot.month,
+                    weeks: [wSlot.week],
+                    periods: ovPeriods,
+                  });
+                }
+              }
+
+              monthGroups.forEach((grp) => {
+                pushSubRow(partText, grp.month, grp.weeks, grp.periods);
+              });
+            });
+          } else {
+            // Extreme fallback when user sets very low ppw (e.g. ppw = 1) on a multi-part activity
+            specParts.forEach((partText, pIdx) => {
+              const wSlot = assignedWeeks[Math.min(W - 1, Math.floor((pIdx * W) / P))];
+              pushSubRow(partText, wSlot.month, [wSlot.week], 1);
+            });
+          }
+        }
       });
     }
 
@@ -412,13 +650,17 @@ function buildRawScheduleRows(
         }
       }
 
+      const isSw = isSwahiliTieSubject(subj);
+      const swFormName = SWAHILI_FORM_LABELS[formKey] || formKey;
+
       for (const grp of revMonthGroups) {
-        const weekText =
-          grp.weeks.length > 1
-            ? `${grp.weeks[0]}&${grp.weeks[grp.weeks.length - 1]}`
-            : `${grp.weeks[0]}`;
+        const weekText = formatWeekSpan(grp.weeks);
         const isPhase1 = revPhase === 1;
-        const specText = isPhase1
+        const specText = isSw
+          ? isPhase1
+            ? `i. Kuwaongoza wanafunzi katika vikundi kufanya marudio ya umahiri mkuu wa muhula, kufupisha mada kuu na kutatua maswali yenye changamoto.`
+            : `i. Kutoa mitihani ya majaribio ya miaka iliyopita kwa muda maalum, kuongoza mjadala wa mwongozo wa usahihishaji na kutoa marekebisho.`
+          : isPhase1
           ? `i. Guide students in groups to review key syllabus competences, summarise main concepts, and resolve difficult questions.`
           : `i. Administer timed past examination papers, guide peer/teacher marking scheme discussions, and provide targeted remediation.`;
 
@@ -426,11 +668,21 @@ function buildRawScheduleRows(
           type: 'data',
           isRevision: true,
           actId: `rev_${revPhase}`,
-          mainComp: `Comprehensive Revision & Examination Preparation (${subj})`,
-          specComp: isPhase1
+          mainComp: isSw
+            ? `Marudio ya Kina na Maandalizi ya Mtihani (${subj})`
+            : `Comprehensive Revision & Examination Preparation (${subj})`,
+          specComp: isSw
+            ? isPhase1
+              ? `Kuimarisha umahiri wa Muhula wa I na wa II katika somo la ${subj}`
+              : `Kuonesha utayari wa mtihani kupitia mitihani ya NECTA/TET ya miaka iliyopita na mazoezi ya majaribio`
+            : isPhase1
             ? `Consolidate mastery of Term I & Term II competences in ${subj}`
             : `Demonstrate examination readiness through NECTA/TIE past papers and timed mock drills`,
-          mainAct: isPhase1
+          mainAct: isSw
+            ? isPhase1
+              ? `(a) Kufanya marudio ya dhana kuu, stadi na mada zenye changamoto katika muhtasari wa ${swFormName}`
+              : `(b) Kufanya mitihani ya miaka iliyopita, mazoezi ya muda maalum na kuchambua miongozo ya usahihishaji`
+            : isPhase1
             ? `(a) Review core concepts, theories, practical skills, and challenging topics across the ${formKey} syllabus`
             : `(b) Solve past examination papers, conduct timed assessment drills, and review marking schemes`,
           specActsArray: [specText],
@@ -438,9 +690,15 @@ function buildRawScheduleRows(
           month: grp.month,
           week: weekText,
           periods: grp.weeks.length * ppw,
-          methods: 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
-          resources: `${subj} Past Examination Papers, Marking Schemes, TIE Student's Book (${formKey}), Summary Charts`,
-          assessment: 'Timed Revision Tests, Past Paper Drills, Mock/Annual Exam Practice',
+          methods: isSw
+            ? 'Majadiliano ya vikundi, Kujibu maswali ya mitihani iliyopita, Ufundishaji rika, Maswali na majibu'
+            : 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
+          resources: isSw
+            ? `Mitihani ya ${subj} ya Miaka Iliyopita, Miongozo ya Usahihishaji, Kitabu cha Mwanafunzi TET (${swFormName}), Chati za Muhtasari`
+            : `${subj} Past Examination Papers, Marking Schemes, TIE Student's Book (${formKey}), Summary Charts`,
+          assessment: isSw
+            ? 'Majaribio ya Marudio ya Muda Maalum, Mazoezi ya Mitihani Iliyopita, Mtihani wa Majiribio/Mwaka'
+            : 'Timed Revision Tests, Past Paper Drills, Mock/Annual Exam Practice',
           ref: activeBook,
           remarks: '',
           _spans: {
@@ -502,12 +760,19 @@ function applyCellMerging(scheduleItems: ScheduleItem[]): ScheduleItem[] {
   return scheduleItems;
 }
 
+function formatVerticalMonth(month: string): string {
+  const cleaned = (month || '').trim().replace(/\s+/g, '');
+  if (!cleaned) return '';
+  return cleaned.split('').join('\n');
+}
+
 function renderWordCell(
   row: ScheduleDataRow,
   key: MergeableColKey,
   content: string,
   alignCenter = false,
-  preLine = false
+  preLine = false,
+  extraStyle = ''
 ): string {
   const span = row._spans[key];
   if (span === 0) return '';
@@ -515,6 +780,7 @@ function renderWordCell(
   const styles: string[] = [];
   if (alignCenter) styles.push('text-align:center; vertical-align:middle;');
   if (preLine) styles.push('white-space:pre-line;');
+  if (extraStyle) styles.push(extraStyle);
   const styleAttr = styles.length ? ` style="${styles.join(' ')}"` : '';
   return `<td${spanAttr}${styleAttr}>${escapeHtml(content).replace(/\n/g, '<br/>')}</td>`;
 }
@@ -524,14 +790,23 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   initialSubject,
   initialSchool,
   initialTeacher,
+  linkedSubject,
+  linkedForm,
+  onPrepareLessonPlan,
 }) => {
   const initialMapping = useMemo(
-    () => mapElimikaContextToTie(initialClass, initialSubject),
+    () =>
+      linkedSubject && linkedForm
+        ? { subject: linkedSubject, form: linkedForm }
+        : mapElimikaContextToTie(initialClass, initialSubject),
     // Only seed on mount; subject/form controls drive state after mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
+  const [educationLevel, setEducationLevel] = useState<TieEducationLevel>(() =>
+    isALevelForm(initialMapping.form) ? 'A-LEVEL' : 'O-LEVEL'
+  );
   const [subject, setSubject] = useState<TieSubjectKey>(initialMapping.subject);
   const [formKey, setFormKey] = useState<TieFormKey>(initialMapping.form);
   const [schoolName, setSchoolName] = useState<string>(
@@ -543,12 +818,20 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   const [yearVal, setYearVal] = useState<string>('2027');
   const [revisionMode, setRevisionMode] = useState<RevisionMode>('auto4');
 
-  const formKeys = useMemo(
-    () => Object.keys(ALL_SYLLABI[subject]) as TieFormKey[],
-    [subject]
+  const levelSubjectOptions = useMemo(
+    () => getTieSubjectsForLevel(educationLevel),
+    [educationLevel]
   );
 
-  const currentSyllabus = ALL_SYLLABI[subject][formKey] || ALL_SYLLABI[subject][formKeys[0]]!;
+  const formKeys = useMemo(
+    () => getTieFormsForLevel(subject, educationLevel),
+    [subject, educationLevel]
+  );
+
+  const currentSyllabus =
+    ALL_SYLLABI[subject][formKey] ||
+    ALL_SYLLABI[subject][formKeys[0]] ||
+    Object.values(ALL_SYLLABI[subject])[0]!;
 
   const [ppwVal, setPpwVal] = useState<number>(currentSyllabus.ppw);
   const [orientToggle, setOrientToggle] = useState<boolean>(Boolean(currentSyllabus.orient));
@@ -557,10 +840,18 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     currentSyllabus.activities.map((a) => ({ ...a, specActs: [...a.specActs] }))
   );
 
-  const loadSyllabusData = (nextSubj: TieSubjectKey, nextForm: TieFormKey) => {
-    const forms = Object.keys(ALL_SYLLABI[nextSubj]) as TieFormKey[];
-    const resolvedForm = forms.includes(nextForm) ? nextForm : forms[0];
+  const loadSyllabusData = (
+    nextSubj: TieSubjectKey,
+    nextForm: TieFormKey,
+    targetLevel?: TieEducationLevel
+  ) => {
+    const lvl = targetLevel || (isALevelForm(nextForm) ? 'A-LEVEL' : 'O-LEVEL');
+    const forms = getTieFormsForLevel(nextSubj, lvl);
+    const fallbackForms = Object.keys(ALL_SYLLABI[nextSubj]) as TieFormKey[];
+    const pool = forms.length > 0 ? forms : fallbackForms;
+    const resolvedForm = pool.includes(nextForm) ? nextForm : pool[0];
     const data = ALL_SYLLABI[nextSubj][resolvedForm]!;
+    setEducationLevel(isALevelForm(resolvedForm) ? 'A-LEVEL' : 'O-LEVEL');
     setSubject(nextSubj);
     setFormKey(resolvedForm);
     setPpwVal(data.ppw);
@@ -568,6 +859,24 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     setActiveBook(data.book);
     setCurrentActivities(data.activities.map((a) => ({ ...a, specActs: [...a.specActs] })));
   };
+
+  const handleLevelChange = (nextLevel: TieEducationLevel) => {
+    setEducationLevel(nextLevel);
+    const nextSubjects = getTieSubjectsForLevel(nextLevel);
+    const keepSubj = nextSubjects.some((o) => o.key === subject)
+      ? subject
+      : nextSubjects[0]?.key || subject;
+    const nextForms = getTieFormsForLevel(keepSubj, nextLevel);
+    const nextForm = nextForms[0] || formKey;
+    loadSyllabusData(keepSubj, nextForm, nextLevel);
+  };
+
+  useEffect(() => {
+    if (linkedSubject && linkedForm) {
+      loadSyllabusData(linkedSubject, linkedForm);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedSubject, linkedForm]);
 
   useEffect(() => {
     const cleanAfterPrint = () => {
@@ -581,11 +890,11 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   }, []);
 
   const handleSubjectChange = (nextSubj: TieSubjectKey) => {
-    loadSyllabusData(nextSubj, formKey);
+    loadSyllabusData(nextSubj, formKey, educationLevel);
   };
 
   const handleFormChange = (nextForm: TieFormKey) => {
-    loadSyllabusData(subject, nextForm);
+    loadSyllabusData(subject, nextForm, educationLevel);
   };
 
   // Group atomic subtopic activities into syllabus Topics so switching/reordering operates ONLY on Topics
@@ -808,9 +1117,13 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     setCurrentActivities(nextGroups.flatMap((g) => g.activities));
   };
 
+  const effectiveYear = yearVal.trim() || '2027';
+  const isSwahiliDoc = isSwahiliTieSubject(subject);
+  const displayClassLabel = isSwahiliDoc ? SWAHILI_FORM_LABELS[formKey] || formKey : formKey;
+
   const mergedItems = useMemo(() => {
     const effectivePpw = Math.max(1, Number(ppwVal) || 2);
-    const cal = buildCalendar(orientToggle);
+    const cal = buildCalendar(orientToggle, effectiveYear, isSwahiliDoc, formKey);
     const rawItems = buildRawScheduleRows(
       cal,
       effectivePpw,
@@ -821,14 +1134,42 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       activeBook
     );
     return applyCellMerging(rawItems);
-  }, [orientToggle, ppwVal, revisionMode, subject, formKey, currentActivities, activeBook]);
+  }, [
+    orientToggle,
+    ppwVal,
+    revisionMode,
+    subject,
+    formKey,
+    currentActivities,
+    activeBook,
+    effectiveYear,
+    isSwahiliDoc,
+  ]);
 
-  const effectiveYear = yearVal.trim() || '2027';
+  const scheduleSummary = useMemo(() => {
+    const effectivePpw = Math.max(1, Number(ppwVal) || 2);
+    let teachingPeriods = 0;
+    let revisionPeriods = 0;
+    mergedItems.forEach((item) => {
+      if (item.type === 'data') {
+        if (item.isRevision) revisionPeriods += item.periods;
+        else teachingPeriods += item.periods;
+      }
+    });
+    return {
+      activities: currentActivities.length,
+      teachingWeeks: Math.round(teachingPeriods / effectivePpw),
+      revisionWeeks: Math.round(revisionPeriods / effectivePpw),
+      totalPeriods: teachingPeriods + revisionPeriods,
+    };
+  }, [mergedItems, ppwVal, currentActivities.length]);
 
   const [downloadFormat, setDownloadFormat] = useState<'word' | 'excel'>('word');
 
   const handleDownloadScheme = () => {
-    const baseName = `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}`;
+    const baseName = isSwahiliDoc
+      ? `${subject.replace(/\s+/g, '_')}_${displayClassLabel.replace(/\s+/g, '_')}_AZIMIO_LA_KAZI_${effectiveYear}`
+      : `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}`;
 
     if (downloadFormat === 'excel') {
       const xlsxBytes = generateGenuineSchemeXlsxBytes({
@@ -838,6 +1179,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
         teacherName,
         effectiveYear,
         mergedItems,
+        isSwahili: isSwahiliDoc,
       });
 
       const blob = new Blob([xlsxBytes.buffer as ArrayBuffer], {
@@ -870,7 +1212,14 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             ${renderWordCell(item, 'specComp', item.specComp, false, true)}
             ${renderWordCell(item, 'mainAct', item.mainAct, false, true)}
             ${renderWordCell(item, 'specAct', item.specAct, false, true)}
-            ${renderWordCell(item, 'month', item.month, true)}
+            ${renderWordCell(
+              item,
+              'month',
+              formatVerticalMonth(item.month),
+              true,
+              true,
+              'width:3.2%; padding:4px 2px; line-height:1.1; font-weight:bold;'
+            )}
             <td style="text-align:center; border:1px solid #000000; mso-number-format:'\\@';">${escapeHtml(item.week)}</td>
             <td style="text-align:center; border:1px solid #000000;">${item.periods}</td>
             ${renderWordCell(item, 'methods', item.methods)}
@@ -883,11 +1232,41 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       }
     });
 
+    const docHeaders = isSwahiliDoc
+      ? [
+          'Umahiri Mkuu',
+          'Umahiri Mahususi',
+          'Shughuli Kuu za Ujifunzaji',
+          'Shughuli Ndogo za Ujifunzaji',
+          'Mwezi',
+          'Wiki',
+          'Idadi ya Vipindi',
+          'Mbinu za Ufundishaji na Ujifunzaji',
+          'Zana za Ufundishaji na Ujifunzaji',
+          'Zana za Upimaji',
+          'Rejea',
+          'Maoni',
+        ]
+      : [
+          'Main Competence',
+          'Specific Competence',
+          'Main Learning Activities',
+          'Specific Learning Activities',
+          'Month',
+          'Week',
+          'No. of Periods',
+          'Teaching and Learning Methods',
+          'Teaching and Learning Resources',
+          'Assessment Tools',
+          'References',
+          'Remarks',
+        ];
+
     const docFile = `
       <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
       <head>
         <meta charset='utf-8'>
-        <title>${escapeHtml(subject)} ${escapeHtml(formKey)} SCHEME OF WORK ${escapeHtml(effectiveYear)}</title>
+        <title>${escapeHtml(subject)} ${escapeHtml(displayClassLabel)} ${isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} ${escapeHtml(effectiveYear)}</title>
         <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>90</w:Zoom></w:WordDocument></xml><![endif]-->
         <style>
           @page Section1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 1.2cm; }
@@ -898,6 +1277,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
           table.tie-scheme { width: 100%; border-collapse: collapse; font-family: 'Times New Roman', Times, serif; font-size: 10pt; }
           table.tie-scheme th, table.tie-scheme td { border: 1px solid #000000; padding: 5px; vertical-align: top; text-align: left; color: #000000; }
           table.tie-scheme th { background: #f1f5f9; font-weight: bold; text-align: center; }
+          table.tie-scheme th.month-col { width: 3.2%; padding: 4px 2px; font-size: 9pt; text-align: center; vertical-align: middle; }
           .break-row { background: #e2e8f0; text-align: center !important; font-weight: bold; padding: 6px; }
           .revision-row td { background: #fefce8; }
         </style>
@@ -905,37 +1285,34 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       <body>
         <div class="Section1">
           <div class="doc-title">
-            <div>PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT</div>
-            <div>SCHEME OF WORK – ${escapeHtml(effectiveYear)}</div>
+            <div>${
+              isSwahiliDoc
+                ? 'OFISI YA RAIS – TAWALA ZA MIKOA NA SERIKALI ZA MITAA (TAMISEMI)'
+                : 'PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT'
+            }</div>
+            <div>${isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} – ${escapeHtml(effectiveYear)}</div>
           </div>
           <table class="meta-table">
             <tr>
-              <td style="width:36%;">NAME OF SCHOOL: ${escapeHtml(schoolName)}</td>
-              <td style="width:36%;">TEACHER'S NAME: ${escapeHtml(teacherName)}</td>
-              <td style="width:28%;">SUBJECT: ${escapeHtml(subject)}</td>
+              <td style="width:36%;">${isSwahiliDoc ? 'JINA LA SHULE' : 'NAME OF SCHOOL'}: ${escapeHtml(schoolName)}</td>
+              <td style="width:36%;">${isSwahiliDoc ? 'JINA LA MWALIMU' : "TEACHER'S NAME"}: ${escapeHtml(teacherName)}</td>
+              <td style="width:28%;">${isSwahiliDoc ? 'SOMO' : 'SUBJECT'}: ${escapeHtml(subject)}</td>
             </tr>
             <tr>
-              <td>CLASS: ${escapeHtml(formKey)}</td>
-              <td>TERM: I &amp; II</td>
-              <td>YEAR: ${escapeHtml(effectiveYear)}</td>
+              <td>${isSwahiliDoc ? 'KIDATO' : 'CLASS'}: ${escapeHtml(displayClassLabel)}</td>
+              <td>${isSwahiliDoc ? 'MUHULA' : 'TERM'}: I &amp; II</td>
+              <td>${isSwahiliDoc ? 'MWAKA' : 'YEAR'}: ${escapeHtml(effectiveYear)}</td>
             </tr>
           </table>
           <table class="tie-scheme">
             <thead>
-              <tr>
-                <th>Main Competence</th>
-                <th>Specific Competence</th>
-                <th>Main Learning Activities</th>
-                <th>Specific Learning Activities</th>
-                <th>Month</th>
-                <th>Week</th>
-                <th>No. of Periods</th>
-                <th>Teaching and Learning Methods</th>
-                <th>Teaching and Learning Resources</th>
-                <th>Assessment Tools</th>
-                <th>References</th>
-                <th>Remarks</th>
-              </tr>
+              <tr>${docHeaders
+                .map((h, idx) =>
+                  idx === 4
+                    ? `<th class="month-col" style="width:3.2%; padding:4px 2px; font-size:9pt;">${escapeHtml(h)}</th>`
+                    : `<th>${escapeHtml(h)}</th>`
+                )
+                .join('')}</tr>
             </thead>
             <tbody>${tbodyHtml}</tbody>
           </table>
@@ -970,11 +1347,42 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
 
           <div className="space-y-2.5 text-xs">
             <div>
+              <div className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Education Level
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleLevelChange('O-LEVEL')}
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    educationLevel === 'O-LEVEL'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  O-Level (I – IV)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLevelChange('A-LEVEL')}
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    educationLevel === 'A-LEVEL'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  A-Level (V – VI)
+                </button>
+              </div>
+            </div>
+
+            <div>
               <label
                 htmlFor="tie-subject-selector"
                 className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
               >
-                TIE Subject (All 8 Syllabi)
+                TIE Subject ({levelSubjectOptions.length}{' '}
+                {educationLevel === 'A-LEVEL' ? 'A-Level' : 'O-Level'} Syllabi)
               </label>
               <select
                 id="tie-subject-selector"
@@ -982,7 +1390,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 onChange={(e) => handleSubjectChange(e.target.value as TieSubjectKey)}
                 className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
               >
-                {TIE_SUBJECT_OPTIONS.map((opt) => (
+                {levelSubjectOptions.map((opt) => (
                   <option key={opt.key} value={opt.key} className="bg-white dark:bg-slate-900">
                     {opt.label}
                   </option>
@@ -1005,7 +1413,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               >
                 {formKeys.map((fk) => (
                   <option key={fk} value={fk} className="bg-white dark:bg-slate-900">
-                    {fk}
+                    {isSwahiliDoc ? SWAHILI_FORM_LABELS[fk] : fk}
                   </option>
                 ))}
               </select>
@@ -1111,8 +1519,35 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 onChange={(e) => setOrientToggle(e.target.checked)}
                 className="w-3.5 h-3.5 rounded border-slate-300 accent-blue-600"
               />
-              <span>Include Form 1 Orientation Course (Jan W2 – Feb W2 2027)</span>
+              <span>Include Form 1 Orientation Course (Jan W2 – Feb W2 {effectiveYear})</span>
             </label>
+
+            <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
+              <div className="elimika-glass-card rounded-md px-2 py-1.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                  Teaching
+                </div>
+                <div className="text-xs font-black text-slate-900 dark:text-white tabular-nums">
+                  {scheduleSummary.teachingWeeks} wks
+                </div>
+              </div>
+              <div className="elimika-glass-card rounded-md px-2 py-1.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                  Revision
+                </div>
+                <div className="text-xs font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                  {scheduleSummary.revisionWeeks} wks
+                </div>
+              </div>
+              <div className="elimika-glass-card rounded-md px-2 py-1.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                  Periods
+                </div>
+                <div className="text-xs font-black text-blue-700 dark:text-sky-400 tabular-nums">
+                  {scheduleSummary.totalPeriods} ({scheduleSummary.activities} acts)
+                </div>
+              </div>
+            </div>
 
             <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 space-y-2">
               <div>
@@ -1151,8 +1586,17 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             </div>
           </div>
 
-          <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5 pt-2">
-            2. Switch Topic Teaching Order
+          <div className="flex items-center justify-between gap-2 border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5 pt-2">
+            <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase">
+              2. Switch Topic Teaching Order
+            </div>
+            <button
+              type="button"
+              onClick={() => loadSyllabusData(subject, formKey)}
+              className="text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-sky-400 cursor-pointer underline"
+            >
+              Reset Default
+            </button>
           </div>
           <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
             Switch which <strong>Topic</strong> to start teaching using <strong>1st</strong>,{' '}
@@ -1221,34 +1665,60 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
         <main className="tie-sheet-container bg-white border border-slate-300 rounded-xl p-4 sm:p-6 overflow-x-auto shadow-xs">
           <div id="schemeDoc" className="min-w-[920px]">
             <div className="tie-doc-title">
-              <div>PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT</div>
-              <div>SCHEME OF WORK – {effectiveYear}</div>
+              <div>
+                {isSwahiliDoc
+                  ? 'OFISI YA RAIS – TAWALA ZA MIKOA NA SERIKALI ZA MITAA (TAMISEMI)'
+                  : 'PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT'}
+              </div>
+              <div>
+                {isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} – {effectiveYear}
+              </div>
             </div>
 
             <div className="tie-doc-meta">
-              <div>NAME OF SCHOOL: {schoolName}</div>
-              <div>TEACHER&apos;S NAME: {teacherName}</div>
-              <div>SUBJECT: {subject}</div>
-              <div>CLASS: {formKey}</div>
-              <div>TERM: I &amp; II</div>
-              <div>YEAR: {effectiveYear}</div>
+              <div>
+                {isSwahiliDoc ? 'JINA LA SHULE' : 'NAME OF SCHOOL'}: {schoolName}
+              </div>
+              <div>
+                {isSwahiliDoc ? 'JINA LA MWALIMU' : "TEACHER'S NAME"}: {teacherName}
+              </div>
+              <div>
+                {isSwahiliDoc ? 'SOMO' : 'SUBJECT'}: {subject}
+              </div>
+              <div>
+                {isSwahiliDoc ? 'KIDATO' : 'CLASS'}: {displayClassLabel}
+              </div>
+              <div>{isSwahiliDoc ? 'MUHULA' : 'TERM'}: I &amp; II</div>
+              <div>
+                {isSwahiliDoc ? 'MWAKA' : 'YEAR'}: {effectiveYear}
+              </div>
             </div>
 
             <table className="tie-scheme">
               <thead>
                 <tr>
-                  <th>Main Competence</th>
-                  <th>Specific Competence</th>
-                  <th>Main Learning Activities</th>
-                  <th>Specific Learning Activities</th>
-                  <th>Month</th>
-                  <th>Week</th>
-                  <th>No. of Periods</th>
-                  <th>Teaching and Learning Methods</th>
-                  <th>Teaching and Learning Resources</th>
-                  <th>Assessment Tools</th>
-                  <th>References</th>
-                  <th>Remarks</th>
+                  <th>{isSwahiliDoc ? 'Umahiri Mkuu' : 'Main Competence'}</th>
+                  <th>{isSwahiliDoc ? 'Umahiri Mahususi' : 'Specific Competence'}</th>
+                  <th>{isSwahiliDoc ? 'Shughuli Kuu za Ujifunzaji' : 'Main Learning Activities'}</th>
+                  <th>
+                    {isSwahiliDoc ? 'Shughuli Ndogo za Ujifunzaji' : 'Specific Learning Activities'}
+                  </th>
+                  <th className="tie-month-col">{isSwahiliDoc ? 'Mwezi' : 'Month'}</th>
+                  <th>{isSwahiliDoc ? 'Wiki' : 'Week'}</th>
+                  <th>{isSwahiliDoc ? 'Idadi ya Vipindi' : 'No. of Periods'}</th>
+                  <th>
+                    {isSwahiliDoc
+                      ? 'Mbinu za Ufundishaji na Ujifunzaji'
+                      : 'Teaching and Learning Methods'}
+                  </th>
+                  <th>
+                    {isSwahiliDoc
+                      ? 'Zana za Ufundishaji na Ujifunzaji'
+                      : 'Teaching and Learning Resources'}
+                  </th>
+                  <th>{isSwahiliDoc ? 'Zana za Upimaji' : 'Assessment Tools'}</th>
+                  <th>{isSwahiliDoc ? 'Rejea' : 'References'}</th>
+                  <th>{isSwahiliDoc ? 'Maoni' : 'Remarks'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1303,9 +1773,9 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                       {item._spans.month > 0 && (
                         <td
                           rowSpan={item._spans.month > 1 ? item._spans.month : undefined}
-                          style={{ textAlign: 'center', verticalAlign: 'middle' }}
+                          className="tie-month-col"
                         >
-                          {item.month}
+                          {formatVerticalMonth(item.month)}
                         </td>
                       )}
                       <td style={{ textAlign: 'center' }}>{item.week}</td>
@@ -1330,7 +1800,35 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                           {item.ref}
                         </td>
                       )}
-                      <td>{item.remarks}</td>
+                      <td>
+                        {item.remarks}
+                        {!item.isRevision && onPrepareLessonPlan && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPrepareLessonPlan({
+                                subject,
+                                form: formKey,
+                                activityCode: item.actCode,
+                                specificActivityText: item.specAct,
+                                schoolName: schoolName.includes('...') ? undefined : schoolName,
+                                teacherName: teacherName.includes('...') ? undefined : teacherName,
+                                monthLabel: item.month,
+                                weekLabel: item.week,
+                                periodsInRow: item.periods,
+                              })
+                            }
+                            title={
+                              isSwahiliDoc
+                                ? 'Andaa Andalio la Somo kutoka kwenye safu hii ya Azimio la Kazi'
+                                : 'Prepare TIE 4-Stage Lesson Plan directly from this Scheme row'
+                            }
+                            className="print:hidden mt-1 w-full px-1.5 py-1 rounded bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 text-[10px] font-sans font-bold cursor-pointer transition-colors leading-tight"
+                          >
+                            {isSwahiliDoc ? '📝 Andalio' : '📝 Lesson Plan'}
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

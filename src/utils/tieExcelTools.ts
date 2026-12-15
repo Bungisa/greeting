@@ -163,8 +163,27 @@ export function generateGenuineSchemeXlsxBytes(params: {
   teacherName: string;
   effectiveYear: string;
   mergedItems: SchemeExportRowInput[];
+  isSwahili?: boolean;
 }): Uint8Array {
-  const { subject, formKey, schoolName, teacherName, effectiveYear, mergedItems } = params;
+  const {
+    subject,
+    formKey,
+    schoolName,
+    teacherName,
+    effectiveYear,
+    mergedItems,
+    isSwahili = false,
+  } = params;
+
+  const swFormMap: Record<string, string> = {
+    'FORM ONE': 'KIDATO CHA KWANZA',
+    'FORM TWO': 'KIDATO CHA PILI',
+    'FORM THREE': 'KIDATO CHA TATU',
+    'FORM FOUR': 'KIDATO CHA NNE',
+    'FORM FIVE': 'KIDATO CHA TANO',
+    'FORM SIX': 'KIDATO CHA SITA',
+  };
+  const displayClass = isSwahili ? swFormMap[formKey] || formKey : formKey;
 
   // Shared strings table (t="s") for universal compatibility across all mobile & desktop Excel viewers
   const sharedStringsList: string[] = [];
@@ -204,7 +223,11 @@ export function generateGenuineSchemeXlsxBytes(params: {
         makeStrCell(
           1,
           c,
-          c === 0 ? 'PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT' : '',
+          c === 0
+            ? isSwahili
+              ? 'OFISI YA RAIS – TAWALA ZA MIKOA NA SERIKALI ZA MITAA (TAMISEMI)'
+              : 'PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT'
+            : '',
           1
         )
       );
@@ -218,7 +241,16 @@ export function generateGenuineSchemeXlsxBytes(params: {
     const row2Cells: string[] = [];
     for (let c = 0; c < 12; c++) {
       row2Cells.push(
-        makeStrCell(2, c, c === 0 ? `SCHEME OF WORK – ${effectiveYear}` : '', 1)
+        makeStrCell(
+          2,
+          c,
+          c === 0
+            ? isSwahili
+              ? `AZIMIO LA KAZI – ${effectiveYear}`
+              : `SCHEME OF WORK – ${effectiveYear}`
+            : '',
+          1
+        )
       );
     }
     rowsXml.push(`<row r="2" spans="1:12" ht="20" customHeight="1">${row2Cells.join('')}</row>`);
@@ -231,11 +263,17 @@ export function generateGenuineSchemeXlsxBytes(params: {
     for (let c = 0; c < 12; c++) {
       const txt =
         c === 0
-          ? `NAME OF SCHOOL: ${schoolName}`
+          ? isSwahili
+            ? `JINA LA SHULE: ${schoolName}`
+            : `NAME OF SCHOOL: ${schoolName}`
           : c === 4
-          ? `TEACHER'S NAME: ${teacherName}`
+          ? isSwahili
+            ? `JINA LA MWALIMU: ${teacherName}`
+            : `TEACHER'S NAME: ${teacherName}`
           : c === 8
-          ? `SUBJECT: ${subject}`
+          ? isSwahili
+            ? `SOMO: ${subject}`
+            : `SUBJECT: ${subject}`
           : '';
       row3Cells.push(makeStrCell(3, c, txt, 2));
     }
@@ -249,11 +287,17 @@ export function generateGenuineSchemeXlsxBytes(params: {
     for (let c = 0; c < 12; c++) {
       const txt =
         c === 0
-          ? `CLASS: ${formKey}`
+          ? isSwahili
+            ? `KIDATO: ${displayClass}`
+            : `CLASS: ${displayClass}`
           : c === 4
-          ? 'TERM: I & II'
+          ? isSwahili
+            ? 'MUHULA: I & II'
+            : 'TERM: I & II'
           : c === 8
-          ? `YEAR: ${effectiveYear}`
+          ? isSwahili
+            ? `MWAKA: ${effectiveYear}`
+            : `YEAR: ${effectiveYear}`
           : '';
       row4Cells.push(makeStrCell(4, c, txt, 2));
     }
@@ -262,20 +306,35 @@ export function generateGenuineSchemeXlsxBytes(params: {
   }
 
   // Row 5: 12-Column Header
-  const headers = [
-    'Main Competence',
-    'Specific Competence',
-    'Main Learning Activities',
-    'Specific Learning Activities',
-    'Month',
-    'Week',
-    'No. of Periods',
-    'Teaching and Learning Methods',
-    'Teaching and Learning Resources',
-    'Assessment Tools',
-    'References',
-    'Remarks',
-  ];
+  const headers = isSwahili
+    ? [
+        'Umahiri Mkuu',
+        'Umahiri Mahususi',
+        'Shughuli Kuu za Ujifunzaji',
+        'Shughuli Ndogo za Ujifunzaji',
+        'Mwezi',
+        'Wiki',
+        'Idadi ya Vipindi',
+        'Mbinu za Ufundishaji na Ujifunzaji',
+        'Zana za Ufundishaji na Ujifunzaji',
+        'Zana za Upimaji',
+        'Rejea',
+        'Maoni',
+      ]
+    : [
+        'Main Competence',
+        'Specific Competence',
+        'Main Learning Activities',
+        'Specific Learning Activities',
+        'Month',
+        'Week',
+        'No. of Periods',
+        'Teaching and Learning Methods',
+        'Teaching and Learning Resources',
+        'Assessment Tools',
+        'References',
+        'Remarks',
+      ];
   rowsXml.push(
     `<row r="5" spans="1:12" ht="32" customHeight="1">${headers
       .map((h, cIdx) => makeStrCell(5, cIdx, h, 3))
@@ -333,7 +392,11 @@ export function generateGenuineSchemeXlsxBytes(params: {
       item.specComp || '',
       item.mainAct || '',
       item.specAct || '',
-      item.month || '',
+      String(item.month || '')
+        .trim()
+        .replace(/\s+/g, '')
+        .split('')
+        .join('\n'),
       item.week || '',
       item.periods ?? 0,
       item.methods || '',
@@ -365,7 +428,7 @@ export function generateGenuineSchemeXlsxBytes(params: {
   }
 
   const lastRow1 = currentRow1 - 1;
-  const colWidths = [24, 24, 30, 32, 13, 10, 10, 24, 26, 22, 24, 14];
+  const colWidths = [24, 24, 30, 32, 6, 10, 10, 24, 26, 22, 24, 14];
   const colsXml = `<cols>${colWidths
     .map((w, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`)
     .join('')}</cols>`;
@@ -464,7 +527,7 @@ export function generateGenuineSchemeXlsxBytes(params: {
     <workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/>
   </bookViews>
   <sheets>
-    <sheet name="Scheme of Work" sheetId="1" r:id="rId1"/>
+    <sheet name="${isSwahili ? 'Azimio la Kazi' : 'Scheme of Work'}" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>`;
 

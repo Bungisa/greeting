@@ -14,6 +14,7 @@ type DiagramLookupFn = (
 
 let cachedBank: ExtractedTextbookExerciseSeed[] = [];
 let cachedMathF1DiagramFn: DiagramLookupFn | null = null;
+let cachedMathF4DiagramFn: DiagramLookupFn | null = null;
 let cachedAdvMathF6DiagramFn: DiagramLookupFn | null = null;
 let cachedMathStd5DiagramFn: DiagramLookupFn | null = null;
 let loadPromise: Promise<ExtractedTextbookExerciseSeed[]> | null = null;
@@ -48,6 +49,14 @@ export function getLoadedMathF1DiagramSvg(
   return cachedMathF1DiagramFn ? cachedMathF1DiagramFn(questionText, topic, subTopic) : null;
 }
 
+export function getLoadedMathF4DiagramSvg(
+  questionText: string,
+  topic?: string,
+  subTopic?: string
+): LazyDiagramSpec | null {
+  return cachedMathF4DiagramFn ? cachedMathF4DiagramFn(questionText, topic, subTopic) : null;
+}
+
 export function getLoadedAdvMathF6DiagramSvg(
   questionText: string,
   topic?: string,
@@ -74,12 +83,14 @@ export function loadTextbookBank(): Promise<ExtractedTextbookExerciseSeed[]> {
     loadPromise = Promise.all([
       import('./extractedTextbookExerciseBank.ts'),
       import('./mathF1Bank.ts'),
+      import('./mathF4Bank.ts'),
       import('./advMathF6Bank.ts'),
       import('./mathStd5Bank.ts'),
     ])
-      .then(([bankMod, mathF1Mod, advMathF6Mod, mathStd5Mod]) => {
+      .then(([bankMod, mathF1Mod, mathF4Mod, advMathF6Mod, mathStd5Mod]) => {
         cachedBank = bankMod.FULL_EXTRACTED_TEXTBOOK_BANK;
         cachedMathF1DiagramFn = mathF1Mod.getMathF1DiagramSvg;
+        cachedMathF4DiagramFn = mathF4Mod.getMathF4DiagramSvg;
         cachedAdvMathF6DiagramFn = advMathF6Mod.getAdvMathF6DiagramSvg;
         cachedMathStd5DiagramFn = mathStd5Mod.getMathStd5DiagramSvg;
         if (typeof window !== 'undefined') {

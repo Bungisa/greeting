@@ -5,17 +5,24 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   Box,
   Compass,
-  Eye,
   GitCommitHorizontal,
   Grid3X3,
   Layers,
   Maximize2,
   Minimize2,
+  MousePointer2,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
+  Square,
   SquareStack,
+  Tag,
+  Trash2,
+  Undo2,
+  X,
 } from 'lucide-react';
 import {
   buildLinePlaneRig,
@@ -28,6 +35,17 @@ import {
   PlanePlaneCase,
   PlanePlaneParams,
 } from './geometry3dIntersections';
+import {
+  buildSolidTopology,
+  classifyEdgePair,
+  computeCoplanarPolygon,
+  CustomPlaneRecord,
+  DrawnLineRecord,
+  EdgeSpec,
+  Interactive3DOverlayManager,
+  InteractiveTool,
+  VertexSpec,
+} from './solidInteractiveOverlay';
 import { MathFormula } from './MathFormula';
 import { naturalMathToLatex } from './mathFormulaParser';
 import { evaluateSafeFormula } from './smartMathEngine';
@@ -594,8 +612,10 @@ function createFaceGridTexture(baseHex: string, labelText?: string): THREE.Canva
 
 interface BuiltSolidRig {
   root: THREE.Group;
+  surfaceMeshes: THREE.Mesh[];
   updateFold: (foldFactor: number) => void;
   setVisualMode: (mode: VisualMode) => void;
+  setHighlightedFaces: (selectedIds: string[], hoveredId: string | null) => void;
   dispose: () => void;
 }
 
@@ -659,6 +679,19 @@ function buildSolidRig(
     })
   );
 
+  const registerFaceMesh = (mesh: THREE.Mesh, label?: string, colorHex?: string) => {
+    const idx = surfaceMeshes.length;
+    const faceId = `face_${idx}`;
+    const faceLabel = label ? label.replace(/\s*\([^)]*\)/g, '').trim() : `Face ${idx + 1}`;
+    mesh.userData = {
+      interactiveKind: 'face',
+      faceId,
+      faceLabel,
+      baseColor: colorHex || '#38bdf8',
+    };
+    surfaceMeshes.push(mesh);
+  };
+
   // Create a flat rectangular panel lying in the XZ plane with subtle thickness
   const makeRectPanel = (
     widthX: number,
@@ -675,7 +708,7 @@ function buildSolidRig(
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    surfaceMeshes.push(mesh);
+    registerFaceMesh(mesh, label, colorHex);
     g.add(mesh);
 
     const edgesGeo = trackGeo(new THREE.EdgesGeometry(geo));
@@ -729,7 +762,7 @@ function buildSolidRig(
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    surfaceMeshes.push(mesh);
+    registerFaceMesh(mesh, label, colorHex);
     g.add(mesh);
 
     const edgesGeo = trackGeo(new THREE.EdgesGeometry(geo, 18));
@@ -754,7 +787,7 @@ function buildSolidRig(
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    surfaceMeshes.push(mesh);
+    registerFaceMesh(mesh, label, colorHex);
     g.add(mesh);
 
     const edgesGeo = trackGeo(new THREE.EdgesGeometry(geo, 30));
@@ -999,7 +1032,7 @@ function buildSolidRig(
     const sheetMesh = new THREE.Mesh(sheetGeo, sheetMat);
     sheetMesh.castShadow = true;
     sheetMesh.receiveShadow = true;
-    surfaceMeshes.push(sheetMesh);
+    registerFaceMesh(sheetMesh, 'LATERAL SURFACE', FACE_COLORS.lateral);
     rollGroup.add(sheetMesh);
 
     // Outline border line loop for the sheet (4 edges)
@@ -1139,7 +1172,7 @@ function buildSolidRig(
     const coneMesh = new THREE.Mesh(coneGeo, coneMat);
     coneMesh.castShadow = true;
     coneMesh.receiveShadow = true;
-    surfaceMeshes.push(coneMesh);
+    registerFaceMesh(coneMesh, 'CONICAL SURFACE', FACE_COLORS.lateral);
     coneTiltPivot.add(coneMesh);
 
     // Rim outline curve
@@ -1245,7 +1278,7 @@ function buildSolidRig(
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
-    surfaceMeshes.push(baseMesh);
+    registerFaceMesh(baseMesh, 'BASE', FACE_COLORS.base);
     baseGroup.add(baseMesh);
 
     const baseEdgeGeo = trackGeo(new THREE.EdgesGeometry(baseGeo, 18));
@@ -1332,7 +1365,7 @@ function buildSolidRig(
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      surfaceMeshes.push(mesh);
+      registerFaceMesh(mesh, labelText, colorHex);
       g.add(mesh);
 
       const eGeo = trackGeo(new THREE.EdgesGeometry(geo, 18));
@@ -1398,7 +1431,7 @@ function buildSolidRig(
         const capMesh = new THREE.Mesh(capGeo, capMat);
         capMesh.castShadow = true;
         capMesh.receiveShadow = true;
-        surfaceMeshes.push(capMesh);
+        registerFaceMesh(capMesh, 'TOP', FACE_COLORS.top);
         capHinge.add(capMesh);
 
         const capEdges = trackGeo(new THREE.EdgesGeometry(capGeo, 18));
@@ -1489,7 +1522,7 @@ function buildSolidRig(
       const goreMesh = new THREE.Mesh(goreGeo, goreMat);
       goreMesh.castShadow = true;
       goreMesh.receiveShadow = true;
-      surfaceMeshes.push(goreMesh);
+      registerFaceMesh(goreMesh, isHemi ? `DOME GORE ${k + 1}` : `GORE ${k + 1}`, palette[k % palette.length]);
       yawGroup.add(goreMesh);
 
       const borderGeo = trackGeo(new THREE.BufferGeometry());
@@ -1559,28 +1592,61 @@ function buildSolidRig(
     };
   }
 
-  const setVisualMode = (mode: VisualMode) => {
+  let activeVisualMode: VisualMode = 'solid';
+  let highlightedFaceSet = new Set<string>();
+  let hoveredFaceId: string | null = null;
+
+  const applyFaceAppearance = () => {
     for (const mesh of surfaceMeshes) {
       const mat = mesh.material as THREE.MeshPhysicalMaterial;
-      if (mode === 'solid') {
+      const fid = String(mesh.userData?.faceId || '');
+      const isSelected = highlightedFaceSet.has(fid);
+      const isHovered = hoveredFaceId === fid;
+
+      if (activeVisualMode === 'solid') {
         mat.wireframe = false;
         mat.transparent = false;
         mat.opacity = 1.0;
         mat.depthWrite = true;
-      } else if (mode === 'xray') {
+      } else if (activeVisualMode === 'xray') {
         mat.wireframe = false;
         mat.transparent = true;
-        mat.opacity = 0.42;
-        mat.depthWrite = false;
+        mat.opacity = isSelected ? 0.84 : isHovered ? 0.62 : 0.38;
+        mat.depthWrite = isSelected;
       } else {
-        mat.wireframe = true;
+        mat.wireframe = !isSelected;
         mat.transparent = true;
-        mat.opacity = 0.55;
+        mat.opacity = isSelected ? 0.72 : 0.55;
         mat.depthWrite = true;
+      }
+
+      if (isSelected) {
+        mat.color.set('#fef08a');
+        mat.emissive.set('#f59e0b');
+        mat.emissiveIntensity = 0.52;
+      } else if (isHovered) {
+        mat.color.set('#e0f2fe');
+        mat.emissive.set('#38bdf8');
+        mat.emissiveIntensity = 0.3;
+      } else {
+        mat.color.set('#ffffff');
+        mat.emissive.set('#000000');
+        mat.emissiveIntensity = 0;
       }
       mat.needsUpdate = true;
     }
-    edgeLineMat.opacity = mode === 'wireframe' ? 1.0 : 0.86;
+    edgeLineMat.opacity = activeVisualMode === 'wireframe' ? 1.0 : 0.86;
+  };
+
+  const setVisualMode = (mode: VisualMode) => {
+    activeVisualMode = mode;
+    applyFaceAppearance();
+  };
+
+  const setHighlightedFaces = (selectedIds: string[], nextHoveredId: string | null) => {
+    highlightedFaceSet = new Set(selectedIds);
+    hoveredFaceId = nextHoveredId;
+    applyFaceAppearance();
   };
 
   const dispose = () => {
@@ -1589,7 +1655,7 @@ function buildSolidRig(
     textures.forEach((t) => t.dispose());
   };
 
-  return { root, updateFold, setVisualMode, dispose };
+  return { root, surfaceMeshes, updateFold, setVisualMode, setHighlightedFaces, dispose };
 }
 
 /**
@@ -2135,7 +2201,7 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
   const [unfoldPct, setUnfoldPct] = useState<number>(0); // 0 = 3D Solid, 100 = Flat 2D Net
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [visualMode, setVisualMode] = useState<VisualMode>('solid');
-  const [showFaceLabels, setShowFaceLabels] = useState<boolean>(true);
+  const [showFaceLabels, setShowFaceLabels] = useState<boolean>(false);
 
   // Mode 2: Plane ∩ Plane State
   const [ppParams, setPpParams] = useState<PlanePlaneParams>({
@@ -2162,6 +2228,21 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
+  // Interactive 3D Geometry Selection & Vertex-to-Vertex / Base-Center Line Drawing State
+  const [activeTool, setActiveTool] = useState<InteractiveTool>('select');
+  const [showVertexLabels, setShowVertexLabels] = useState<boolean>(true);
+  const [selectedVertexIds, setSelectedVertexIds] = useState<string[]>([]);
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
+  const [highlightedFaceIds, setHighlightedFaceIds] = useState<string[]>([]);
+  const [customPlanes, setCustomPlanes] = useState<CustomPlaneRecord[]>([]);
+  const [drawnLines, setDrawnLines] = useState<DrawnLineRecord[]>([]);
+  const [drawStatusText, setDrawStatusText] = useState<string | null>(null);
+  const [hoveredTargetLabel, setHoveredTargetLabel] = useState<string | null>(null);
+  const [topologyState, setTopologyState] = useState<{
+    vertices: VertexSpec[];
+    edges: EdgeSpec[];
+  }>({ vertices: [], edges: [] });
+
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
 
@@ -2174,10 +2255,59 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
   const ppParamsRef = useRef<PlanePlaneParams>(ppParams);
   const lpParamsRef = useRef<LinePlaneParams>(lpParams);
 
+  const activeToolRef = useRef<InteractiveTool>(activeTool);
+  const showVertexLabelsRef = useRef<boolean>(showVertexLabels);
+  const selectedVertexIdsRef = useRef<string[]>(selectedVertexIds);
+  const selectedEdgeIdsRef = useRef<string[]>(selectedEdgeIds);
+  const highlightedFaceIdsRef = useRef<string[]>(highlightedFaceIds);
+  const drawStartVertexIdRef = useRef<string | null>(null);
+  const hoveredVertexIdRef = useRef<string | null>(null);
+  const hoveredEdgeIdRef = useRef<string | null>(null);
+  const hoveredFaceIdRef = useRef<string | null>(null);
+  const topologyRef = useRef<{ vertices: VertexSpec[]; edges: EdgeSpec[] }>({
+    vertices: [],
+    edges: [],
+  });
+  const faceLabelMapRef = useRef<Map<string, string>>(new Map());
+  const drawCounterRef = useRef<number>(1);
+  const customPlaneCounterRef = useRef<number>(1);
+
   const rigRef = useRef<BuiltSolidRig | null>(null);
   const ppRigRef = useRef<BuiltIntersectionRig<PlanePlaneParams> | null>(null);
   const lpRigRef = useRef<BuiltIntersectionRig<LinePlaneParams> | null>(null);
+  const overlayRef = useRef<Interactive3DOverlayManager | null>(null);
+  const cancelPendingDrawRef = useRef<(() => void) | null>(null);
+  const syncIntersectionTopologyRef = useRef<(() => void) | null>(null);
   const cameraPresetRef = useRef<((preset: 'iso' | 'top' | 'front') => void) | null>(null);
+
+  const DRAW_LINE_PALETTE = ['#f43f5e', '#22d3ee', '#facc15', '#a855f7', '#34d399', '#fb923c'];
+
+  const applyAllHighlightVisuals = () => {
+    overlayRef.current?.updateSelectionVisuals({
+      selectedVertexIds: selectedVertexIdsRef.current,
+      hoveredVertexId: hoveredVertexIdRef.current,
+      drawStartVertexId: drawStartVertexIdRef.current,
+      selectedEdgeIds: selectedEdgeIdsRef.current,
+      hoveredEdgeId: hoveredEdgeIdRef.current,
+      activeTool: activeToolRef.current,
+    });
+    if (studioModeRef.current === 'solids') {
+      rigRef.current?.setHighlightedFaces(
+        highlightedFaceIdsRef.current,
+        hoveredFaceIdRef.current
+      );
+    } else if (studioModeRef.current === 'plane_plane') {
+      ppRigRef.current?.setHighlightedPlanes(
+        highlightedFaceIdsRef.current,
+        hoveredFaceIdRef.current
+      );
+    } else if (studioModeRef.current === 'line_plane') {
+      lpRigRef.current?.setHighlightedPlanes(
+        highlightedFaceIdsRef.current,
+        hoveredFaceIdRef.current
+      );
+    }
+  };
 
   useEffect(() => {
     studioModeRef.current = studioMode;
@@ -2187,6 +2317,9 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     unfoldRef.current = unfoldPct;
     if (rigRef.current) {
       rigRef.current.updateFold(1 - unfoldPct / 100);
+    }
+    if (studioModeRef.current === 'solids') {
+      overlayRef.current?.setTopologyVisible(unfoldPct <= 3);
     }
   }, [unfoldPct]);
 
@@ -2206,9 +2339,35 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
   }, [autoRotate]);
 
   useEffect(() => {
+    activeToolRef.current = activeTool;
+    if (activeTool !== 'draw_line') {
+      cancelPendingDrawRef.current?.();
+      overlayRef.current?.hidePreview();
+      setDrawStatusText(null);
+    }
+    if (activeTool !== 'select') {
+      setAutoRotate(false);
+    }
+    applyAllHighlightVisuals();
+  }, [activeTool]);
+
+  useEffect(() => {
+    showVertexLabelsRef.current = showVertexLabels;
+    overlayRef.current?.setShowLabels(showVertexLabels);
+  }, [showVertexLabels]);
+
+  useEffect(() => {
+    selectedVertexIdsRef.current = selectedVertexIds;
+    selectedEdgeIdsRef.current = selectedEdgeIds;
+    highlightedFaceIdsRef.current = highlightedFaceIds;
+    applyAllHighlightVisuals();
+  }, [selectedVertexIds, selectedEdgeIds, highlightedFaceIds]);
+
+  useEffect(() => {
     ppParamsRef.current = ppParams;
     if (ppRigRef.current) {
       ppRigRef.current.update(ppParams);
+      syncIntersectionTopologyRef.current?.();
     }
   }, [ppParams]);
 
@@ -2216,6 +2375,7 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     lpParamsRef.current = lpParams;
     if (lpRigRef.current) {
       lpRigRef.current.update(lpParams);
+      syncIntersectionTopologyRef.current?.();
     }
   }, [lpParams]);
 
@@ -2224,16 +2384,7 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     [figureId]
   );
 
-  const [categoryFilter, setCategoryFilter] = useState<'all' | SolidCategory>('all');
   const hostGroupRef = useRef<THREE.Group | null>(null);
-
-  const filteredSpecs = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? FIGURE_SPECS
-        : FIGURE_SPECS.filter((s) => s.category === categoryFilter),
-    [categoryFilter]
-  );
 
   // Live mathematical measurements for all 14 figures
   const metrics = useMemo(() => {
@@ -2411,6 +2562,25 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     return { latex, value: val !== null && Number.isFinite(val) ? val : null };
   }, [custom3DFormula, dims, figureId]);
 
+  const resetInteractiveState = () => {
+    cancelPendingDrawRef.current?.();
+    overlayRef.current?.hidePreview();
+    overlayRef.current?.clearDrawnLines();
+    overlayRef.current?.clearCustomPlanes();
+    setSelectedVertexIds([]);
+    setSelectedEdgeIds([]);
+    setHighlightedFaceIds([]);
+    setCustomPlanes([]);
+    setDrawnLines([]);
+    setDrawStatusText(null);
+    setHoveredTargetLabel(null);
+    hoveredVertexIdRef.current = null;
+    hoveredEdgeIdRef.current = null;
+    hoveredFaceIdRef.current = null;
+    drawCounterRef.current = 1;
+    customPlaneCounterRef.current = 1;
+  };
+
   const handleSelectFigure = (id: SolidFigureId) => {
     const spec = FIGURE_SPECS.find((s) => s.id === id) || FIGURE_SPECS[0];
     setFigureId(id);
@@ -2419,6 +2589,7 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     setIsPlaying(false);
     setUnfoldPct(0);
     playDirRef.current = 1;
+    resetInteractiveState();
   };
 
   const handleToggleUnfoldSnap = () => {
@@ -2557,8 +2728,84 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     scene.add(hostGroup);
     hostGroupRef.current = hostGroup;
 
+    // Interactive 3D overlay (vertices, edges, custom planes, drawn plane lines, preview)
+    const overlay = new Interactive3DOverlayManager(darkMode);
+    scene.add(overlay.root);
+    overlayRef.current = overlay;
+
     let ppRig: BuiltIntersectionRig<PlanePlaneParams> | null = null;
     let lpRig: BuiltIntersectionRig<LinePlaneParams> | null = null;
+
+    const syncIntersectionTopology = () => {
+      if (studioModeRef.current === 'solids') return;
+      const planes =
+        studioModeRef.current === 'plane_plane'
+          ? ppRigRef.current?.interactivePlanes || []
+          : lpRigRef.current?.interactivePlanes || [];
+      const verts: VertexSpec[] = [];
+      const edges: EdgeSpec[] = [];
+      const fMap = new Map<string, string>();
+      const cornerLetters = ['A', 'B', 'C', 'D'];
+      const subDigits = ['₁', '₂', '₃'];
+
+      planes.forEach((planeInfo, pIdx) => {
+        fMap.set(planeInfo.id, planeInfo.label);
+        if (planeInfo.mesh.parent && !planeInfo.mesh.parent.visible) return;
+        planeInfo.mesh.updateWorldMatrix(true, false);
+        const h = planeInfo.halfSize;
+        const localCorners = [
+          new THREE.Vector3(-h, 0, h),
+          new THREE.Vector3(h, 0, h),
+          new THREE.Vector3(h, 0, -h),
+          new THREE.Vector3(-h, 0, -h),
+        ];
+        const baseIdx = verts.length;
+        const suffix = studioModeRef.current === 'plane_plane' ? (subDigits[pIdx] || '') : '';
+        localCorners.forEach((lc, cIdx) => {
+          const wPos = planeInfo.mesh.localToWorld(lc.clone());
+          verts.push({
+            id: `v_${planeInfo.id}_${cIdx}`,
+            label: `${cornerLetters[cIdx]}${suffix}`,
+            position: wPos,
+          });
+        });
+        // Add plane center O so users can draw lines to/from the center too
+        verts.push({
+          id: `v_${planeInfo.id}_center`,
+          label: `O${suffix}`,
+          position: planeInfo.mesh.localToWorld(new THREE.Vector3(0, 0, 0)),
+          isCenter: true,
+        });
+        for (let c = 0; c < 4; c++) {
+          const aIdx = baseIdx + c;
+          const bIdx = baseIdx + ((c + 1) % 4);
+          edges.push({
+            id: `e_${planeInfo.id}_${c}`,
+            label: `${verts[aIdx].label}${verts[bIdx].label}`,
+            aIdx,
+            bIdx,
+            a: verts[aIdx].position.clone(),
+            b: verts[bIdx].position.clone(),
+            length: verts[aIdx].position.distanceTo(verts[bIdx].position),
+          });
+        }
+      });
+
+      faceLabelMapRef.current = fMap;
+      topologyRef.current = { vertices: verts, edges };
+      setTopologyState({ vertices: verts, edges });
+      overlay.setTopology(verts, edges, showVertexLabelsRef.current);
+      overlay.setTopologyVisible(true);
+      overlay.updateSelectionVisuals({
+        selectedVertexIds: selectedVertexIdsRef.current,
+        hoveredVertexId: hoveredVertexIdRef.current,
+        drawStartVertexId: drawStartVertexIdRef.current,
+        selectedEdgeIds: selectedEdgeIdsRef.current,
+        hoveredEdgeId: hoveredEdgeIdRef.current,
+        activeTool: activeToolRef.current,
+      });
+    };
+    syncIntersectionTopologyRef.current = syncIntersectionTopology;
 
     if (studioMode === 'plane_plane') {
       ppRig = buildPlanePlaneRig(darkMode);
@@ -2566,13 +2813,308 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
       hostGroup.add(ppRig.root);
       ppRigRef.current = ppRig;
       camera.position.set(6.4, 4.4, 6.8);
+      syncIntersectionTopology();
     } else if (studioMode === 'line_plane') {
       lpRig = buildLinePlaneRig(darkMode);
       lpRig.update(lpParamsRef.current);
       hostGroup.add(lpRig.root);
       lpRigRef.current = lpRig;
       camera.position.set(6.2, 4.1, 6.6);
+      syncIntersectionTopology();
     }
+
+    // ------------------------------------------------------------------------
+    // Interactive 3D Raycasting: Vertex / Edge / Face-Plane & Vertex-to-Vertex Line Drawing
+    // ------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerIsDown = false;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    let drawStartVertex: VertexSpec | null = null;
+    cancelPendingDrawRef.current = () => {
+      drawStartVertex = null;
+      drawStartVertexIdRef.current = null;
+      overlay.hidePreview();
+      applyAllHighlightVisuals();
+    };
+
+    const getAllFaceMeshes = (): THREE.Mesh[] => {
+      if (studioModeRef.current === 'solids') {
+        return [...(rigRef.current?.surfaceMeshes || []), ...overlay.customPlaneMeshes];
+      }
+      if (studioModeRef.current === 'plane_plane') {
+        return (ppRigRef.current?.interactivePlanes || [])
+          .filter((p) => !p.mesh.parent || p.mesh.parent.visible)
+          .map((p) => p.mesh);
+      }
+      return (lpRigRef.current?.interactivePlanes || []).map((p) => p.mesh);
+    };
+
+    const updateNdcFromEvent = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+    };
+
+    const findVertexById = (vId: string): VertexSpec | undefined =>
+      topologyRef.current.vertices.find((v) => v.id === vId);
+
+    const commitVertexLine = (startV: VertexSpec, endV: VertexSpec) => {
+      if (startV.id === endV.id) {
+        drawStartVertex = null;
+        drawStartVertexIdRef.current = null;
+        overlay.hidePreview();
+        setDrawStatusText(null);
+        applyAllHighlightVisuals();
+        return;
+      }
+
+      const len = startV.position.distanceTo(endV.position);
+      const idx = drawCounterRef.current++;
+      const color = DRAW_LINE_PALETTE[(idx - 1) % DRAW_LINE_PALETTE.length];
+      const id = `vline_${Date.now()}_${idx}`;
+      const label = `${startV.label}${endV.label}`;
+
+      // Check whether this segment is NOT an outer edge (i.e. passes through interior or connects to center O)
+      const isOuterEdge = topologyRef.current.edges.some(
+        (ed) =>
+          (ed.a.distanceTo(startV.position) < 0.04 && ed.b.distanceTo(endV.position) < 0.04) ||
+          (ed.a.distanceTo(endV.position) < 0.04 && ed.b.distanceTo(startV.position) < 0.04)
+      );
+      const passesThroughSolid =
+        studioModeRef.current === 'solids' && (!isOuterEdge || Boolean(startV.isCenter || endV.isCenter));
+
+      overlay.addVertexLine({
+        id,
+        label,
+        lengthText: `${len.toFixed(2)} u`,
+        startWorld: startV.position,
+        endWorld: endV.position,
+        color,
+      });
+
+      const record: DrawnLineRecord = {
+        id,
+        label,
+        startLabel: startV.label,
+        endLabel: endV.label,
+        length: len,
+        color,
+        passesThroughSolid,
+      };
+      setDrawnLines((prev) => [...prev, record]);
+      setDrawStatusText(`Line ${label} (${len.toFixed(2)} u)`);
+
+      drawStartVertex = null;
+      drawStartVertexIdRef.current = null;
+      overlay.hidePreview();
+      applyAllHighlightVisuals();
+    };
+
+    const setHoverState = (
+      vId: string | null,
+      eId: string | null,
+      fId: string | null,
+      label: string | null
+    ) => {
+      const changed =
+        hoveredVertexIdRef.current !== vId ||
+        hoveredEdgeIdRef.current !== eId ||
+        hoveredFaceIdRef.current !== fId;
+      hoveredVertexIdRef.current = vId;
+      hoveredEdgeIdRef.current = eId;
+      hoveredFaceIdRef.current = fId;
+      if (changed) {
+        applyAllHighlightVisuals();
+        setHoveredTargetLabel(label);
+      }
+      if (activeToolRef.current === 'draw_line') {
+        renderer.domElement.style.cursor = vId ? 'pointer' : 'crosshair';
+      } else {
+        renderer.domElement.style.cursor = vId || eId || fId ? 'pointer' : 'grab';
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      pointerIsDown = true;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (pointerIsDown) return;
+      updateNdcFromEvent(e);
+      const tool = activeToolRef.current;
+      const topologyActive = overlay.topologyGroup.visible;
+
+      if (tool === 'draw_line') {
+        const vHits = topologyActive ? raycaster.intersectObjects(overlay.vertexHitMeshes, false) : [];
+        if (vHits.length > 0) {
+          const vId = String(vHits[0].object.userData?.vertexId || '');
+          const hoveredV = findVertexById(vId);
+          if (hoveredV) {
+            const nameText = hoveredV.isCenter ? `Base Center ${hoveredV.label}` : `Vertex ${hoveredV.label}`;
+            if (drawStartVertex && drawStartVertex.id !== hoveredV.id) {
+              overlay.showPreview(drawStartVertex.position, hoveredV.position);
+              const dist = drawStartVertex.position.distanceTo(hoveredV.position);
+              setDrawStatusText(`${drawStartVertex.label} → ${hoveredV.label} (${dist.toFixed(2)} u)`);
+            }
+            setHoverState(vId, null, null, nameText);
+            return;
+          }
+        }
+        if (drawStartVertex) {
+          overlay.showPreview(drawStartVertex.position, null);
+          setDrawStatusText(`From ${drawStartVertex.label} — click next vertex or center O`);
+        }
+        setHoverState(null, null, null, null);
+        return;
+      }
+
+      if (tool === 'face') {
+        const hits = raycaster.intersectObjects(getAllFaceMeshes(), false);
+        if (hits.length > 0) {
+          const fId = String(hits[0].object.userData?.faceId || '');
+          const fLabel = String(hits[0].object.userData?.faceLabel || 'Face');
+          setHoverState(null, null, fId, fLabel);
+          return;
+        }
+        setHoverState(null, null, null, null);
+        return;
+      }
+
+      // Smart 'select' mode: vertex / base center O -> edge -> face/plane
+      if (topologyActive) {
+        const vHits = raycaster.intersectObjects(overlay.vertexHitMeshes, false);
+        if (vHits.length > 0) {
+          const vId = String(vHits[0].object.userData?.vertexId || '');
+          const vObj = findVertexById(vId);
+          const lbl = vObj?.isCenter ? `Base Center ${vObj.label}` : `Vertex ${vObj?.label || ''}`;
+          setHoverState(vId, null, null, lbl);
+          return;
+        }
+        const eHits = raycaster.intersectObjects(overlay.edgeHitMeshes, false);
+        if (eHits.length > 0) {
+          const eId = String(eHits[0].object.userData?.edgeId || '');
+          const edge = topologyRef.current.edges.find((item) => item.id === eId);
+          setHoverState(
+            null,
+            eId,
+            null,
+            edge ? `Edge ${edge.label} (${edge.length.toFixed(2)} u)` : 'Edge'
+          );
+          return;
+        }
+      }
+      const fHits = raycaster.intersectObjects(getAllFaceMeshes(), false);
+      if (fHits.length > 0) {
+        const fId = String(fHits[0].object.userData?.faceId || '');
+        const fLabel = String(fHits[0].object.userData?.faceLabel || 'Plane');
+        setHoverState(null, null, fId, fLabel);
+        return;
+      }
+      setHoverState(null, null, null, null);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      pointerIsDown = false;
+
+      const moveDist = Math.hypot(
+        e.clientX - pointerDownPos.x,
+        e.clientY - pointerDownPos.y
+      );
+      if (moveDist > 7) return;
+
+      updateNdcFromEvent(e);
+      const tool = activeToolRef.current;
+      const topologyActive = overlay.topologyGroup.visible;
+
+      if (tool === 'draw_line') {
+        if (!topologyActive) return;
+        const vHits = raycaster.intersectObjects(overlay.vertexHitMeshes, false);
+        if (vHits.length === 0) return;
+
+        const vId = String(vHits[0].object.userData?.vertexId || '');
+        const clickedV = findVertexById(vId);
+        if (!clickedV) return;
+
+        setAutoRotate(false);
+
+        if (!drawStartVertex) {
+          drawStartVertex = clickedV;
+          drawStartVertexIdRef.current = clickedV.id;
+          overlay.showPreview(clickedV.position, null);
+          setDrawStatusText(`Start: ${clickedV.label} — click next vertex or Base Center O`);
+          applyAllHighlightVisuals();
+        } else {
+          commitVertexLine(drawStartVertex, clickedV);
+        }
+        return;
+      }
+
+      const toggleVertex = (vId: string) => {
+        setAutoRotate(false);
+        setSelectedVertexIds((prev) =>
+          prev.includes(vId) ? prev.filter((id) => id !== vId) : [...prev, vId]
+        );
+      };
+      const toggleEdge = (eId: string) => {
+        setAutoRotate(false);
+        setSelectedEdgeIds((prev) =>
+          prev.includes(eId) ? prev.filter((id) => id !== eId) : [...prev, eId]
+        );
+      };
+      const toggleFace = (fId: string) => {
+        setAutoRotate(false);
+        setHighlightedFaceIds((prev) =>
+          prev.includes(fId) ? prev.filter((id) => id !== fId) : [...prev, fId]
+        );
+      };
+
+      if (tool === 'face') {
+        const fHits = raycaster.intersectObjects(getAllFaceMeshes(), false);
+        if (fHits.length > 0) {
+          toggleFace(String(fHits[0].object.userData?.faceId || ''));
+        }
+        return;
+      }
+
+      // Smart 'select' click: vertex / center O -> edge -> face/plane
+      if (topologyActive) {
+        const vHits = raycaster.intersectObjects(overlay.vertexHitMeshes, false);
+        if (vHits.length > 0) {
+          toggleVertex(String(vHits[0].object.userData?.vertexId || ''));
+          return;
+        }
+        const eHits = raycaster.intersectObjects(overlay.edgeHitMeshes, false);
+        if (eHits.length > 0) {
+          toggleEdge(String(eHits[0].object.userData?.edgeId || ''));
+          return;
+        }
+      }
+      const fHits = raycaster.intersectObjects(getAllFaceMeshes(), false);
+      if (fHits.length > 0) {
+        toggleFace(String(fHits[0].object.userData?.faceId || ''));
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && drawStartVertex) {
+        drawStartVertex = null;
+        drawStartVertexIdRef.current = null;
+        overlay.hidePreview();
+        setDrawStatusText(null);
+        applyAllHighlightVisuals();
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('keydown', handleKeyDown);
 
     // Camera Presets
     let camAnim: {
@@ -2740,7 +3282,15 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
       cancelAnimationFrame(rafId);
       if (ro) ro.disconnect();
       window.removeEventListener('resize', handleResize);
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('keydown', handleKeyDown);
       controls.dispose();
+      overlay.dispose();
+      overlayRef.current = null;
+      cancelPendingDrawRef.current = null;
+      syncIntersectionTopologyRef.current = null;
       if (rigRef.current) {
         rigRef.current.dispose();
         rigRef.current = null;
@@ -2779,8 +3329,38 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     const nextRig = buildSolidRig(figureId, dims, showFaceLabels);
     nextRig.setVisualMode(visualModeRef.current);
     nextRig.updateFold(1 - unfoldRef.current / 100);
+    nextRig.setHighlightedFaces(highlightedFaceIdsRef.current, hoveredFaceIdRef.current);
     hostGroup.add(nextRig.root);
     rigRef.current = nextRig;
+
+    // Populate interactive face labels & vertex/edge topology
+    const fMap = new Map<string, string>();
+    nextRig.surfaceMeshes.forEach((m) => {
+      const fid = String(m.userData?.faceId || '');
+      const flabel = String(m.userData?.faceLabel || 'Face');
+      if (fid) fMap.set(fid, flabel);
+    });
+    faceLabelMapRef.current = fMap;
+
+    const topo = buildSolidTopology(figureId, dims);
+    topologyRef.current = topo;
+    setTopologyState(topo);
+    if (overlayRef.current) {
+      overlayRef.current.clearDrawnLines();
+      overlayRef.current.clearCustomPlanes();
+      overlayRef.current.setTopology(topo.vertices, topo.edges, showVertexLabelsRef.current);
+      overlayRef.current.setTopologyVisible(unfoldRef.current <= 3);
+      overlayRef.current.updateSelectionVisuals({
+        selectedVertexIds: selectedVertexIdsRef.current,
+        hoveredVertexId: hoveredVertexIdRef.current,
+        drawStartVertexId: drawStartVertexIdRef.current,
+        selectedEdgeIds: selectedEdgeIdsRef.current,
+        hoveredEdgeId: hoveredEdgeIdRef.current,
+        activeTool: activeToolRef.current,
+      });
+    }
+    setDrawnLines([]);
+    setCustomPlanes([]);
   }, [studioMode, figureId, dims, showFaceLabels, darkMode]);
 
   const activePlanePreset = useMemo(
@@ -2797,7 +3377,159 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
     setStudioMode(mode);
     setIsPlaying(false);
     playDirRef.current = 1;
+    resetInteractiveState();
   };
+
+  // Live Interactive Selection Analysis (Vertices, Edges, Coplanar Planes)
+  const selectedVertexObjects = useMemo(
+    () =>
+      selectedVertexIds
+        .map((id) => topologyState.vertices.find((v) => v.id === id))
+        .filter((v): v is VertexSpec => Boolean(v)),
+    [selectedVertexIds, topologyState.vertices]
+  );
+
+  const selectedEdgeObjects = useMemo(
+    () =>
+      selectedEdgeIds
+        .map((id) => topologyState.edges.find((e) => e.id === id))
+        .filter((e): e is EdgeSpec => Boolean(e)),
+    [selectedEdgeIds, topologyState.edges]
+  );
+
+  const vertexPairDistance = useMemo(() => {
+    if (selectedVertexObjects.length !== 2) return null;
+    return selectedVertexObjects[0].position.distanceTo(selectedVertexObjects[1].position);
+  }, [selectedVertexObjects]);
+
+  const vertexTripletAngle = useMemo(() => {
+    if (selectedVertexObjects.length !== 3) return null;
+    const [a, b, c] = selectedVertexObjects;
+    const v1 = new THREE.Vector3().subVectors(a.position, b.position).normalize();
+    const v2 = new THREE.Vector3().subVectors(c.position, b.position).normalize();
+    const dot = Math.min(1, Math.max(-1, v1.dot(v2)));
+    return (Math.acos(dot) * 180) / Math.PI;
+  }, [selectedVertexObjects]);
+
+  const edgePairAnalysis = useMemo(() => {
+    if (selectedEdgeObjects.length !== 2) return null;
+    const [e1, e2] = selectedEdgeObjects;
+    return classifyEdgePair(e1.a, e1.b, e2.a, e2.b);
+  }, [selectedEdgeObjects]);
+
+  const coplanarSelection = useMemo(() => {
+    if (selectedVertexObjects.length < 3) return null;
+    return computeCoplanarPolygon(
+      selectedVertexObjects.map((v) => v.position),
+      selectedVertexObjects.map((v) => v.label)
+    );
+  }, [selectedVertexObjects]);
+
+  const handleConnectSelectedVertices = () => {
+    const overlay = overlayRef.current;
+    if (!overlay || selectedVertexObjects.length < 2) return;
+    setAutoRotate(false);
+
+    const newRecords: DrawnLineRecord[] = [];
+    for (let i = 0; i < selectedVertexObjects.length - 1; i++) {
+      const va = selectedVertexObjects[i];
+      const vb = selectedVertexObjects[i + 1];
+      const len = va.position.distanceTo(vb.position);
+      if (len < 0.02) continue;
+
+      const idx = drawCounterRef.current++;
+      const color = DRAW_LINE_PALETTE[(idx - 1) % DRAW_LINE_PALETTE.length];
+      const id = `vdiag_${Date.now()}_${idx}`;
+      const label = `${va.label}${vb.label}`;
+      const isOuterEdge = topologyRef.current.edges.some(
+        (ed) =>
+          (ed.a.distanceTo(va.position) < 0.04 && ed.b.distanceTo(vb.position) < 0.04) ||
+          (ed.a.distanceTo(vb.position) < 0.04 && ed.b.distanceTo(va.position) < 0.04)
+      );
+
+      overlay.addVertexLine({
+        id,
+        label,
+        lengthText: `${len.toFixed(2)} u`,
+        startWorld: va.position,
+        endWorld: vb.position,
+        color,
+      });
+
+      newRecords.push({
+        id,
+        label,
+        startLabel: va.label,
+        endLabel: vb.label,
+        length: len,
+        color,
+        passesThroughSolid:
+          studioMode === 'solids' && (!isOuterEdge || Boolean(va.isCenter || vb.isCenter)),
+      });
+    }
+    if (newRecords.length > 0) {
+      setDrawnLines((prev) => [...prev, ...newRecords]);
+      setDrawStatusText(
+        newRecords.map((r) => `Line ${r.label} (${r.length.toFixed(2)} u)`).join(', ')
+      );
+    }
+  };
+
+  const handleHighlightPlaneFromVertices = () => {
+    const overlay = overlayRef.current;
+    if (!overlay || !coplanarSelection) return;
+    setAutoRotate(false);
+
+    const idx = customPlaneCounterRef.current++;
+    const planeLabel = `Plane ${coplanarSelection.orderedLabels.join('')}`;
+    const id = `custom_plane_${Date.now()}_${idx}`;
+    overlay.addCustomPlane(id, planeLabel, coplanarSelection.orderedPoints);
+    faceLabelMapRef.current.set(id, planeLabel);
+
+    const record: CustomPlaneRecord = {
+      id,
+      label: planeLabel,
+      vertexLabels: coplanarSelection.orderedLabels,
+      area: coplanarSelection.area,
+    };
+    setCustomPlanes((prev) => [...prev, record]);
+    setHighlightedFaceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setDrawStatusText(`Highlighted ${planeLabel}`);
+  };
+
+  const handleDeleteDrawnLine = (id: string) => {
+    overlayRef.current?.removeDrawnLine(id);
+    setDrawnLines((prev) => prev.filter((l) => l.id !== id));
+  };
+
+  const handleUndoLastLine = () => {
+    setDrawnLines((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      overlayRef.current?.removeDrawnLine(last.id);
+      return prev.slice(0, -1);
+    });
+  };
+
+  const handleSelectTool = (tool: InteractiveTool) => {
+    setActiveTool(tool);
+    if (studioMode === 'solids' && tool === 'draw_line') {
+      if (unfoldPct > 3) {
+        setIsPlaying(false);
+        setUnfoldPct(0);
+      }
+      if (visualMode === 'solid') {
+        setVisualMode('xray');
+      }
+    }
+  };
+
+  const hasAnyInteraction =
+    selectedVertexIds.length > 0 ||
+    selectedEdgeIds.length > 0 ||
+    highlightedFaceIds.length > 0 ||
+    customPlanes.length > 0 ||
+    drawnLines.length > 0;
 
   // Computed live plane equation strings for Plane ∩ Plane
   const ppEquations = useMemo(() => {
@@ -3040,74 +3772,30 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
         </div>
       </div>
 
-      {/* Classification Filter & Sub-Preset Strip for Active Studio Mode */}
+      {/* Compact Solid Figure Selector */}
       {studioMode === 'solids' && (
-        <div className="pt-3 pb-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`text-[11px] font-black uppercase tracking-wider mr-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Classification:
-            </span>
-            {(
-              [
-                { id: 'all', label: 'All Figures (14)' },
-                { id: 'prism', label: 'Prisms (5)' },
-                { id: 'pyramid', label: 'Pyramids (5)' },
-                { id: 'curved', label: 'Curved Solids (4)' },
-              ] as const
-            ).map((cat) => {
-              const active = categoryFilter === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setCategoryFilter(cat.id);
-                    if (cat.id !== 'all') {
-                      const firstInCat = FIGURE_SPECS.find((s) => s.category === cat.id);
-                      if (firstInCat && activeSpec.category !== cat.id) {
-                        handleSelectFigure(firstInCat.id);
-                      }
-                    }
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer border ${
-                    active
-                      ? darkMode
-                        ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400/50'
-                        : 'bg-slate-900 text-white border-slate-900'
-                      : darkMode
-                      ? 'bg-white/[0.03] text-slate-400 border-white/[0.07] hover:text-white'
-                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:text-slate-900'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {filteredSpecs.map((spec) => {
-              const active = spec.id === figureId;
-              return (
-                <button
-                  key={spec.id}
-                  type="button"
-                  onClick={() => handleSelectFigure(spec.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                    active
-                      ? darkMode
-                        ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-xs'
-                        : 'bg-amber-500 text-white border-amber-500 shadow-xs'
-                      : darkMode
-                      ? 'bg-[#151e32] hover:bg-[#1b2740] text-slate-300 border-white/[0.07]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {spec.shortName}
-                </button>
-              );
-            })}
-          </div>
+        <div className="pt-2.5 pb-1 flex flex-wrap items-center gap-1.5">
+          {FIGURE_SPECS.map((spec) => {
+            const active = spec.id === figureId;
+            return (
+              <button
+                key={spec.id}
+                type="button"
+                onClick={() => handleSelectFigure(spec.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                  active
+                    ? darkMode
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-amber-500 text-white border-amber-500'
+                    : darkMode
+                    ? 'bg-[#151e32] hover:bg-[#1b2740] text-slate-300 border-white/[0.07]'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {spec.shortName}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -3184,7 +3872,14 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
               darkMode ? 'border-white/[0.09] bg-[#0b1220]' : 'border-slate-200 bg-slate-100'
             }`}
           >
-            <div ref={mountRef} className="w-full h-full touch-none cursor-grab active:cursor-grabbing" />
+            <div
+              ref={mountRef}
+              className={`w-full h-full touch-none ${
+                activeTool === 'draw_line'
+                  ? 'cursor-crosshair'
+                  : 'cursor-grab active:cursor-grabbing'
+              }`}
+            />
 
             {/* Top-Left Clean Title & Metadata */}
             <div className="pointer-events-none absolute top-3 left-3.5 right-3.5 flex flex-wrap items-start justify-between gap-2">
@@ -3304,6 +3999,285 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
                 <Compass className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {/* Bottom-Left Subtle Live Hover / Draw Status */}
+            {(drawStatusText || hoveredTargetLabel) && (
+              <div
+                className={`pointer-events-none absolute bottom-3 left-3 max-w-[60%] px-2.5 py-1 rounded-lg border text-[11px] font-bold truncate ${
+                  darkMode
+                    ? 'bg-[#0f172a]/92 border-amber-400/35 text-amber-200'
+                    : 'bg-white/95 border-amber-400 text-slate-900 shadow-xs'
+                }`}
+              >
+                {drawStatusText || hoveredTargetLabel}
+              </div>
+            )}
+          </div>
+
+          {/* Streamlined Interactive 3D Bar */}
+          <div
+            className={`rounded-2xl border p-2.5 space-y-2 ${
+              darkMode ? 'bg-[#121a2d] border-white/[0.08]' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'select',
+                      label: 'Select',
+                      icon: MousePointer2,
+                      activeCls: darkMode
+                        ? 'bg-slate-100 text-slate-950 border-white'
+                        : 'bg-slate-900 text-white border-slate-900',
+                    },
+                    {
+                      id: 'face',
+                      label: 'Highlight Face',
+                      icon: Square,
+                      activeCls: darkMode
+                        ? 'bg-sky-400 text-slate-950 border-sky-300'
+                        : 'bg-sky-600 text-white border-sky-600',
+                    },
+                    {
+                      id: 'draw_line',
+                      label: 'Draw Line (Vertex → Vertex / O)',
+                      icon: Pencil,
+                      activeCls: darkMode
+                        ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                        : 'bg-emerald-600 text-white border-emerald-600',
+                    },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTool === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectTool(item.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                        active
+                          ? `${item.activeCls} shadow-xs`
+                          : darkMode
+                          ? 'bg-[#0b1220] hover:bg-[#17233a] text-slate-300 border-white/[0.08]'
+                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowVertexLabels((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                    showVertexLabels
+                      ? darkMode
+                        ? 'bg-cyan-500/15 border-cyan-400/45 text-cyan-200'
+                        : 'bg-cyan-50 border-cyan-400 text-cyan-900'
+                      : darkMode
+                      ? 'bg-[#0b1220] border-white/[0.08] text-slate-400'
+                      : 'bg-white border-slate-300 text-slate-600'
+                  }`}
+                  title="Toggle vertex labels (A, B, C, O)"
+                >
+                  <Tag className="w-3.5 h-3.5" />
+                  <span>Labels</span>
+                </button>
+
+                {drawnLines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleUndoLastLine}
+                    className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-[#0b1220] hover:bg-[#17233a] border-white/[0.08] text-slate-200'
+                        : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span>Undo</span>
+                  </button>
+                )}
+
+                {hasAnyInteraction && (
+                  <button
+                    type="button"
+                    onClick={resetInteractiveState}
+                    className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/35 text-rose-200'
+                        : 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Selection & Drawn Lines Strip */}
+            {hasAnyInteraction && (
+              <div
+                className={`pt-2 border-t flex flex-wrap items-center gap-1.5 text-[11px] ${
+                  darkMode ? 'border-white/[0.08]' : 'border-slate-200'
+                }`}
+              >
+                {selectedVertexObjects.map((v) => (
+                  <span
+                    key={v.id}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${
+                      darkMode
+                        ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                        : 'bg-amber-50 border-amber-300 text-amber-900'
+                    }`}
+                  >
+                    <span>{v.isCenter ? `Center ${v.label}` : `Vertex ${v.label}`}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedVertexIds((prev) => prev.filter((id) => id !== v.id))
+                      }
+                      className="opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+
+                {vertexPairDistance !== null && (
+                  <span className="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-400 font-bold tabular-nums">
+                    |{selectedVertexObjects[0].label}
+                    {selectedVertexObjects[1].label}| = {vertexPairDistance.toFixed(2)} u
+                  </span>
+                )}
+
+                {vertexTripletAngle !== null && (
+                  <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 font-bold tabular-nums">
+                    ∠{selectedVertexObjects[0].label}
+                    {selectedVertexObjects[1].label}
+                    {selectedVertexObjects[2].label} = {vertexTripletAngle.toFixed(1)}°
+                  </span>
+                )}
+
+                {selectedVertexObjects.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={handleConnectSelectedVertices}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Connect {selectedVertexObjects.map((v) => v.label).join('')}</span>
+                  </button>
+                )}
+
+                {coplanarSelection && (
+                  <button
+                    type="button"
+                    onClick={handleHighlightPlaneFromVertices}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-white font-extrabold cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Plane {coplanarSelection.orderedLabels.join('')}</span>
+                  </button>
+                )}
+
+                {selectedEdgeObjects.map((edge) => (
+                  <span
+                    key={edge.id}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${
+                      darkMode
+                        ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                        : 'bg-rose-50 border-rose-300 text-rose-900'
+                    }`}
+                  >
+                    <span>
+                      {edge.label} ({edge.length.toFixed(2)} u)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedEdgeIds((prev) => prev.filter((id) => id !== edge.id))
+                      }
+                      className="opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+
+                {edgePairAnalysis && (
+                  <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-400 font-bold tabular-nums">
+                    {edgePairAnalysis.relation} ({edgePairAnalysis.angleDeg.toFixed(0)}°)
+                  </span>
+                )}
+
+                {highlightedFaceIds.map((fId) => {
+                  const custom = customPlanes.find((cp) => cp.id === fId);
+                  const label = custom?.label || faceLabelMapRef.current.get(fId) || fId;
+                  return (
+                    <span
+                      key={fId}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${
+                        custom
+                          ? darkMode
+                            ? 'bg-purple-500/20 border-purple-400/45 text-purple-200'
+                            : 'bg-purple-50 border-purple-300 text-purple-900'
+                          : darkMode
+                          ? 'bg-sky-500/15 border-sky-400/35 text-sky-200'
+                          : 'bg-sky-50 border-sky-300 text-sky-900'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHighlightedFaceIds((prev) => prev.filter((id) => id !== fId))
+                        }
+                        className="opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+
+                {drawnLines.map((line) => (
+                  <span
+                    key={line.id}
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border font-bold ${
+                      darkMode
+                        ? 'bg-[#0b1220] border-white/[0.1] text-slate-200'
+                        : 'bg-white border-slate-300 text-slate-800'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: line.color }}
+                    />
+                    <span>{line.label}</span>
+                    <span className="font-mono text-emerald-500 tabular-nums">
+                      {line.length.toFixed(2)} u
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDrawnLine(line.id)}
+                      className="opacity-70 hover:opacity-100 text-rose-500 cursor-pointer"
+                      aria-label={`Delete ${line.label}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Primary Interactive Bottom Bar per Studio Mode */}
@@ -3687,67 +4661,57 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
                   </div>
                 </div>
 
-                {/* Direct Option for Writing & Evaluating a 3D Formula with MathJax */}
-                <div className="space-y-1.5 text-xs pt-2 border-t border-slate-200/80 dark:border-white/[0.07]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-sky-500 uppercase tracking-wider text-[11px]">
-                      Write Formula (using a, w, h, r, l, s)
-                    </span>
-                    {evaluatedCustom3D.value !== null && (
-                      <span className="font-mono font-black text-emerald-500">
-                        = {evaluatedCustom3D.value.toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={custom3DFormula}
-                    onChange={(e) => setCustom3DFormula(e.target.value)}
-                    placeholder="Write formula e.g. 6*a^2, pi*r^2*h, (1/3)*b^2*h"
-                    className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-sky-500/40 ${
-                      darkMode
-                        ? 'bg-[#0b1220] border-white/[0.14] text-white'
-                        : 'bg-white border-slate-300 text-slate-900'
+                {/* Collapsible Custom Formula & Net Sketching Guide */}
+                <details
+                  className={`pt-2 border-t text-xs ${
+                    darkMode ? 'border-white/[0.07]' : 'border-slate-200/80'
+                  }`}
+                >
+                  <summary
+                    className={`cursor-pointer select-none font-extrabold text-[11px] uppercase tracking-wider ${
+                      darkMode ? 'text-sky-400' : 'text-sky-600'
                     }`}
-                  />
-                  {evaluatedCustom3D.latex && (
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className={`text-[11px] font-semibold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        MathJax Preview:
-                      </span>
-                      <MathFormula tex={evaluatedCustom3D.latex} className="text-sky-400 font-bold" />
+                  >
+                    More: Custom Formula &amp; Net Guide
+                  </summary>
+                  <div className="mt-2.5 space-y-2.5">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[11px] text-sky-500">
+                          Formula (a, w, h, r, l, s)
+                        </span>
+                        {evaluatedCustom3D.value !== null && (
+                          <span className="font-mono font-black text-emerald-500">
+                            = {evaluatedCustom3D.value.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        value={custom3DFormula}
+                        onChange={(e) => setCustom3DFormula(e.target.value)}
+                        placeholder="e.g. 6*a^2, pi*r^2*h"
+                        className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-sky-500/40 ${
+                          darkMode
+                            ? 'bg-[#0b1220] border-white/[0.14] text-white'
+                            : 'bg-white border-slate-300 text-slate-900'
+                        }`}
+                      />
+                      {evaluatedCustom3D.latex && (
+                        <MathFormula tex={evaluatedCustom3D.latex} className="text-sky-400 font-bold" />
+                      )}
                     </div>
-                  )}
-                </div>
 
-                {/* Characteristics, Construction & Net Sketching Guide */}
-                <div className="space-y-2 text-xs pt-2 border-t border-slate-200/80 dark:border-white/[0.07]">
-                  <div>
-                    <span className="font-extrabold text-cyan-500">Base &amp; Lateral Faces: </span>
-                    <span className={darkMode ? 'text-slate-300' : 'text-slate-700'}>
-                      {activeSpec.baseShape} · {activeSpec.lateralShape}
-                    </span>
+                    <div className="space-y-1">
+                      <div className="font-extrabold text-emerald-500">How to Sketch the 2D Net:</div>
+                      <ol className={`list-decimal list-inside space-y-0.5 text-[11px] leading-snug ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                        {activeSpec.sketchSteps.map((step, idx) => (
+                          <li key={idx}>{step}</li>
+                        ))}
+                      </ol>
+                    </div>
                   </div>
-                  <div>
-                    <span className="font-extrabold text-amber-500">3D Construction: </span>
-                    <span className={darkMode ? 'text-slate-300' : 'text-slate-700'}>
-                      {activeSpec.constructionRule}
-                    </span>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="font-extrabold text-emerald-500">How to Sketch the 2D Net:</div>
-                    <ol className={`list-decimal list-inside space-y-0.5 text-[11px] leading-snug ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                      {activeSpec.sketchSteps.map((step, idx) => (
-                        <li key={idx}>{step}</li>
-                      ))}
-                    </ol>
-                  </div>
-                </div>
-
-                <div className={`flex items-center gap-1.5 text-[11px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  <Eye className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                  <span>Drag to rotate, scroll/pinch to zoom, slide Unfold, or change dimensions to see live math changes.</span>
-                </div>
+                </details>
               </div>
             </>
           )}
@@ -3870,10 +4834,6 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
                 <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80 dark:border-white/[0.07]">
                   <span className={darkMode ? 'text-slate-400' : 'text-slate-600'}>Acute Dihedral Angle</span>
                   <span className="font-black tabular-nums text-emerald-500">{ppEquations.acuteAngle}</span>
-                </div>
-                <div className={`flex items-center gap-1.5 text-[11px] pt-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  <Eye className="w-3.5 h-3.5 shrink-0 text-sky-500" />
-                  <span>Orbit above or below the planes to see how the two surfaces cross along line L.</span>
                 </div>
               </div>
             </>
@@ -4003,10 +4963,6 @@ export const SolidFigures3DSimulation: React.FC<SolidFigures3DSimulationProps> =
                 <div className="flex items-center justify-between gap-2">
                   <span className={darkMode ? 'text-slate-400' : 'text-slate-600'}>Angle with Normal (90° − θ)</span>
                   <span className="font-black tabular-nums text-sky-400">{lpMetrics.normalAngleText}</span>
-                </div>
-                <div className={`flex items-center gap-1.5 text-[11px] pt-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  <Eye className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-                  <span>Amber = above plane, rose = below plane. Orbit underneath to watch the line emerge!</span>
                 </div>
               </div>
             </>

@@ -90,6 +90,11 @@ const ElimikaPlayHub = React.lazy(() =>
 const TieSchemeOfWorkGenerator = React.lazy(() =>
   import('./components/TieSchemeOfWorkGenerator').then((m) => ({ default: m.TieSchemeOfWorkGenerator }))
 );
+const TieLessonPlanGenerator = React.lazy(() =>
+  import('./components/TieLessonPlanGenerator').then((m) => ({ default: m.TieLessonPlanGenerator }))
+);
+import type { SchemeLessonPlanLink } from './components/TieLessonPlanGenerator';
+import type { TieFormKey, TieSubjectKey } from './data/tieSchemeSyllabi2027';
 const TextbookQuestionExtractorModal = React.lazy(() =>
   import('./components/TextbookQuestionExtractorModal').then((m) => ({
     default: m.TextbookQuestionExtractorModal,
@@ -1588,6 +1593,13 @@ export default function App() {
   const [tsPresB, setTsPresB] = useState<number>(24);
   const [generatingDocType, setGeneratingDocType] = useState<string | null>(null);
   const [studioPreviewHtml, setStudioPreviewHtml] = useState<string>('');
+  const [linkedSchemeLessonPlan, setLinkedSchemeLessonPlan] = useState<SchemeLessonPlanLink | null>(
+    null
+  );
+  const [linkedSchemeTarget, setLinkedSchemeTarget] = useState<{
+    subject: TieSubjectKey;
+    form: TieFormKey;
+  } | null>(null);
 
   // Quiz, Challenge a Friend & Revision Flashcards Lab inside Moha AI
   const [quizLoading, setQuizLoading] = useState<boolean>(false);
@@ -7260,317 +7272,64 @@ export default function App() {
                 initialSubject={mohaActiveSubject}
                 initialSchool={tsSchool || userProfile.school}
                 initialTeacher={tsTeacher || userProfile.name}
+                linkedSubject={linkedSchemeTarget?.subject}
+                linkedForm={linkedSchemeTarget?.form}
+                onPrepareLessonPlan={(link) => {
+                  setLinkedSchemeLessonPlan(link);
+                  setActivePage('lesson_plans');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               />
             </Suspense>
           </div>
         </div>
       )}
 
-      {/* ==================== DEDICATED LESSON PLANS PAGE (CLEAN PAGE, NO BACK ARROWS) ==================== */}
+      {/* ==================== DEDICATED LESSON PLANS PAGE (LINKED TO TIE SCHEMES OF WORK) ==================== */}
       {activePage === 'lesson_plans' && (
         <div
           key="view-lesson-plans"
-          className="relative z-10 flex-grow bg-transparent min-h-screen pb-24"
+          className="relative z-10 tie-print-unlock flex-grow bg-transparent min-h-screen pb-24"
         >
           <section className="py-3.5 elimika-glass-panel border-b border-slate-200/80 dark:border-slate-800/80 print:hidden">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
                   <FileText className="w-4 h-4" />
                 </div>
                 <div>
                   <h1 className="text-sm sm:text-base font-black text-slate-900 leading-tight">
-                    Lesson Plans
+                    Lesson Plans (TIE 4-Stage)
                   </h1>
                   <p className="text-[11px] font-medium text-slate-500">
-                    Ready-to-use 4-Stage TIE Competence-Based Lesson Plans
+                    Linked directly to Schemes of Work · Official TIE Competence-Based Format · MS Word &amp; PDF
                   </p>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                {/* Class & Subject Selector */}
-                <div className="flex items-center gap-1 elimika-glass-card rounded-xl px-2.5 py-1.5">
-                  <select
-                    value={mohaActiveClass}
-                    onChange={(e) => {
-                      const newCls = e.target.value;
-                      setMohaActiveClass(newCls);
-                      setTsClass(newCls);
-                      const subs = TIE_CURRICULUM_SUBJECTS[newCls] || ['Basic Mathematics'];
-                      const nextSub = subs.includes(mohaActiveSubject) ? mohaActiveSubject : subs[0];
-                      setMohaActiveSubject(nextSub);
-                      setTsSubject(nextSub);
-                      const nextTopics = getSyllabusTopicsForClassSubject(newCls, nextSub);
-                      const firstChap = nextTopics[0]?.replace(/^\d+\.\d+\s*/, '').trim() || '';
-                      setTsTopic(firstChap);
-                      setTsSubTopic(firstChap);
-                    }}
-                    className="bg-transparent text-slate-900 dark:text-white font-bold focus:outline-none cursor-pointer"
-                  >
-                    {Object.keys(TIE_CURRICULUM_SUBJECTS).map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-slate-400">·</span>
-                  <select
-                    value={mohaActiveSubject}
-                    onChange={(e) => {
-                      const nextSub = e.target.value;
-                      setMohaActiveSubject(nextSub);
-                      setTsSubject(nextSub);
-                      const nextTopics = getSyllabusTopicsForClassSubject(mohaActiveClass, nextSub);
-                      const firstChap = nextTopics[0]?.replace(/^\d+\.\d+\s*/, '').trim() || '';
-                      setTsTopic(firstChap);
-                      setTsSubTopic(firstChap);
-                    }}
-                    className="bg-transparent text-teal-700 dark:text-teal-300 font-bold focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[180px] truncate"
-                  >
-                    {(TIE_CURRICULUM_SUBJECTS[mohaActiveClass] || ['Basic Mathematics']).map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {studioPreviewHtml && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setTeacherStudioOpen((v) => !v)}
-                      className={`px-2.5 py-1.5 rounded-xl font-bold text-[11px] cursor-pointer whitespace-nowrap ${
-                        teacherStudioOpen
-                          ? 'bg-teal-600 text-white'
-                          : 'elimika-glass-card text-slate-800 dark:text-slate-100'
-                      }`}
-                    >
-                      {teacherStudioOpen ? '✕ Hide Form' : '✏️ Edit Details'}
-                    </button>
-                    <button
-                      onClick={() => downloadMwalimuDocPdf('studio-preview', 'portrait')}
-                      className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                      title="Download Portrait PDF"
-                    >
-                      <Download className="w-3 h-3" /> Portrait PDF
-                    </button>
-                    <button
-                      onClick={() => downloadMwalimuDocPdf('studio-preview', 'landscape')}
-                      className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                      title="Download Landscape PDF"
-                    >
-                      <Download className="w-3 h-3" /> Landscape PDF
-                    </button>
-                  </>
-                )}
               </div>
             </div>
           </section>
 
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 space-y-4">
-            {(teacherStudioOpen || !studioPreviewHtml) && (
-              <div className="elimika-glass-panel rounded-2xl p-4 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-700/60 pb-3">
-                  <div>
-                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                      📋 Lesson Plan Details
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Fill in the teacher, topic, and student attendance details below to generate your Lesson Plan for{' '}
-                      <span className="font-bold text-slate-800 dark:text-slate-100">
-                        {mohaActiveClass} • {mohaActiveSubject}
-                      </span>
-                      .
-                    </p>
-                  </div>
+          <div className="tie-print-unlock max-w-7xl mx-auto px-3 sm:px-6 py-4">
+            <Suspense
+              fallback={
+                <div className="py-12 flex justify-center">
+                  <div className="w-7 h-7 border-3 border-teal-600 border-t-transparent rounded-full animate-spin" />
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Teacher&apos;s Name
-                    </label>
-                    <input
-                      type="text"
-                      value={tsTeacher}
-                      onChange={(e) => setTsTeacher(e.target.value)}
-                      placeholder="e.g. Mr. J. Nyerere"
-                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      School Name
-                    </label>
-                    <input
-                      type="text"
-                      value={tsSchool}
-                      onChange={(e) => setTsSchool(e.target.value)}
-                      placeholder="e.g. Azania Secondary School"
-                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Main Topic
-                    </label>
-                    {activeSyllabusTopics.length > 0 && (
-                      <select
-                        value={activeSyllabusTopics.includes(tsTopic) ? tsTopic : ''}
-                        onChange={(e) => {
-                          if (e.target.value) setTsTopic(e.target.value);
-                        }}
-                        className="w-full mb-1.5 px-3 py-1.5 rounded-xl elimika-glass-card bg-transparent font-semibold text-xs text-slate-700 dark:text-slate-200"
-                      >
-                        <option value="">-- Choose from Syllabus Topics (or type below) --</option>
-                        {activeSyllabusTopics.map((topic) => (
-                          <option key={topic} value={topic}>
-                            {topic}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <input
-                      type="text"
-                      value={tsTopic}
-                      onChange={(e) => setTsTopic(e.target.value)}
-                      placeholder={activeSyllabusTopics[0] || 'Enter Main Topic'}
-                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Sub-Topic
-                    </label>
-                    <input
-                      type="text"
-                      value={tsSubTopic}
-                      onChange={(e) => setTsSubTopic(e.target.value)}
-                      placeholder="e.g. Solving Quadratic Equations"
-                      className="w-full px-3 py-2 rounded-xl elimika-glass-card focus:border-teal-600 focus:outline-none font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                    />
-                    <div className="grid grid-cols-2 gap-2 mt-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                          Duration
-                        </label>
-                        <input
-                          type="text"
-                          value={tsDuration}
-                          onChange={(e) => setTsDuration(e.target.value)}
-                          placeholder="80 Minutes"
-                          className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                          Date
-                        </label>
-                        <input
-                          type="date"
-                          value={tsDate}
-                          onChange={(e) => setTsDate(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Number of Students Section */}
-                <div className="p-3.5 rounded-xl elimika-glass-panel space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-800 dark:text-white">
-                      👥 Number of Students (Attendance)
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                      Registered: {(Number(tsRegG) || 0) + (Number(tsRegB) || 0)} • Present:{' '}
-                      {(Number(tsPresG) || 0) + (Number(tsPresB) || 0)}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
-                        Registered Girls
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={tsRegG}
-                        onChange={(e) => setTsRegG(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
-                        Registered Boys
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={tsRegB}
-                        onChange={(e) => setTsRegB(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
-                        Present Girls
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={tsPresG}
-                        onChange={(e) => setTsPresG(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase mb-1">
-                        Present Boys
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={tsPresB}
-                        onChange={(e) => setTsPresB(Number(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 rounded-lg elimika-glass-card font-bold text-xs bg-transparent text-slate-900 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={generatingDocType !== null}
-                    onClick={() => submitTeacherStudioDoc('lessonplan')}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm text-white bg-teal-600 hover:bg-teal-700 cursor-pointer shadow-sm transition-all disabled:opacity-50"
-                  >
-                    {generatingDocType !== null ? '⏳ Generating Document...' : '📋 Generate Lesson Plan'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {studioPreviewHtml && (
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6">
-                <div
-                  id="msg-body-studio-preview"
-                  contentEditable
-                  suppressContentEditableWarning
-                  className="overflow-x-auto focus:outline-none min-h-[60vh]"
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeUntrustedHtml(studioPreviewHtml),
-                  }}
-                />
-              </div>
-            )}
+              }
+            >
+              <TieLessonPlanGenerator
+                initialClass={mohaActiveClass}
+                initialSubject={mohaActiveSubject}
+                initialSchool={tsSchool || userProfile.school}
+                initialTeacher={tsTeacher || userProfile.name}
+                linkedFromScheme={linkedSchemeLessonPlan}
+                onOpenSchemeOfWork={(subj, frm) => {
+                  setLinkedSchemeTarget({ subject: subj, form: frm });
+                  setActivePage('schemes');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </Suspense>
           </div>
         </div>
       )}
@@ -7850,7 +7609,8 @@ export default function App() {
                         q.question,
                         q.topic,
                         q.subTopic,
-                        mohaActiveSubject
+                        mohaActiveSubject,
+                        mohaActiveClass
                       );
                       const finalAnswerText =
                         Array.isArray(q.options) && q.options[q.correctIndex]

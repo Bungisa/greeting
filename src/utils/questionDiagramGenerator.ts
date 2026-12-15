@@ -1,6 +1,7 @@
 import { getPhysicsF2DiagramSvg } from '../data/physicsF2Diagrams.ts';
 import {
   getLoadedMathF1DiagramSvg as getMathF1DiagramSvg,
+  getLoadedMathF4DiagramSvg as getMathF4DiagramSvg,
   getLoadedAdvMathF6DiagramSvg as getAdvMathF6DiagramSvg,
   getLoadedMathStd5DiagramSvg as getMathStd5DiagramSvg,
 } from '../data/textbookBankLoader';
@@ -59,7 +60,8 @@ export function getQuestionDiagramSvg(
   questionText: string,
   _topic?: string,
   _subTopic?: string,
-  _subject?: string
+  _subject?: string,
+  _cls?: string
 ): QuestionDiagramSpec | null {
   if (!questionText) return null;
 
@@ -67,36 +69,48 @@ export function getQuestionDiagramSvg(
   const body = questionText.replace(/^\s*(\[[^\]]+\]\s*)+/g, '').trim();
   const qLower = body.toLowerCase();
   const subLower = (_subject || '').toLowerCase();
+  const clsLower = (_cls || '').toLowerCase();
 
-  // Check Form 1 Basic Mathematics exact vector SVG diagrams
-  const mathF1Diagram = getMathF1DiagramSvg(questionText, _topic, _subTopic);
-  if (mathF1Diagram) return mathF1Diagram;
-
-  // Check Form 6 Advanced Mathematics exact vector SVG diagrams
-  const advMathF6Diagram = getAdvMathF6DiagramSvg(questionText, _topic, _subTopic);
-  if (advMathF6Diagram) return advMathF6Diagram;
-
-  // Check Standard 5 Mathematics exact vector SVG diagrams (division brackets, circle & factor-tree figures)
-  const mathStd5Diagram = getMathStd5DiagramSvg(questionText, _topic, _subTopic);
-  if (mathStd5Diagram) return mathStd5Diagram;
-
-  // Check Form 2 Physics high-precision vector SVG diagrams first when subject is Physics or question has Physics F2 figures
-  if (
-    subLower.includes('physics') ||
-    subLower.includes('fizikia') ||
-    /figure\s+[1-6]\.\d+|electroscope|wheatstone|metre bridge|concave mirror|convex mirror|compound microscope|astronomical telescope/i.test(
-      questionText
-    )
-  ) {
-    const physDiagram = getPhysicsF2DiagramSvg(questionText, _topic, _subTopic);
-    if (physDiagram) return physDiagram;
+  // Check Form 2 Physics high-precision vector SVG diagrams first when subject is Physics
+  if (subLower.includes('physics') || subLower.includes('fizikia')) {
+    return getPhysicsF2DiagramSvg(questionText, _topic, _subTopic);
   }
 
+  // Strictly scope uploaded textbook banks to their exact class & subject and return directly
+  // so questions without a diagram in the uploaded bank NEVER fall through to generic auto-diagrams.
+  if (
+    (clsLower.includes('standard 5') || clsLower.includes('std 5')) &&
+    (subLower.includes('hisabati') || subLower.includes('math'))
+  ) {
+    return getMathStd5DiagramSvg(questionText, _topic, _subTopic);
+  }
+
+  if (clsLower.includes('form 1') && subLower.includes('basic math')) {
+    return getMathF1DiagramSvg(questionText, _topic, _subTopic);
+  }
+
+  if (clsLower.includes('form 4') && subLower.includes('basic math')) {
+    return getMathF4DiagramSvg(questionText, _topic, _subTopic);
+  }
+
+  if (clsLower.includes('form 6') && subLower.includes('advanced math')) {
+    return getAdvMathF6DiagramSvg(questionText, _topic, _subTopic);
+  }
+
+  // Generic math/geometry visualizers only apply when the question itself explicitly references
+  // a figure, diagram, graph, or sketch — never auto-attaching diagrams to plain text questions.
+  const explicitlyReferencesFigure =
+    /\b(figure\s*\d|fig\.?\s*\d|diagram|shown below|shown above|following figure|given figure|given diagram|study the figure|refer to the figure|refer to figure|in the figure|from the figure|sketch below|graph below)\b/i.test(
+      body
+    );
+
+  if (explicitlyReferencesFigure) {
   // ============================================================================
-  // 1. ELECTRICAL SWITCHING NETWORK (Only when question asks about switches/terminals)
+  // 1. ELECTRICAL SWITCHING NETWORK (Only when question asks about logic switches/terminals)
   // ============================================================================
   if (
-    qLower.includes('switching') ||
+    qLower.includes('switching circuit') ||
+    qLower.includes('switching network') ||
     qLower.includes('electrical network') ||
     qLower.includes('switches in parallel') ||
     qLower.includes('switches in series') ||
@@ -466,7 +480,7 @@ export function getQuestionDiagramSvg(
     (qLower.includes('arc') && qLower.includes('circle')) ||
     (qLower.includes('sector') && qLower.includes('circle')) ||
     (qLower.includes('subtend') && qLower.includes('circumference')) ||
-    (qLower.includes('diameter') && qLower.includes('circumference'))
+    (qLower.includes('diameter') && qLower.includes('circumference') && (qLower.includes('subtend') || qLower.includes('angle') || qLower.includes('inscribed')))
   ) {
     const degMatch = body.match(/(\d+)\s*\^?\\?circ|(\d+)\s*°/);
     const degVal = degMatch ? `${degMatch[1] || degMatch[2]}°` : 'θ';
@@ -629,9 +643,14 @@ export function getQuestionDiagramSvg(
   }
 
   // ============================================================================
-  // 7. GRAPHS OF FUNCTIONS: ASYMPTOTES & PARABOLA TURNING POINTS (Only when question asks for graph/asymptote/vertex)
+  // 7. GRAPHS OF FUNCTIONS: ASYMPTOTES & PARABOLA TURNING POINTS (Only when question asks for rational function asymptotes or quadratic turning point)
   // ============================================================================
-  if (qLower.includes('asymptote')) {
+  if (
+    qLower.includes('asymptote') &&
+    !qLower.includes('hyperbola') &&
+    !qLower.includes('foci') &&
+    !qLower.includes('eccentricity')
+  ) {
     const fnMatch = body.match(/\$([^$]+)\$/);
     const fnLabel = fnMatch ? cleanLatexForSvgLabel(fnMatch[1]) : 'y = f(x)';
     return {
@@ -652,8 +671,14 @@ export function getQuestionDiagramSvg(
   }
 
   if (
-    (qLower.includes('turning point') || qLower.includes('vertex')) &&
-    (qLower.includes('quadratic') || qLower.includes('parabola') || qLower.includes('x^2') || qLower.includes('t^2'))
+    (qLower.includes('turning point') || (qLower.includes('vertex') && qLower.includes('quadratic'))) &&
+    (qLower.includes('quadratic') || qLower.includes('parabola') || qLower.includes('x^2') || qLower.includes('t^2')) &&
+    !qLower.includes('hyperbola') &&
+    !qLower.includes('ellipse') &&
+    !qLower.includes('polar') &&
+    !qLower.includes('focus') &&
+    !qLower.includes('directrix') &&
+    !qLower.includes('latus rectum')
   ) {
     const isDownward = qLower.includes('-x^2') || qLower.includes('-2x^2') || qLower.includes('-5t^2') || qLower.includes('maximum');
     const pathD = isDownward ? 'M110,165 Q195,5 280,165' : 'M110,30 Q195,195 280,30';
@@ -715,9 +740,14 @@ export function getQuestionDiagramSvg(
   }
 
   // ============================================================================
-  // 9. 3D SOLIDS (Cylinder, Cone, Pyramid) — Only when a specific solid is in the question
+  // 9. 3D SOLIDS (Cylinder, Cone, Pyramid) — Only when a specific solid's volume/surface area/dimensions are in the question
   // ============================================================================
-  if (qLower.includes('cylinder') || qLower.includes('cone') || qLower.includes('pyramid')) {
+  if (
+    (qLower.includes('cylinder') || qLower.includes('cone') || qLower.includes('pyramid')) &&
+    !qLower.includes('conic section') &&
+    !qLower.includes('varies directly') &&
+    !qLower.includes('measuring tools')
+  ) {
     const cmMatches = body.match(/\d+(?:\.\d+)?\s*(?:\\text\{)?\s*(?:cm|m)\b/gi) || [];
     const d1 = cmMatches[0] ? cleanLatexForSvgLabel(cmMatches[0]) : 'r';
     const d2 = cmMatches[1] ? cleanLatexForSvgLabel(cmMatches[1]) : 'h';
@@ -754,6 +784,7 @@ export function getQuestionDiagramSvg(
       </svg>`,
     };
   }
+  } // end if (explicitlyReferencesFigure)
 
   // ============================================================================
   // 10. GROUPED FREQUENCY DISTRIBUTION / CLASS INTERVAL TABLE
@@ -856,9 +887,12 @@ export function getQuestionDiagramSvg(
   }
 
   // ============================================================================
-  // 11. CUMULATIVE FREQUENCY OGIVE / HISTOGRAM (Only when explicitly named in question)
+  // 11. CUMULATIVE FREQUENCY OGIVE / HISTOGRAM (Only when explicitly referencing a figure/diagram)
   // ============================================================================
-  if (qLower.includes('ogive') || qLower.includes('cumulative frequency curve') || qLower.includes('histogram')) {
+  if (
+    explicitlyReferencesFigure &&
+    (qLower.includes('ogive') || qLower.includes('cumulative frequency curve') || qLower.includes('histogram'))
+  ) {
     return {
       title: 'Cumulative Frequency Curve (Ogive) & Histogram',
       caption: 'Estimating quartiles and percentiles from cumulative frequency N',
@@ -878,7 +912,7 @@ export function getQuestionDiagramSvg(
   // ============================================================================
   // 12. ICS CHAPTER 3 — FIGURE 3.1: ABACUS MODEL (Early Calculating Device)
   // ============================================================================
-  if (/\babacus\b/i.test(body) || /figure\s*3\.1/i.test(body)) {
+  if (/figure\s*3\.1/i.test(body) || (qLower.includes('abacus') && (qLower.includes('study') || qLower.includes('diagram') || qLower.includes('beads')))) {
     return {
       title: 'Figure 3.1: Abacus Model (Early Mechanical Calculating Frame)',
       caption: 'Upper Deck (Heaven Beads = 5 units each), Dividing Beam, and Lower Deck (Earth Beads = 1 unit each) on Place-Value Rods',
@@ -1030,9 +1064,7 @@ export function getQuestionDiagramSvg(
   if (
     qLower.includes('ipo cycle') ||
     qLower.includes('input -> process') ||
-    qLower.includes('block diagram of a computer') ||
-    qLower.includes('functional components of the cpu') ||
-    qLower.includes('function of the central processing unit')
+    qLower.includes('block diagram of a computer')
   ) {
     return {
       title: 'Computer System Block Diagram (IPO Cycle: Input → Process → Output)',
@@ -1080,10 +1112,8 @@ export function getQuestionDiagramSvg(
   // 16. ICS CHAPTER 6 — UPS / SURGE PROTECTION SETUP DIAGRAM
   // ============================================================================
   if (
-    /\bups\b/i.test(body) ||
-    qLower.includes('uninterruptible power supply') ||
-    qLower.includes('surge protector') ||
-    qLower.includes('power fluctuations')
+    qLower.includes('ups / surge protection setup diagram') ||
+    (qLower.includes('ups') && qLower.includes('setup diagram'))
   ) {
     return {
       title: 'Chapter 6: UPS & Surge Protection Power Connection Setup',
@@ -1128,12 +1158,8 @@ export function getQuestionDiagramSvg(
   // 17. GEOGRAPHY FORM TWO CHAPTER 1 — FIGURE 1.1: LAYERS OF THE EARTH (INTERNAL STRUCTURE)
   // ============================================================================
   if (
-    qLower.includes('figure 1.1') ||
-    qLower.includes('layers of the earth') ||
-    qLower.includes('internal layers') ||
-    (qLower.includes('lithosphere') && qLower.includes('asthenosphere')) ||
-    (qLower.includes('inner core') && qLower.includes('hottest')) ||
-    (qLower.includes('outer core') && qLower.includes('solid'))
+    subLower.includes('geography') &&
+    (qLower.includes('figure 1.1') || qLower.includes('layers of the earth'))
   ) {
     return {
       title: 'Figure 1.1: Layers of the Earth (Internal Structure)',
@@ -1164,13 +1190,9 @@ export function getQuestionDiagramSvg(
   // 18. GEOGRAPHY FORM TWO CHAPTER 2 — VERTICAL STRUCTURE OF THE ATMOSPHERE
   // ============================================================================
   if (
+    subLower.includes('geography') &&
     (qLower.includes('atmosphere') || qLower.includes('atmospheric layer')) &&
-    (qLower.includes('troposphere') ||
-      qLower.includes('stratosphere') ||
-      qLower.includes('mesosphere') ||
-      qLower.includes('thermosphere') ||
-      qLower.includes('ozone layer') ||
-      qLower.includes('ascending order'))
+    (qLower.includes('diagram') || qLower.includes('figure'))
   ) {
     return {
       title: 'Chapter 2: Vertical Structure & Layers of the Earth’s Atmosphere',
@@ -1201,18 +1223,8 @@ export function getQuestionDiagramSvg(
   // 19. GEOGRAPHY FORM TWO CHAPTER 3 — CONTOUR REPRESENTATION OF A HILL / SLOPES
   // ============================================================================
   if (
-    qLower.includes('contour representation of a hill') ||
-    (qLower.includes('contour') &&
-      (qLower.includes('steep') ||
-        qLower.includes('gentle') ||
-        qLower.includes('plateau') ||
-        qLower.includes('escarpment') ||
-        qLower.includes('ridge') ||
-        qLower.includes('spur') ||
-        qLower.includes('cliff') ||
-        qLower.includes('layer tinting') ||
-        qLower.includes('hachure') ||
-        qLower.includes('spot height')))
+    subLower.includes('geography') &&
+    qLower.includes('contour representation of a hill')
   ) {
     return {
       title: 'Chapter 3: Contour Representation of a Hill (Steep vs Gentle Slope)',
@@ -1241,9 +1253,9 @@ export function getQuestionDiagramSvg(
   // 20. GEOGRAPHY FORM TWO CHAPTER 3 — CROSS-SECTION, INTERVISIBILITY & VE
   // ============================================================================
   if (
-    qLower.includes('intervisibility') ||
-    qLower.includes('vertical exaggeration') ||
-    (qLower.includes('cross-section') && (qLower.includes('vs') || qLower.includes('hs') || qLower.includes('ve')))
+    subLower.includes('geography') &&
+    ((qLower.includes('intervisibility') && qLower.includes('cross-section')) ||
+      qLower.includes('relief cross-section'))
   ) {
     return {
       title: 'Chapter 3: Relief Cross-Section, Line of Sight (Intervisibility) & Vertical Exaggeration',
@@ -1274,12 +1286,9 @@ export function getQuestionDiagramSvg(
   // 21. GEOGRAPHY FORM TWO CHAPTER 4 — 9-SECTOR PHOTOGRAPH INTERPRETATION GRID
   // ============================================================================
   if (
-    (String(_subject || '').toLowerCase().includes('geography') || qLower.includes('photograph')) &&
-    (qLower.includes('horizontal photograph') ||
-      qLower.includes('oblique') ||
-      qLower.includes('vertical aerial') ||
-      qLower.includes('foreground') ||
-      qLower.includes('photograph interpretation'))
+    subLower.includes('geography') &&
+    (qLower.includes('photograph interpretation grid') ||
+      (qLower.includes('photograph') && qLower.includes('foreground') && qLower.includes('background')))
   ) {
     return {
       title: 'Chapter 4: Geographical Photograph 9-Sector Interpretation Divisions',
@@ -1317,9 +1326,7 @@ export function getQuestionDiagramSvg(
   // 1. Figure 2.1: Human Digestive System
   if (
     subLower.includes('biology') &&
-    (qLower.includes('figure 2.1') ||
-      qLower.includes('stomach enzymes') ||
-      (qLower.includes('pepsin') && qLower.includes('fish and milk')))
+    qLower.includes('figure 2.1')
   ) {
     return {
       title: 'Figure 2.1: The Human Digestive System',
@@ -1352,8 +1359,7 @@ export function getQuestionDiagramSvg(
   // 2. Chapter 3: Diffusion Process Across Concentration Gradient
   if (
     subLower.includes('biology') &&
-    (qLower.includes('diffusion process diagram') ||
-      (qLower.includes('osmosis and diffusion') && qLower.includes('plasmolysis and haemolysis')))
+    qLower.includes('diffusion process diagram')
   ) {
     return {
       title: 'Chapter 3: Diffusion Process Down a Concentration Gradient',
@@ -1423,9 +1429,7 @@ export function getQuestionDiagramSvg(
   // 4. Figure 5.1: Mammalian Heart Chambers
   if (
     subLower.includes('biology') &&
-    (qLower.includes('figure 5.1') ||
-      qLower.includes('mammalian heart chambers') ||
-      (qLower.includes('bicuspid valve') && qLower.includes('heart')))
+    (qLower.includes('figure 5.1') || qLower.includes('mammalian heart chambers'))
   ) {
     return {
       title: 'Figure 5.1: Simplified Mammalian Heart Chambers (Double Pump)',
@@ -1455,10 +1459,9 @@ export function getQuestionDiagramSvg(
   // FORM 5 COMPUTER SCIENCE TEXTBOOK DIAGRAMS (Chapters 1 to 8)
   // ============================================================================
   if (
-    qLower.includes('von neumann') ||
-    qLower.includes('figure 1.5') ||
-    qLower.includes('activity 1.1:') ||
-    qLower.includes('activity 1.2:')
+    subLower.includes('computer') &&
+    (qLower.includes('figure 1.5') ||
+      (qLower.includes('von neumann') && qLower.includes('diagram')))
   ) {
     return {
       title: 'Figure 1.5: Von Neumann Architecture',
@@ -1489,8 +1492,9 @@ export function getQuestionDiagramSvg(
   }
 
   if (
-    qLower.includes('figure 1.33') ||
-    (qLower.includes('exercise 1.6') && (qLower.includes('q1') || qLower.includes('q2') || qLower.includes('q3')))
+    subLower.includes('computer') &&
+    (qLower.includes('figure 1.33') ||
+      (qLower.includes('exercise 1.6') && (qLower.includes('q1') || qLower.includes('q2') || qLower.includes('q3'))))
   ) {
     return {
       title: 'Figure 1.33: Combinational Logic Gate Circuit (Output Q)',
@@ -1531,9 +1535,9 @@ export function getQuestionDiagramSvg(
   }
 
   if (
-    qLower.includes('memory hierarchy') ||
-    qLower.includes('figure 1.38') ||
-    qLower.includes('book storage in the library system')
+    subLower.includes('computer') &&
+    (qLower.includes('figure 1.38') ||
+      (qLower.includes('memory hierarchy') && qLower.includes('diagram')))
   ) {
     return {
       title: 'Figure 1.38: Computer Memory Hierarchy Pyramid',
@@ -1559,9 +1563,8 @@ export function getQuestionDiagramSvg(
   }
 
   if (
-    qLower.includes('mama chapati') ||
-    qLower.includes('figure 2.7') ||
-    (qLower.includes('pipeline') && qLower.includes('if') && qLower.includes('wb'))
+    subLower.includes('computer') &&
+    qLower.includes('figure 2.7')
   ) {
     return {
       title: 'Figure 2.7: 5-Stage Instruction Pipeline Timing Diagram',
@@ -1610,9 +1613,9 @@ export function getQuestionDiagramSvg(
   }
 
   if (
-    qLower.includes('osi model') ||
-    qLower.includes('figure 3.4') ||
-    (qLower.includes('osi') && qLower.includes('tcp/ip'))
+    subLower.includes('computer') &&
+    (qLower.includes('figure 3.4') ||
+      (qLower.includes('osi') && qLower.includes('tcp/ip') && qLower.includes('diagram')))
   ) {
     return {
       title: 'Figure 3.4: 7-Layer OSI Model vs. 4-Layer TCP/IP Reference Model',
@@ -1637,9 +1640,8 @@ export function getQuestionDiagramSvg(
   }
 
   if (
-    qLower.includes('figure 8.25') ||
-    qLower.includes('server-side scripting') ||
-    (qLower.includes('php') && qLower.includes('web server') && qLower.includes('client'))
+    subLower.includes('computer') &&
+    qLower.includes('figure 8.25')
   ) {
     return {
       title: 'Figure 8.25: Server-Side PHP & Database Scripting Workflow',

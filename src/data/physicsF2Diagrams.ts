@@ -588,22 +588,22 @@ export const PHYSICS_F2_SVG_HUMAN_EYE = `<svg viewBox="0 0 780 310" class="w-ful
 
 export function getPhysicsF2DiagramSvg(
   questionText: string,
-  topic?: string,
-  subTopic?: string
+  _topic?: string,
+  _subTopic?: string
 ): QuestionDiagramSpec | null {
   if (!questionText) return null;
   const qLower = questionText.toLowerCase();
-  const topicLower = (topic || '').toLowerCase();
-  const subLower = (subTopic || '').toLowerCase();
+  const mentionsFigureOrDiagram =
+    /figure\s+[1-6]\.\d+|\bdiagram\b|\bplot a graph\b/i.test(questionText);
+
+  if (!mentionsFigureOrDiagram) {
+    return null;
+  }
 
   // 1. Chapter 1: Gold-Leaf Electroscope (Fig 1.17)
   if (
-    qLower.includes('electroscope') ||
     qLower.includes('figure 1.17') ||
-    qLower.includes('brass cap') ||
-    qLower.includes('gold leaf') ||
-    qLower.includes('gold-leaf') ||
-    qLower.includes('proof plane')
+    (qLower.includes('electroscope') && (qLower.includes('diagram') || qLower.includes('structure')))
   ) {
     return {
       title: 'Figure 1.17: Gold-Leaf Electroscope (High-Precision Vector Schematic)',
@@ -616,12 +616,7 @@ export function getPhysicsF2DiagramSvg(
   if (
     qLower.includes('figure 1.36') ||
     qLower.includes('figure 1.37') ||
-    qLower.includes('figure 1.50') ||
-    (qLower.includes('capacitor') &&
-      (qLower.includes('series') ||
-        qLower.includes('parallel') ||
-        qLower.includes('effective capacitance') ||
-        qLower.includes('equivalent capacitance')))
+    qLower.includes('figure 1.50')
   ) {
     return {
       title: 'Figures 1.36, 1.37 & 1.50: Capacitor Network Schematics (Series & Parallel)',
@@ -632,14 +627,12 @@ export function getPhysicsF2DiagramSvg(
 
   // 3. Chapter 2: Wheatstone Bridge & Slide-Wire Metre Bridge (Figs 2.28, 2.30, 2.31, 2.32)
   if (
-    qLower.includes('wheatstone') ||
-    qLower.includes('metre bridge') ||
-    qLower.includes('meter bridge') ||
     qLower.includes('figure 2.28') ||
     qLower.includes('figure 2.30') ||
     qLower.includes('figure 2.31') ||
     qLower.includes('figure 2.32') ||
-    qLower.includes('potentiometer')
+    ((qLower.includes('wheatstone') || qLower.includes('metre bridge') || qLower.includes('meter bridge')) &&
+      qLower.includes('diagram'))
   ) {
     return {
       title: 'Figures 2.28, 2.30 & 2.32: Balanced Wheatstone Bridge & Slide-Wire Metre Bridge',
@@ -664,12 +657,7 @@ export function getPhysicsF2DiagramSvg(
     qLower.includes('figure 2.71') ||
     qLower.includes('figure 2.72') ||
     qLower.includes('figure 2.73') ||
-    qLower.includes('figure 2.74') ||
-    (topicLower.includes('current electricity') &&
-      (qLower.includes('plot a graph of') ||
-        qLower.includes('resistors in series') ||
-        qLower.includes('connected in parallel') ||
-        qLower.includes('circuit diagram')))
+    qLower.includes('figure 2.74')
   ) {
     return {
       title: 'Figures 2.66 & 2.71: Ohmic I–V Characteristic Graph & Series-Parallel Resistor Network',
@@ -690,10 +678,7 @@ export function getPhysicsF2DiagramSvg(
     qLower.includes('figure 3.60') ||
     qLower.includes('figure 3.61') ||
     qLower.includes('figure 3.62') ||
-    qLower.includes('figure 3.63') ||
-    qLower.includes('neutral point') ||
-    qLower.includes('magnetic shielding') ||
-    (qLower.includes('magnetic') && (qLower.includes('field lines') || qLower.includes('lines of force') || qLower.includes('iron filings')))
+    qLower.includes('figure 3.63')
   ) {
     return {
       title: 'Figures 3.32 & 3.35: Bar Magnet Field Pattern & Like Poles Repulsion / Neutral Point X',
@@ -707,12 +692,7 @@ export function getPhysicsF2DiagramSvg(
     qLower.includes('figure 4.24') ||
     qLower.includes('figure 4.26') ||
     qLower.includes('figure 4.27') ||
-    qLower.includes('concave mirror') ||
-    qLower.includes('convex mirror') ||
-    qLower.includes('converging mirror') ||
-    qLower.includes('diverging mirror') ||
-    qLower.includes('spherical mirror') ||
-    qLower.includes('curved mirror')
+    ((qLower.includes('concave mirror') || qLower.includes('convex mirror')) && qLower.includes('ray diagram'))
   ) {
     return {
       title: 'Figures 4.24, 4.26 & 4.27: Concave & Convex Mirror Optical Ray Diagrams',
@@ -725,8 +705,7 @@ export function getPhysicsF2DiagramSvg(
   if (
     qLower.includes('figure 5.44') ||
     qLower.includes('figure 5.45') ||
-    qLower.includes('figure 5.47') ||
-    (qLower.includes('right-angled prism') && qLower.includes('1.39'))
+    qLower.includes('figure 5.47')
   ) {
     return {
       title: 'Figures 5.44, 5.45 & 5.47: Air–Water Refraction, Multi-Layer Media (P, Q, R) & Right-Angled Prism Total Internal Reflection',
@@ -740,14 +719,7 @@ export function getPhysicsF2DiagramSvg(
     qLower.includes('figure 5.5') ||
     qLower.includes('figure 5.11') ||
     qLower.includes('figure 5.14') ||
-    qLower.includes('figure 5.16') ||
-    qLower.includes('glass block') ||
-    qLower.includes('glass slab') ||
-    qLower.includes('triangular prism') ||
-    qLower.includes('glass prism') ||
-    qLower.includes('equilateral prism') ||
-    qLower.includes('minimum deviation') ||
-    (qLower.includes('angle of deviation') && qLower.includes('prism'))
+    qLower.includes('figure 5.16')
   ) {
     return {
       title: 'Figures 5.5 & 5.11: Refraction in a Rectangular Glass Block & Triangular Glass Prism Deviation',
@@ -761,12 +733,7 @@ export function getPhysicsF2DiagramSvg(
     qLower.includes('figure 5.38') ||
     qLower.includes('figure 5.39') ||
     qLower.includes('figure 5.46') ||
-    (qLower.includes('convex lens') && !qLower.includes('microscope') && !qLower.includes('telescope')) ||
-    (qLower.includes('concave lens') && !qLower.includes('myop') && !qLower.includes('eye')) ||
-    (qLower.includes('converging lens') && !qLower.includes('camera')) ||
-    qLower.includes('diverging lens') ||
-    qLower.includes('lens equation') ||
-    qLower.includes('lens formula')
+    ((qLower.includes('converging') || qLower.includes('convex lens')) && qLower.includes('ray diagram'))
   ) {
     return {
       title: 'Figures 5.38 & 5.39: Convex (Converging) & Concave (Diverging) Lens Ray Diagrams',
@@ -779,11 +746,8 @@ export function getPhysicsF2DiagramSvg(
   if (
     qLower.includes('figure 6.4') ||
     qLower.includes('figure 6.8') ||
-    qLower.includes('compound microscope') ||
-    qLower.includes('astronomical telescope') ||
-    qLower.includes('observatory telescope') ||
-    qLower.includes('homemade telescope') ||
-    (qLower.includes('objective lens') && qLower.includes('eyepiece'))
+    ((qLower.includes('compound microscope') || qLower.includes('astronomical telescope')) &&
+      qLower.includes('ray diagram'))
   ) {
     return {
       title: 'Figures 6.4 & 6.8: Compound Microscope & Astronomical Telescope Optical Ray Diagrams',
@@ -799,18 +763,7 @@ export function getPhysicsF2DiagramSvg(
     qLower.includes('figure 6.22') ||
     qLower.includes('figure 6.23') ||
     qLower.includes('figure 6.25') ||
-    qLower.includes('human eye') ||
-    qLower.includes('cornea') ||
-    qLower.includes('retina') ||
-    qLower.includes('ciliary muscle') ||
-    qLower.includes('myop') ||
-    qLower.includes('near-sighted') ||
-    qLower.includes('short-sighted') ||
-    qLower.includes('hyperop') ||
-    qLower.includes('far-sighted') ||
-    qLower.includes('long-sighted') ||
-    (qLower.includes('blackboard') && qLower.includes('desk')) ||
-    (subLower.includes('human eye') && (qLower.includes('eye') || qLower.includes('vision') || qLower.includes('defect')))
+    qLower.includes('figures 6.21')
   ) {
     return {
       title: 'Figures 6.18, 6.21 & 6.22: Anatomy of the Human Eye & Correction of Vision Defects',

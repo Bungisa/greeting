@@ -166,7 +166,13 @@ export default defineConfig(() => {
     },
     server: {
       hmr: false,
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      ws: false,
+      watch:
+        process.env.DISABLE_HMR === 'true'
+          ? null
+          : {
+              ignored: ['**/public/assets/aistudio/**', '**/dist/**', '**/android/**'],
+            },
     },
   };
 });
