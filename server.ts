@@ -79,6 +79,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: false, limit: '15mb' }));
 
 // ==================== SLIDING-WINDOW DISTRIBUTED-READY RATE LIMITER ====================
 interface RateLimitBucket {
@@ -3507,6 +3508,79 @@ app.get('/assets/aistudio/:filename', (req, res) => {
     return res.redirect(302, `https://drive.google.com/file/d/${driveId}/view?usp=drive_link`);
   }
   return res.status(404).send('Not found');
+});
+
+// Stateless attachment export endpoint so Android WebView, iOS Safari/PWA, and mobile browsers
+// receive a genuine Content-Disposition: attachment HTTP response instead of fragile blob: links.
+const ALLOWED_EXPORT_MIMES: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+};
+
+function matchesExpectedExportSignature(mimeType: string, buf: Buffer): boolean {
+  if (buf.byteLength < 8) return false;
+  if (mimeType === 'application/pdf') {
+    return buf.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  if (mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+    return buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+  }
+  if (mimeType === 'application/msword') {
+    const isOle2 = buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
+    if (isOle2) return true;
+    const head = buf.subarray(0, 128).toString('utf8').replace(/^\ufeff/, '').trimStart().toLowerCase();
+    return head.startsWith('<html') || head.startsWith('<!doctype html');
+  }
+  return false;
+}
+
+app.post('/api/export-file', publicProxyRateLimiter, (req, res) => {
+  const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.split(';')[0].trim().toLowerCase() : '';
+  const expectedExt = ALLOWED_EXPORT_MIMES[rawMime];
+  if (!expectedExt) {
+    return res.status(400).json({ error: 'Unsupported export file type.' });
+  }
+
+  const rawBase64 = typeof req.body?.base64Data === 'string' ? req.body.base64Data : '';
+  if (!rawBase64 || rawBase64.length > 11 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Missing or oversized export payload.' });
+  }
+
+  const cleanBase64 = rawBase64.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    return res.status(400).json({ error: 'Invalid base64 export payload.' });
+  }
+
+  const fileBuf = Buffer.from(cleanBase64, 'base64');
+  if (fileBuf.byteLength === 0 || fileBuf.byteLength > 8 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Export file exceeds maximum allowed size.' });
+  }
+
+  if (!matchesExpectedExportSignature(rawMime, fileBuf)) {
+    return res.status(400).json({ error: 'Export content does not match declared document format.' });
+  }
+
+  const rawName = typeof req.body?.filename === 'string' ? req.body.filename.trim() : 'Elimika_Document';
+  const safeBase =
+    rawName
+      .replace(/\.[^./\\]+$/, '')
+      .replace(/[^a-zA-Z0-9_\- ]+/g, '_')
+      .replace(/\s+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 100) || 'Elimika_Document';
+  const safeFilename = `${safeBase}${expectedExt}`;
+
+  res.setHeader('Content-Type', rawMime);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`
+  );
+  res.setHeader('Content-Length', String(fileBuf.byteLength));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(200).end(fileBuf);
 });
 
 // Direct PDF binary download proxy so mobile & desktop browsers save straight to internal storage

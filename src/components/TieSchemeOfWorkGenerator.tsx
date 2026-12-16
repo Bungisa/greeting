@@ -1,17 +1,27 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALL_SYLLABI,
   TieAtomicActivity,
   TieEducationLevel,
   TieFormKey,
+  TiePrimaryMedium,
   TieSubjectKey,
+  getPrimaryMediumForSubject,
   getTieFormsForLevel,
+  getTieLevelForForm,
   getTieSubjectsForLevel,
-  isALevelForm,
+  isPrimaryForm,
   isSwahiliTieSubject,
   mapElimikaContextToTie,
+  mapPrimarySubjectAcrossMedium,
 } from '../data/tieSchemeSyllabi2027';
-import { generateGenuineSchemeXlsxBytes } from '../utils/tieExcelTools';
+import { downloadDocumentFile } from '../utils/mobileFileDownload';
+import {
+  buildLessonSizedActivitiesForSlots,
+  buildRevisionLessonActivities,
+  splitPeriodsIntoLessonSlots,
+} from '../utils/tieLessonBreakdown';
+import { generateTieSchemePdfBytes } from '../utils/tieSchemePdf';
 import type { SchemeLessonPlanLink } from './TieLessonPlanGenerator';
 
 type RevisionMode = 'auto4' | 'auto8' | 'natural';
@@ -26,6 +36,7 @@ type MergeableColKey =
   | 'mainAct'
   | 'specAct'
   | 'month'
+  | 'week'
   | 'methods'
   | 'resources'
   | 'assessment'
@@ -70,6 +81,7 @@ const MERGE_COLS: { key: MergeableColKey; parentKey: MergeableColKey | null }[] 
   { key: 'mainAct', parentKey: 'specComp' },
   { key: 'specAct', parentKey: 'mainAct' },
   { key: 'month', parentKey: null },
+  { key: 'week', parentKey: 'month' },
   { key: 'methods', parentKey: 'specComp' },
   { key: 'resources', parentKey: 'specComp' },
   { key: 'assessment', parentKey: 'specComp' },
@@ -85,25 +97,11 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function formatWeekSpan(weeks: number[]): string {
-  if (weeks.length <= 1) return `${weeks[0] ?? 1}`;
-  if (weeks.length === 2) return `${weeks[0]} & ${weeks[1]}`;
-  return `${weeks[0]}–${weeks[weeks.length - 1]}`;
-}
-
-function splitSpecificActivityParts(specActs: string[]): string[] {
-  const parts: string[] = [];
-  for (const raw of specActs) {
-    const lines = String(raw || '')
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    parts.push(...lines);
-  }
-  return parts.length > 0 ? parts : [''];
-}
-
 const SWAHILI_FORM_LABELS: Record<TieFormKey, string> = {
+  'STANDARD THREE': 'DARASA LA TATU',
+  'STANDARD FOUR': 'DARASA LA NNE',
+  'STANDARD FIVE': 'DARASA LA TANO',
+  'STANDARD SIX': 'DARASA LA SITA',
   'FORM ONE': 'KIDATO CHA KWANZA',
   'FORM TWO': 'KIDATO CHA PILI',
   'FORM THREE': 'KIDATO CHA TATU',
@@ -304,9 +302,14 @@ function buildCalendar(
 
   cal.push({
     type: 'banner',
-    text: isSwahili
-      ? `MTIHANI WA MWISHO WA MWAKA NA LIKIZO KUU (NOVEMBA – DESEMBA ${yr})`
-      : `ANNUAL EXAMINATIONS & END OF YEAR HOLIDAY (NOVEMBER – DECEMBER ${yr})`,
+    text:
+      formKey === 'STANDARD SIX'
+        ? isSwahili
+          ? `UPIMAJI WA TAIFA WA DARASA LA SITA NA LIKIZO KUU (NOVEMBA – DESEMBA ${yr})`
+          : `STANDARD VI NATIONAL ASSESSMENT & END OF YEAR HOLIDAY (NOVEMBER – DECEMBER ${yr})`
+        : isSwahili
+        ? `MTIHANI WA MWISHO WA MWAKA NA LIKIZO KUU (NOVEMBA – DESEMBA ${yr})`
+        : `ANNUAL EXAMINATIONS & END OF YEAR HOLIDAY (NOVEMBER – DECEMBER ${yr})`,
   });
   return cal;
 }
@@ -515,22 +518,36 @@ function buildRawScheduleRows(
       const actWeekCounts = allocateWeeksToSegmentActivities(segActs, teachWeeks.length);
 
       let wCursor = 0;
+      const isSw = isSwahiliTieSubject(subj);
       segActs.forEach((act, localIdx) => {
         const wTake = actWeekCounts[localIdx];
         if (wTake <= 0) return;
         const assignedWeeks = teachWeeks.slice(wCursor, wCursor + wTake);
         wCursor += wTake;
 
-        const specParts = splitSpecificActivityParts(act.specActs);
-        const P = specParts.length;
-        const W = assignedWeeks.length;
+        // Build realistic lesson-sized 1–2 period classroom slots across every assigned week
+        // so every Specific Learning Activity row fits directly into a single 40m or 80m Lesson Plan.
+        const weekLessonSlots: { month: string; week: number; periods: 1 | 2 }[] = [];
+        for (const wSlot of assignedWeeks) {
+          const perWeekSlots = splitPeriodsIntoLessonSlots(ppw);
+          for (const slotPeriods of perWeekSlots) {
+            weekLessonSlots.push({
+              month: wSlot.month,
+              week: wSlot.week,
+              periods: slotPeriods,
+            });
+          }
+        }
 
-        const pushSubRow = (
-          partText: string,
-          monthName: string,
-          weeksList: number[],
-          rowPeriods: number
-        ) => {
+        const lessonActivities = buildLessonSizedActivitiesForSlots(
+          act.specActs,
+          weekLessonSlots.map((s) => s.periods),
+          isSw
+        );
+
+        lessonActivities.forEach((lessonItem, lIdx) => {
+          const slot = weekLessonSlots[lIdx];
+          if (!slot) return;
           rawItems.push({
             type: 'data',
             isRevision: false,
@@ -539,11 +556,11 @@ function buildRawScheduleRows(
             mainComp: act.mainComp,
             specComp: act.specComp,
             mainAct: act.mainAct,
-            specActsArray: [partText],
-            specAct: partText,
-            month: monthName,
-            week: formatWeekSpan(weeksList),
-            periods: rowPeriods,
+            specActsArray: [lessonItem.text],
+            specAct: lessonItem.text,
+            month: slot.month,
+            week: String(slot.week),
+            periods: lessonItem.periods,
             methods: act.methods,
             resources: act.resources,
             assessment: act.assessment,
@@ -555,90 +572,18 @@ function buildRawScheduleRows(
               mainAct: 1,
               specAct: 1,
               month: 1,
+              week: 1,
               methods: 1,
               resources: 1,
               assessment: 1,
               ref: 1,
             },
           });
-        };
-
-        if (P <= 1 || W >= P) {
-          // Allocate contiguous week slices to each Specific Learning Activity part (i., ii., iii., ...)
-          const baseW = Math.floor(W / P);
-          const remW = W % P;
-          let partWeekPtr = 0;
-
-          specParts.forEach((partText, pIdx) => {
-            const countW = baseW + (pIdx < remW ? 1 : 0);
-            const partWeeks = assignedWeeks.slice(partWeekPtr, partWeekPtr + countW);
-            partWeekPtr += countW;
-
-            const monthGroups: { month: string; weeks: number[] }[] = [];
-            for (const wSlot of partWeeks) {
-              const lastGrp = monthGroups[monthGroups.length - 1];
-              if (lastGrp && lastGrp.month === wSlot.month) {
-                lastGrp.weeks.push(wSlot.week);
-              } else {
-                monthGroups.push({ month: wSlot.month, weeks: [wSlot.week] });
-              }
-            }
-
-            monthGroups.forEach((grp) => {
-              pushSubRow(partText, grp.month, grp.weeks, grp.weeks.length * ppw);
-            });
-          });
-        } else {
-          // W < P: divide the activity's total periods cleanly across all parts (i., ii., iii., ...)
-          const totalActPeriods = W * ppw;
-          if (totalActPeriods >= P) {
-            const baseP = Math.floor(totalActPeriods / P);
-            const remP = totalActPeriods % P;
-            let cumP = 0;
-
-            specParts.forEach((partText, pIdx) => {
-              const pLen = baseP + (pIdx < remP ? 1 : 0);
-              const pStart = cumP;
-              const pEnd = cumP + pLen;
-              cumP = pEnd;
-
-              const monthGroups: { month: string; weeks: number[]; periods: number }[] = [];
-              for (let wi = 0; wi < W; wi++) {
-                const ovStart = Math.max(pStart, wi * ppw);
-                const ovEnd = Math.min(pEnd, (wi + 1) * ppw);
-                const ovPeriods = ovEnd - ovStart;
-                if (ovPeriods <= 0) continue;
-
-                const wSlot = assignedWeeks[wi];
-                const lastGrp = monthGroups[monthGroups.length - 1];
-                if (lastGrp && lastGrp.month === wSlot.month) {
-                  lastGrp.weeks.push(wSlot.week);
-                  lastGrp.periods += ovPeriods;
-                } else {
-                  monthGroups.push({
-                    month: wSlot.month,
-                    weeks: [wSlot.week],
-                    periods: ovPeriods,
-                  });
-                }
-              }
-
-              monthGroups.forEach((grp) => {
-                pushSubRow(partText, grp.month, grp.weeks, grp.periods);
-              });
-            });
-          } else {
-            // Extreme fallback when user sets very low ppw (e.g. ppw = 1) on a multi-part activity
-            specParts.forEach((partText, pIdx) => {
-              const wSlot = assignedWeeks[Math.min(W - 1, Math.floor((pIdx * W) / P))];
-              pushSubRow(partText, wSlot.month, [wSlot.week], 1);
-            });
-          }
-        }
+        });
       });
     }
 
-    // Emit structured Exam Revision rows for any revision weeks in this block
+    // Emit lesson-sized 1–2 period Exam Revision rows for any revision weeks in this block
     if (revWeeks.length > 0) {
       const revMonthGroups: { month: string; weeks: number[] }[] = [];
       for (const wSlot of revWeeks) {
@@ -654,64 +599,73 @@ function buildRawScheduleRows(
       const swFormName = SWAHILI_FORM_LABELS[formKey] || formKey;
 
       for (const grp of revMonthGroups) {
-        const weekText = formatWeekSpan(grp.weeks);
         const isPhase1 = revPhase === 1;
-        const specText = isSw
-          ? isPhase1
-            ? `i. Kuwaongoza wanafunzi katika vikundi kufanya marudio ya umahiri mkuu wa muhula, kufupisha mada kuu na kutatua maswali yenye changamoto.`
-            : `i. Kutoa mitihani ya majaribio ya miaka iliyopita kwa muda maalum, kuongoza mjadala wa mwongozo wa usahihishaji na kutoa marekebisho.`
-          : isPhase1
-          ? `i. Guide students in groups to review key syllabus competences, summarise main concepts, and resolve difficult questions.`
-          : `i. Administer timed past examination papers, guide peer/teacher marking scheme discussions, and provide targeted remediation.`;
+        const revWeekSlots: { week: number; periods: 1 | 2 }[] = [];
+        for (const wk of grp.weeks) {
+          for (const slotPeriods of splitPeriodsIntoLessonSlots(ppw)) {
+            revWeekSlots.push({ week: wk, periods: slotPeriods });
+          }
+        }
 
-        rawItems.push({
-          type: 'data',
-          isRevision: true,
-          actId: `rev_${revPhase}`,
-          mainComp: isSw
-            ? `Marudio ya Kina na Maandalizi ya Mtihani (${subj})`
-            : `Comprehensive Revision & Examination Preparation (${subj})`,
-          specComp: isSw
-            ? isPhase1
-              ? `Kuimarisha umahiri wa Muhula wa I na wa II katika somo la ${subj}`
-              : `Kuonesha utayari wa mtihani kupitia mitihani ya NECTA/TET ya miaka iliyopita na mazoezi ya majaribio`
-            : isPhase1
-            ? `Consolidate mastery of Term I & Term II competences in ${subj}`
-            : `Demonstrate examination readiness through NECTA/TIE past papers and timed mock drills`,
-          mainAct: isSw
-            ? isPhase1
-              ? `(a) Kufanya marudio ya dhana kuu, stadi na mada zenye changamoto katika muhtasari wa ${swFormName}`
-              : `(b) Kufanya mitihani ya miaka iliyopita, mazoezi ya muda maalum na kuchambua miongozo ya usahihishaji`
-            : isPhase1
-            ? `(a) Review core concepts, theories, practical skills, and challenging topics across the ${formKey} syllabus`
-            : `(b) Solve past examination papers, conduct timed assessment drills, and review marking schemes`,
-          specActsArray: [specText],
-          specAct: specText,
-          month: grp.month,
-          week: weekText,
-          periods: grp.weeks.length * ppw,
-          methods: isSw
-            ? 'Majadiliano ya vikundi, Kujibu maswali ya mitihani iliyopita, Ufundishaji rika, Maswali na majibu'
-            : 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
-          resources: isSw
-            ? `Mitihani ya ${subj} ya Miaka Iliyopita, Miongozo ya Usahihishaji, Kitabu cha Mwanafunzi TET (${swFormName}), Chati za Muhtasari`
-            : `${subj} Past Examination Papers, Marking Schemes, TIE Student's Book (${formKey}), Summary Charts`,
-          assessment: isSw
-            ? 'Majaribio ya Marudio ya Muda Maalum, Mazoezi ya Mitihani Iliyopita, Mtihani wa Majiribio/Mwaka'
-            : 'Timed Revision Tests, Past Paper Drills, Mock/Annual Exam Practice',
-          ref: activeBook,
-          remarks: '',
-          _spans: {
-            mainComp: 1,
-            specComp: 1,
-            mainAct: 1,
-            specAct: 1,
-            month: 1,
-            methods: 1,
-            resources: 1,
-            assessment: 1,
-            ref: 1,
-          },
+        const revLessons = buildRevisionLessonActivities(
+          revWeekSlots.map((s) => s.periods),
+          isSw,
+          isPhase1 ? 1 : 2
+        );
+
+        revLessons.forEach((revLesson, rIdx) => {
+          const slot = revWeekSlots[rIdx];
+          if (!slot) return;
+          rawItems.push({
+            type: 'data',
+            isRevision: true,
+            actId: `rev_${revPhase}`,
+            mainComp: isSw
+              ? `Marudio ya Kina na Maandalizi ya Mtihani (${subj})`
+              : `Comprehensive Revision & Examination Preparation (${subj})`,
+            specComp: isSw
+              ? isPhase1
+                ? `Kuimarisha umahiri wa Muhula wa I na wa II katika somo la ${subj}`
+                : `Kuonesha utayari wa mtihani kupitia mitihani ya NECTA/TET ya miaka iliyopita na mazoezi ya majaribio`
+              : isPhase1
+              ? `Consolidate mastery of Term I & Term II competences in ${subj}`
+              : `Demonstrate examination readiness through NECTA/TIE past papers and timed mock drills`,
+            mainAct: isSw
+              ? isPhase1
+                ? `(a) Kufanya marudio ya dhana kuu, stadi na mada zenye changamoto katika muhtasari wa ${swFormName}`
+                : `(b) Kufanya mitihani ya miaka iliyopita, mazoezi ya muda maalum na kuchambua miongozo ya usahihishaji`
+              : isPhase1
+              ? `(a) Review core concepts, theories, practical skills, and challenging topics across the ${formKey} syllabus`
+              : `(b) Solve past examination papers, conduct timed assessment drills, and review marking schemes`,
+            specActsArray: [revLesson.text],
+            specAct: revLesson.text,
+            month: grp.month,
+            week: String(slot.week),
+            periods: revLesson.periods,
+            methods: isSw
+              ? 'Majadiliano ya vikundi, Kujibu maswali ya mitihani iliyopita, Ufundishaji rika, Maswali na majibu'
+              : 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
+            resources: isSw
+              ? `Mitihani ya ${subj} ya Miaka Iliyopita, Miongozo ya Usahihishaji, Kitabu cha Mwanafunzi TET (${swFormName}), Chati za Muhtasari`
+              : `${subj} Past Examination Papers, Marking Schemes, TIE Student's Book (${formKey}), Summary Charts`,
+            assessment: isSw
+              ? 'Majaribio ya Marudio ya Muda Maalum, Mazoezi ya Mitihani Iliyopita, Mtihani wa Majiribio/Mwaka'
+              : 'Timed Revision Tests, Past Paper Drills, Mock/Annual Exam Practice',
+            ref: activeBook,
+            remarks: '',
+            _spans: {
+              mainComp: 1,
+              specComp: 1,
+              mainAct: 1,
+              specAct: 1,
+              month: 1,
+              week: 1,
+              methods: 1,
+              resources: 1,
+              assessment: 1,
+              ref: 1,
+            },
+          });
         });
         revPhase++;
       }
@@ -805,7 +759,10 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   );
 
   const [educationLevel, setEducationLevel] = useState<TieEducationLevel>(() =>
-    isALevelForm(initialMapping.form) ? 'A-LEVEL' : 'O-LEVEL'
+    getTieLevelForForm(initialMapping.form)
+  );
+  const [primaryMedium, setPrimaryMedium] = useState<TiePrimaryMedium>(() =>
+    getPrimaryMediumForSubject(initialMapping.subject)
   );
   const [subject, setSubject] = useState<TieSubjectKey>(initialMapping.subject);
   const [formKey, setFormKey] = useState<TieFormKey>(initialMapping.form);
@@ -819,8 +776,12 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   const [revisionMode, setRevisionMode] = useState<RevisionMode>('auto4');
 
   const levelSubjectOptions = useMemo(
-    () => getTieSubjectsForLevel(educationLevel),
-    [educationLevel]
+    () =>
+      getTieSubjectsForLevel(
+        educationLevel,
+        educationLevel === 'PRIMARY' ? primaryMedium : undefined
+      ),
+    [educationLevel, primaryMedium]
   );
 
   const formKeys = useMemo(
@@ -843,15 +804,24 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   const loadSyllabusData = (
     nextSubj: TieSubjectKey,
     nextForm: TieFormKey,
-    targetLevel?: TieEducationLevel
+    targetLevel?: TieEducationLevel,
+    targetPrimaryMedium?: TiePrimaryMedium
   ) => {
-    const lvl = targetLevel || (isALevelForm(nextForm) ? 'A-LEVEL' : 'O-LEVEL');
+    const lvl = targetLevel || getTieLevelForForm(nextForm);
     const forms = getTieFormsForLevel(nextSubj, lvl);
     const fallbackForms = Object.keys(ALL_SYLLABI[nextSubj]) as TieFormKey[];
     const pool = forms.length > 0 ? forms : fallbackForms;
     const resolvedForm = pool.includes(nextForm) ? nextForm : pool[0];
+    const resolvedLevel = getTieLevelForForm(resolvedForm);
     const data = ALL_SYLLABI[nextSubj][resolvedForm]!;
-    setEducationLevel(isALevelForm(resolvedForm) ? 'A-LEVEL' : 'O-LEVEL');
+    setEducationLevel(resolvedLevel);
+    if (resolvedLevel === 'PRIMARY') {
+      if (targetPrimaryMedium) {
+        setPrimaryMedium(targetPrimaryMedium);
+      } else if (nextSubj !== 'FRENCH LANGUAGE') {
+        setPrimaryMedium(getPrimaryMediumForSubject(nextSubj));
+      }
+    }
     setSubject(nextSubj);
     setFormKey(resolvedForm);
     setPpwVal(data.ppw);
@@ -862,13 +832,30 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
 
   const handleLevelChange = (nextLevel: TieEducationLevel) => {
     setEducationLevel(nextLevel);
-    const nextSubjects = getTieSubjectsForLevel(nextLevel);
+    const nextSubjects = getTieSubjectsForLevel(
+      nextLevel,
+      nextLevel === 'PRIMARY' ? primaryMedium : undefined
+    );
     const keepSubj = nextSubjects.some((o) => o.key === subject)
       ? subject
       : nextSubjects[0]?.key || subject;
     const nextForms = getTieFormsForLevel(keepSubj, nextLevel);
     const nextForm = nextForms[0] || formKey;
-    loadSyllabusData(keepSubj, nextForm, nextLevel);
+    loadSyllabusData(
+      keepSubj,
+      nextForm,
+      nextLevel,
+      nextLevel === 'PRIMARY' ? primaryMedium : undefined
+    );
+  };
+
+  const handlePrimaryMediumChange = (nextMedium: TiePrimaryMedium) => {
+    if (nextMedium === primaryMedium && educationLevel === 'PRIMARY') return;
+    setPrimaryMedium(nextMedium);
+    const mappedSubj = mapPrimarySubjectAcrossMedium(subject, nextMedium);
+    const nextForms = getTieFormsForLevel(mappedSubj, 'PRIMARY');
+    const nextForm = nextForms.includes(formKey) ? formKey : nextForms[0] || 'STANDARD THREE';
+    loadSyllabusData(mappedSubj, nextForm, 'PRIMARY', nextMedium);
   };
 
   useEffect(() => {
@@ -1150,52 +1137,81 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     const effectivePpw = Math.max(1, Number(ppwVal) || 2);
     let teachingPeriods = 0;
     let revisionPeriods = 0;
+    let teachingLessons = 0;
     mergedItems.forEach((item) => {
       if (item.type === 'data') {
-        if (item.isRevision) revisionPeriods += item.periods;
-        else teachingPeriods += item.periods;
+        if (item.isRevision) {
+          revisionPeriods += item.periods;
+        } else {
+          teachingPeriods += item.periods;
+          teachingLessons += 1;
+        }
       }
     });
     return {
       activities: currentActivities.length,
+      lessons: teachingLessons,
       teachingWeeks: Math.round(teachingPeriods / effectivePpw),
       revisionWeeks: Math.round(revisionPeriods / effectivePpw),
       totalPeriods: teachingPeriods + revisionPeriods,
     };
   }, [mergedItems, ppwVal, currentActivities.length]);
 
-  const [downloadFormat, setDownloadFormat] = useState<'word' | 'excel'>('word');
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
 
-  const handleDownloadScheme = () => {
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashDownloadNotice = (message: string) => {
+    setDownloadNotice(message);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setDownloadNotice(null);
+      noticeTimerRef.current = null;
+    }, 4500);
+  };
+
+  const handleDownloadScheme = (format: 'pdf' | 'word') => {
     const baseName = isSwahiliDoc
       ? `${subject.replace(/\s+/g, '_')}_${displayClassLabel.replace(/\s+/g, '_')}_AZIMIO_LA_KAZI_${effectiveYear}`
       : `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}`;
 
-    if (downloadFormat === 'excel') {
-      const xlsxBytes = generateGenuineSchemeXlsxBytes({
-        subject,
-        formKey,
-        schoolName,
-        teacherName,
-        effectiveYear,
-        mergedItems,
-        isSwahili: isSwahiliDoc,
-      });
+    if (format === 'pdf') {
+      try {
+        const pdfBytes = generateTieSchemePdfBytes({
+          isSwahili: isSwahiliDoc,
+          isPrimary: isPrimaryForm(formKey),
+          schoolName,
+          teacherName,
+          subject,
+          classLabel: displayClassLabel,
+          effectiveYear,
+          items: mergedItems,
+        });
 
-      const blob = new Blob([xlsxBytes.buffer as ArrayBuffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${baseName}.xlsx`;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      window.setTimeout(() => {
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 1500);
+        const filename = `${baseName}.pdf`;
+        downloadDocumentFile({
+          content: pdfBytes,
+          filename,
+          mimeType: 'application/pdf',
+        });
+        flashDownloadNotice(
+          isSwahiliDoc
+            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+            : `Downloading ${filename} — check your Downloads / Files folder.`
+        );
+      } catch (err) {
+        console.error('Scheme of work PDF export failed:', err);
+        flashDownloadNotice('Could not prepare the PDF right now. Please try Word (.doc) or try again.');
+      }
       return;
     }
 
@@ -1220,7 +1236,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               true,
               'width:3.2%; padding:4px 2px; line-height:1.1; font-weight:bold;'
             )}
-            <td style="text-align:center; border:1px solid #000000; mso-number-format:'\\@';">${escapeHtml(item.week)}</td>
+            ${renderWordCell(item, 'week', item.week, true, false, "mso-number-format:'\\@';")}
             <td style="text-align:center; border:1px solid #000000;">${item.periods}</td>
             ${renderWordCell(item, 'methods', item.methods)}
             ${renderWordCell(item, 'resources', item.resources)}
@@ -1299,7 +1315,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               <td style="width:28%;">${isSwahiliDoc ? 'SOMO' : 'SUBJECT'}: ${escapeHtml(subject)}</td>
             </tr>
             <tr>
-              <td>${isSwahiliDoc ? 'KIDATO' : 'CLASS'}: ${escapeHtml(displayClassLabel)}</td>
+              <td>${isSwahiliDoc ? (isPrimaryForm(formKey) ? 'DARASA' : 'KIDATO') : 'CLASS'}: ${escapeHtml(displayClassLabel)}</td>
               <td>${isSwahiliDoc ? 'MUHULA' : 'TERM'}: I &amp; II</td>
               <td>${isSwahiliDoc ? 'MWAKA' : 'YEAR'}: ${escapeHtml(effectiveYear)}</td>
             </tr>
@@ -1321,18 +1337,18 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       </html>
     `;
 
-    const blob = new Blob(['\ufeff', docFile], { type: 'application/msword;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${baseName}.doc`;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    window.setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 1500);
+    const filename = `${baseName}.doc`;
+    downloadDocumentFile({
+      content: docFile,
+      filename,
+      mimeType: 'application/msword',
+      includeUtf8Bom: true,
+    });
+    flashDownloadNotice(
+      isSwahiliDoc
+        ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+        : `Downloading ${filename} — check your Downloads / Files folder.`
+    );
   };
 
   return (
@@ -1342,7 +1358,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
         {/* Left Control Card (Hidden on Print) */}
         <aside className="no-print print:hidden elimika-glass-panel rounded-xl p-4 space-y-3 block">
           <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5">
-            1. Select Subject, Class &amp; Download Scheme
+            1. Select Subject, Class &amp; School Details
           </div>
 
           <div className="space-y-2.5 text-xs">
@@ -1350,31 +1366,74 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               <div className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Education Level
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleLevelChange('PRIMARY')}
+                  className={`py-1.5 px-1.5 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    educationLevel === 'PRIMARY'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  Primary (III–VI)
+                </button>
                 <button
                   type="button"
                   onClick={() => handleLevelChange('O-LEVEL')}
-                  className={`py-1.5 px-2 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                  className={`py-1.5 px-1.5 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
                     educationLevel === 'O-LEVEL'
                       ? 'bg-indigo-600 text-white shadow-2xs'
                       : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800'
                   }`}
                 >
-                  O-Level (I – IV)
+                  O-Level (I–IV)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLevelChange('A-LEVEL')}
-                  className={`py-1.5 px-2 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                  className={`py-1.5 px-1.5 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
                     educationLevel === 'A-LEVEL'
                       ? 'bg-indigo-600 text-white shadow-2xs'
                       : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800'
                   }`}
                 >
-                  A-Level (V – VI)
+                  A-Level (V–VI)
                 </button>
               </div>
             </div>
+
+            {educationLevel === 'PRIMARY' && (
+              <div>
+                <div className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Primary Medium of Instruction
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handlePrimaryMediumChange('ENGLISH')}
+                    className={`py-1.5 px-2 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                      primaryMedium === 'ENGLISH'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    English Medium
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrimaryMediumChange('SWAHILI')}
+                    className={`py-1.5 px-2 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                      primaryMedium === 'SWAHILI'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'elimika-glass-card text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    Swahili Medium (Kiswahili)
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div>
               <label
@@ -1382,7 +1441,14 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
               >
                 TIE Subject ({levelSubjectOptions.length}{' '}
-                {educationLevel === 'A-LEVEL' ? 'A-Level' : 'O-Level'} Syllabi)
+                {educationLevel === 'PRIMARY'
+                  ? primaryMedium === 'SWAHILI'
+                    ? 'Swahili Medium'
+                    : 'English Medium'
+                  : educationLevel === 'A-LEVEL'
+                  ? 'A-Level'
+                  : 'O-Level'}{' '}
+                Syllabi)
               </label>
               <select
                 id="tie-subject-selector"
@@ -1403,7 +1469,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 htmlFor="tie-form-selector"
                 className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
               >
-                Form Level
+                {educationLevel === 'PRIMARY' ? 'Standard / Class' : 'Form Level'}
               </label>
               <select
                 id="tie-form-selector"
@@ -1512,15 +1578,17 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               </select>
             </div>
 
-            <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none pt-0.5">
-              <input
-                type="checkbox"
-                checked={orientToggle}
-                onChange={(e) => setOrientToggle(e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-slate-300 accent-blue-600"
-              />
-              <span>Include Form 1 Orientation Course (Jan W2 – Feb W2 {effectiveYear})</span>
-            </label>
+            {educationLevel !== 'PRIMARY' && (
+              <label className="flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={orientToggle}
+                  onChange={(e) => setOrientToggle(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded border-slate-300 accent-blue-600"
+                />
+                <span>Include Form 1 Orientation Course (Jan W2 – Feb W2 {effectiveYear})</span>
+              </label>
+            )}
 
             <div className="grid grid-cols-3 gap-1.5 pt-1 text-center">
               <div className="elimika-glass-card rounded-md px-2 py-1.5">
@@ -1541,49 +1609,14 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               </div>
               <div className="elimika-glass-card rounded-md px-2 py-1.5">
                 <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                  Periods
+                  Periods / Lessons
                 </div>
                 <div className="text-xs font-black text-blue-700 dark:text-sky-400 tabular-nums">
-                  {scheduleSummary.totalPeriods} ({scheduleSummary.activities} acts)
+                  {scheduleSummary.totalPeriods}p ({scheduleSummary.lessons} lessons · ≤2p)
                 </div>
               </div>
             </div>
 
-            <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 space-y-2">
-              <div>
-                <label
-                  htmlFor="tie-download-format"
-                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  Download File Format (Word or Excel)
-                </label>
-                <select
-                  id="tie-download-format"
-                  value={downloadFormat}
-                  onChange={(e) => setDownloadFormat(e.target.value as 'word' | 'excel')}
-                  className="elimika-glass-card w-full px-2.5 py-1.5 rounded-md font-semibold text-xs bg-transparent text-slate-900 dark:text-white"
-                >
-                  <option value="word" className="bg-white dark:bg-slate-900">
-                    Microsoft Word File (.doc)
-                  </option>
-                  <option value="excel" className="bg-white dark:bg-slate-900">
-                    Microsoft Excel File (.xlsx)
-                  </option>
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleDownloadScheme}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs cursor-pointer transition-colors flex items-center justify-center gap-2"
-              >
-                <span>
-                  {downloadFormat === 'excel'
-                    ? '📊 Download Scheme in Excel (.xlsx)'
-                    : '📄 Download Scheme in Word (.doc)'}
-                </span>
-              </button>
-            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-b-2 border-slate-200/60 dark:border-slate-700/60 pb-1.5 pt-2">
@@ -1686,7 +1719,8 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                 {isSwahiliDoc ? 'SOMO' : 'SUBJECT'}: {subject}
               </div>
               <div>
-                {isSwahiliDoc ? 'KIDATO' : 'CLASS'}: {displayClassLabel}
+                {isSwahiliDoc ? (isPrimaryForm(formKey) ? 'DARASA' : 'KIDATO') : 'CLASS'}:{' '}
+                {displayClassLabel}
               </div>
               <div>{isSwahiliDoc ? 'MUHULA' : 'TERM'}: I &amp; II</div>
               <div>
@@ -1778,7 +1812,14 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                           {formatVerticalMonth(item.month)}
                         </td>
                       )}
-                      <td style={{ textAlign: 'center' }}>{item.week}</td>
+                      {item._spans.week > 0 && (
+                        <td
+                          rowSpan={item._spans.week > 1 ? item._spans.week : undefined}
+                          style={{ textAlign: 'center', verticalAlign: 'middle' }}
+                        >
+                          {item.week}
+                        </td>
+                      )}
                       <td style={{ textAlign: 'center' }}>{item.periods}</td>
                       {item._spans.methods > 0 && (
                         <td rowSpan={item._spans.methods > 1 ? item._spans.methods : undefined}>
@@ -1836,6 +1877,56 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             </table>
           </div>
         </main>
+      </div>
+
+      {/* Bottom Download Section (shown after finishing settings, topic order, and preview) */}
+      <div className="no-print print:hidden elimika-glass-panel rounded-xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase tracking-wide">
+              {isSwahiliDoc ? '3. Pakua Azimio la Kazi' : '3. Download Scheme of Work'}
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+              {isSwahiliDoc
+                ? 'Ukimaliza kujaza taarifa na kupanga mada, pakua Azimio la Kazi hapa chini.'
+                : 'Once you have finished setting your details and topic order, download your Scheme of Work below.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleDownloadScheme('pdf')}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
+            >
+              ⬇ Download PDF (.pdf)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownloadScheme('word')}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
+            >
+              ⬇ Download Word (.doc)
+            </button>
+          </div>
+        </div>
+
+        {downloadNotice && (
+          <div
+            role="status"
+            className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-xs font-bold flex items-center justify-between gap-2"
+          >
+            <span>✅ {downloadNotice}</span>
+            <button
+              type="button"
+              onClick={() => setDownloadNotice(null)}
+              className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer"
+              aria-label="Dismiss download notice"
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

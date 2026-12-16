@@ -1,3 +1,13 @@
+import {
+  PRIMARY_MATHEMATICS_SYLLABI,
+  PRIMARY_SCIENCE_SYLLABI,
+} from './tiePrimarySyllabi2023';
+import {
+  PRIMARY_ARTS_SPORTS_SYLLABI,
+  PRIMARY_FRENCH_SYLLABI,
+  PRIMARY_GEOGRAPHY_ENVIRONMENT_SYLLABI,
+} from './tiePrimaryExtraSyllabi2023';
+
 export interface TieAtomicActivity {
   code: string;
   title: string;
@@ -19,6 +29,11 @@ export interface TieFormSyllabus {
 }
 
 export type TieSubjectKey =
+  | 'MATHEMATICS'
+  | 'SCIENCE'
+  | 'GEOGRAPHY AND THE ENVIRONMENT'
+  | 'ARTS AND SPORTS'
+  | 'FRENCH LANGUAGE'
   | 'COMPUTER SCIENCE'
   | 'BASIC MATHEMATICS'
   | 'ADDITIONAL MATHEMATICS'
@@ -40,9 +55,14 @@ export type TieSubjectKey =
   | 'ECONOMICS'
   | 'ACCOUNTANCY'
   | 'BOOK-KEEPING'
-  | 'AGRICULTURE';
+  | 'AGRICULTURE'
+  | 'SPORT STUDIES';
 
 export type TieFormKey =
+  | 'STANDARD THREE'
+  | 'STANDARD FOUR'
+  | 'STANDARD FIVE'
+  | 'STANDARD SIX'
   | 'FORM ONE'
   | 'FORM TWO'
   | 'FORM THREE'
@@ -50,10 +70,60 @@ export type TieFormKey =
   | 'FORM FIVE'
   | 'FORM SIX';
 
-export type TieEducationLevel = 'O-LEVEL' | 'A-LEVEL';
+export type TieEducationLevel = 'PRIMARY' | 'O-LEVEL' | 'A-LEVEL';
+
+export type TiePrimaryMedium = 'ENGLISH' | 'SWAHILI';
+
+export function isSwahiliPrimarySubject(subject: TieSubjectKey): boolean {
+  return subject === 'FRENCH LANGUAGE';
+}
+
+export function isEnglishPrimarySubject(subject: TieSubjectKey): boolean {
+  return (
+    subject === 'MATHEMATICS' ||
+    subject === 'SCIENCE' ||
+    subject === 'GEOGRAPHY AND THE ENVIRONMENT' ||
+    subject === 'ARTS AND SPORTS' ||
+    subject === 'FRENCH LANGUAGE'
+  );
+}
+
+export function isPrimarySubject(subject: TieSubjectKey): boolean {
+  return isEnglishPrimarySubject(subject) || isSwahiliPrimarySubject(subject);
+}
+
+export function getPrimaryMediumForSubject(subject: TieSubjectKey): TiePrimaryMedium {
+  if (subject === 'FRENCH LANGUAGE') return 'ENGLISH';
+  return isSwahiliPrimarySubject(subject) ? 'SWAHILI' : 'ENGLISH';
+}
+
+export function mapPrimarySubjectAcrossMedium(
+  subject: TieSubjectKey,
+  targetMedium: TiePrimaryMedium
+): TieSubjectKey {
+  if (subject === 'FRENCH LANGUAGE') return 'FRENCH LANGUAGE';
+  const targetList = getTieSubjectsForLevel('PRIMARY', targetMedium);
+  if (targetList.some((opt) => opt.key === subject)) return subject;
+  return targetList[0]?.key || 'MATHEMATICS';
+}
+
+export function isPrimaryForm(form: TieFormKey): boolean {
+  return (
+    form === 'STANDARD THREE' ||
+    form === 'STANDARD FOUR' ||
+    form === 'STANDARD FIVE' ||
+    form === 'STANDARD SIX'
+  );
+}
 
 export function isALevelForm(form: TieFormKey): boolean {
   return form === 'FORM FIVE' || form === 'FORM SIX';
+}
+
+export function getTieLevelForForm(form: TieFormKey): TieEducationLevel {
+  if (isPrimaryForm(form)) return 'PRIMARY';
+  if (isALevelForm(form)) return 'A-LEVEL';
+  return 'O-LEVEL';
 }
 
 export type TieSyllabiDatabase = Record<
@@ -62,6 +132,14 @@ export type TieSyllabiDatabase = Record<
 >;
 
 export const TIE_SUBJECT_OPTIONS: { key: TieSubjectKey; label: string }[] = [
+  { key: 'MATHEMATICS', label: 'Mathematics — English Medium (Std III – VI)' },
+  { key: 'SCIENCE', label: 'Science — English Medium (Std III – VI)' },
+  {
+    key: 'GEOGRAPHY AND THE ENVIRONMENT',
+    label: 'Geography and the Environment — English Medium (Std III – VI)',
+  },
+  { key: 'ARTS AND SPORTS', label: 'Arts and Sports — English Medium (Std III – VI)' },
+  { key: 'FRENCH LANGUAGE', label: 'French / Français — Primary (IIIe – VIe Année)' },
   { key: 'COMPUTER SCIENCE', label: 'Computer Science (Form I – VI)' },
   { key: 'BASIC MATHEMATICS', label: 'Basic Mathematics (Form I – IV)' },
   { key: 'ADDITIONAL MATHEMATICS', label: 'Additional Mathematics (Form III – IV)' },
@@ -87,6 +165,7 @@ export const TIE_SUBJECT_OPTIONS: { key: TieSubjectKey; label: string }[] = [
   { key: 'ACCOUNTANCY', label: 'Accountancy (Form V – VI)' },
   { key: 'BOOK-KEEPING', label: 'Book-keeping (Form I – IV)' },
   { key: 'AGRICULTURE', label: 'Agriculture (Form I – VI)' },
+  { key: 'SPORT STUDIES', label: 'Sport Studies (Form I – IV)' },
 ];
 
 export function getTieFormsForLevel(
@@ -95,20 +174,36 @@ export function getTieFormsForLevel(
 ): TieFormKey[] {
   const allForms = Object.keys(ALL_SYLLABI[subject]) as TieFormKey[];
   if (level === 'ALL') return allForms;
+  if (level === 'PRIMARY') return allForms.filter((f) => isPrimaryForm(f));
   if (level === 'A-LEVEL') return allForms.filter((f) => isALevelForm(f));
-  return allForms.filter((f) => !isALevelForm(f));
+  return allForms.filter((f) => !isALevelForm(f) && !isPrimaryForm(f));
 }
 
 export function getTieSubjectsForLevel(
-  level: 'ALL' | TieEducationLevel
+  level: 'ALL' | TieEducationLevel,
+  primaryMedium?: TiePrimaryMedium
 ): { key: TieSubjectKey; label: string }[] {
   if (level === 'ALL') return TIE_SUBJECT_OPTIONS;
-  return TIE_SUBJECT_OPTIONS.filter((opt) => getTieFormsForLevel(opt.key, level).length > 0);
+  const filtered = TIE_SUBJECT_OPTIONS.filter(
+    (opt) => getTieFormsForLevel(opt.key, level).length > 0
+  );
+  if (level === 'PRIMARY' && primaryMedium) {
+    return filtered.filter((opt) =>
+      primaryMedium === 'SWAHILI'
+        ? isSwahiliPrimarySubject(opt.key)
+        : isEnglishPrimarySubject(opt.key)
+    );
+  }
+  return filtered;
 }
 
 export function isSwahiliTieSubject(subject?: string): boolean {
   const s = String(subject || '').toUpperCase().trim();
-  return s === 'KISWAHILI' || s === 'HISTORIA YA TANZANIA NA MAADILI' || s === 'ARABIC LANGUAGE';
+  return (
+    s === 'KISWAHILI' ||
+    s === 'HISTORIA YA TANZANIA NA MAADILI' ||
+    s === 'ARABIC LANGUAGE'
+  );
 }
 
 // Helper to build atomic activity objects cleanly
@@ -3639,7 +3734,300 @@ export const ALL_SYLLABI: TieSyllabiDatabase = {
         A("4.1(a)", "Using Accounting Software Packages to Analyse Financial Statements", "4.0 Use ICT to analyse financial statements", "4.1 Use computer programmes in financial analysis", "(a) Use accounting packages to analyse financial statements (profitability, liquidity, efficiency and financial leverage ratios excluding market-based ratios)", ["i. Use spreadsheets and accounting software packages in a skills lab to input financial statements and automate ratio computations.", "ii. Compute and interpret profitability, liquidity, efficiency, and financial leverage ratios (excluding market-based ratios) to evaluate business performance and advise stakeholders."], 50, "Skill lab, Problem solving", "Samples of financial statements, Accounting software", "Various financial ratios are correctly computed and interpreted")
       ]
     }
-  }
+  },
+  "SPORT STUDIES": {
+    "FORM ONE": {
+      ppw: 4,
+      orient: true,
+      book: "MoEST/TIE (2023). Sport Studies Syllabus for Ordinary Secondary Education Form I – IV & TIE Sport Studies Student's Book Form One.",
+      activities: [
+        A(
+          "1.1(a)",
+          "Concepts of Sports, Games, Play, Physical Activity & Exercise",
+          "1.0 Demonstrate mastery of the concepts, safety and ethical conduct in sports",
+          "1.1 Demonstrate an understanding of the importance of sports",
+          "(a) Explain the concepts of sports, games, play, physical activity and exercise, their importance to health and well-being, and their relationship with other disciplines",
+          [
+            "i. Analyse group scenarios showing various activities to distinguish the concepts of sports, games, play, physical activity, and exercise.",
+            "ii. Explore through jigsaw groups the importance of sports and physical exercise to physical, mental, and social health and well-being.",
+            "iii. Explain through a gallery walk the relationship between sports, games, play, physical activity, and exercise with other disciplines."
+          ],
+          16,
+          "Scenario, Jigsaw, Gallery walk",
+          "Sport documentary videos",
+          "Concepts of sports, games, play, physical activity and exercise, their importance to health and well-being, and their relationship with other disciplines are clearly explained"
+        ),
+        A(
+          "1.1(b)",
+          "Categories of Sports",
+          "1.0 Demonstrate mastery of the concepts, safety and ethical conduct in sports",
+          "1.1 Demonstrate an understanding of the importance of sports",
+          "(b) Describe the categories of sports",
+          [
+            "i. Explore through jigsaw groups the defining features of various categories of sports (individual, dual, team, combat, aquatic, indoor, and outdoor).",
+            "ii. Classify local and international sports into their respective categories and present group findings."
+          ],
+          10,
+          "Jigsaw",
+          "Sport documentary videos",
+          "The categories of sports are clearly described"
+        ),
+        A(
+          "1.1(c)",
+          "Basic Tenets of Safety in Sports & First Aid",
+          "1.0 Demonstrate mastery of the concepts, safety and ethical conduct in sports",
+          "1.1 Demonstrate an understanding of the importance of sports",
+          "(c) Describe the basic tenets of safety in sports (meaning, importance and practice)",
+          [
+            "i. Brainstorm in manageable groups the meaning, importance, and basic tenets of safety in sports and relate responses to the meaning and importance of sports.",
+            "ii. Observe demonstrations and engage in guided practice attending to an injured athlete by following required procedures for different types of sports injuries."
+          ],
+          14,
+          "Brainstorming, Demonstration, Guided practice",
+          "Video clips with safety content",
+          "Basic tenets of safety in sports (meaning, importance and practice) are clearly described"
+        ),
+        A(
+          "2.1(a)",
+          "Basic Tenets of Physical and Mental Fitness in Sports",
+          "2.0 Demonstrate mastery of the role of physical and mental fitness in sports",
+          "2.1 Demonstrate an understanding of the principles of building physical and mental fitness in sports",
+          "Describe the basic tenets of physical and mental fitness in sports (meaning, importance, attributes and components)",
+          [
+            "i. Discuss in groups the meaning, importance, attributes, and components of physical and mental fitness in sports.",
+            "ii. Identify and discuss daily conditioning activities that improve physical and mental fitness in relation to athletic performance."
+          ],
+          20,
+          "Group discussion",
+          "Pictures and videos with physical and mental fitness content",
+          "Basic tenets of physical and mental fitness in sports are clearly described"
+        ),
+        A(
+          "3.1(a)",
+          "Describing Warm-Up and Cool-Down Exercises",
+          "3.0 Play various sports",
+          "3.1 Perform physical exercises",
+          "(a) Describe warm-up and cool-down exercises",
+          [
+            "i. Explore through jigsaw groups the forms and physiological purposes of warm-up and cool-down exercises.",
+            "ii. Use snow-balling to summarise step-by-step procedures of safe warm-up and cool-down exercises."
+          ],
+          16,
+          "Jigsaw, Snow-balling",
+          "Video clips, charts, hurdles, cones and agility sticks",
+          "Warm-up and cool-down exercises are clearly described"
+        ),
+        A(
+          "3.1(b)",
+          "Carrying Out Warm-Up and Cool-Down Exercises",
+          "3.0 Play various sports",
+          "3.1 Perform physical exercises",
+          "(b) Carry out warm up and cool down exercises",
+          [
+            "i. Practise guided warm-up routines (light aerobic jogging, dynamic stretching, agility drills) in manageable groups before play.",
+            "ii. Practise guided cool-down routines (gradual deceleration, breathing control, static stretching) in manageable groups after play."
+          ],
+          24,
+          "Guided practice",
+          "Video clips, charts, hurdles, cones and agility sticks",
+          "Warm up and cool down exercises are correctly carried out"
+        ),
+        A(
+          "3.2(a)",
+          "Skills, Techniques, Safety & Rules in Football and Track Events",
+          "3.0 Play various sports",
+          "3.2 Develop skills and techniques in sports",
+          "(a) Describe different skills, techniques, safety measures and rules in selected sports (football and track events)",
+          [
+            "i. Use Think-Ink-Pair-Share to answer questions describing core skills, techniques, and safety measures in football and track events.",
+            "ii. Engage a guest speaker / sports official nearby the school to share practical experience on officiating rules in football and track events."
+          ],
+          16,
+          "Think-Ink-Pair-Share, Use a guest speaker",
+          "Sport gears, disc markers, starting blocks, hurdles, agility sticks and drill videos",
+          "Different skills, techniques and rules in selected sports (football and track events) are correctly described"
+        ),
+        A(
+          "3.2(b)",
+          "Playing Football and Track Events Observing Rules & Safety",
+          "3.0 Play various sports",
+          "3.2 Develop skills and techniques in sports",
+          "(b) Play selected sports by observing skills, techniques, rules and safety principles (football and track events)",
+          [
+            "i. Participate in manageable-group small sided football games observing passing, dribbling, ball control, shooting, rules, and safety principles.",
+            "ii. Practise and perform track events (crouch starts, sprinting, relays, hurdles, pacing) observing techniques, lane rules, and safety principles."
+          ],
+          24,
+          "Small sided games",
+          "Sport gears, disc markers, starting blocks, hurdles, agility sticks and drill videos",
+          "Selected sports (football and track events) are played accordingly"
+        )
+      ]
+    },
+    "FORM TWO": {
+      ppw: 4,
+      orient: false,
+      book: "MoEST/TIE (2023). Sport Studies Syllabus for Ordinary Secondary Education Form I – IV & TIE Sport Studies Student's Book Form Two.",
+      activities: [
+        A(
+          "1.1(a)",
+          "Skills, Techniques, Safety & Rules in Netball, Field Events & Optional Sports",
+          "1.0 Play various sports",
+          "1.1 Develop skills and techniques in sports",
+          "(a) Describe different skills, techniques, safety measures and rules in selected sports (netball and field events; optional swimming or gymnastics)",
+          [
+            "i. Explore through jigsaw groups the skills, techniques, safety measures, and playing rules of netball (passing, footwork, pivoting, court positions, shooting).",
+            "ii. Explore through jigsaw groups the skills, techniques, safety measures, and rules of field events (long jump, high jump, triple jump, shot put, discus, javelin).",
+            "iii. Engage a guest speaker / resourceful sports official to share experience on rules, safety, and techniques in netball, field events, and optional swimming or gymnastics."
+          ],
+          52,
+          "Jigsaw, Use a guest speaker",
+          "Drill video clips, photographs, cones, balls, swimming gears, rackets, disc markers, starting blocks, hurdles and agility sticks",
+          "Different skills, techniques and rules in selected sports (netball and field events; optional swimming or gymnastics) are well described"
+        ),
+        A(
+          "1.1(b)",
+          "Playing Netball, Field Events & Optional Swimming or Gymnastics",
+          "1.0 Play various sports",
+          "1.1 Develop skills and techniques in sports",
+          "(b) Play selected sports by observing skills, techniques, rules and safety principles (netball and field events; optional swimming or gymnastics)",
+          [
+            "i. Practise and play netball in manageable groups observing passing, footwork, marking, shooting, court rules, and safety principles.",
+            "ii. Practise and perform field events (jumps and throws) in manageable groups observing approach, execution, landing/release techniques, and sector safety rules.",
+            "iii. Practise optional swimming (water safety, basic strokes) or gymnastics (rolls, balances, vaults) in manageable groups observing skills, rules, and safety principles."
+          ],
+          88,
+          "Guided practice",
+          "Balls, whistle, cones, jerseys and charts",
+          "Selected sports (netball and field events; optional swimming or gymnastics) are well played"
+        )
+      ]
+    },
+    "FORM THREE": {
+      ppw: 4,
+      orient: false,
+      book: "MoEST/TIE (2023). Sport Studies Syllabus for Ordinary Secondary Education Form I – IV & TIE Sport Studies Student's Book Form Three.",
+      activities: [
+        A(
+          "1.1(a)",
+          "Basic Norms and Values in Sports in the Tanzanian Context",
+          "1.0 Demonstrate mastery of the concepts, safety and ethical conduct in sports",
+          "1.1 Demonstrate an understanding of ethical conduct in sports",
+          "Describe the basic norms and values in sports in the Tanzanian context",
+          [
+            "i. Analyse group scenarios illustrating basic ethical norms and values in sports (respect, teamwork, discipline, honesty, fair play, inclusivity) in the Tanzanian context.",
+            "ii. Discuss and present how upholding Tanzanian cultural and sports values strengthens unity, sportsmanship, and positive conduct."
+          ],
+          16,
+          "Scenario",
+          "Safety pictures and charts, sports documentary videos",
+          "Basic norms and values in sports in Tanzanian context are clearly described"
+        ),
+        A(
+          "2.1(a)",
+          "Skills, Techniques, Safety & Rules in Basketball, Table Tennis & Optional Sports",
+          "2.0 Play various sports",
+          "2.1 Develop skills and techniques in sports",
+          "(a) Describe different skills, techniques, safety measures and rules in selected sports (basketball and table tennis; optional tennis or badminton)",
+          [
+            "i. Brainstorm on the skills, techniques, court/table dimensions, safety measures, and playing rules of basketball and table tennis (and optional tennis or badminton).",
+            "ii. Engage a guest speaker / resourceful person nearby the school to share officiating experience on rules, fouls, violations, and safety in the selected sports."
+          ],
+          40,
+          "Brainstorming, Use a guest speaker",
+          "Drill videos, balls, cones, whistles, disc markers, agility sticks and nets",
+          "Different skills, techniques and rules in selected sports (basketball and table tennis; optional tennis or badminton) are clearly described"
+        ),
+        A(
+          "2.1(b)",
+          "Playing Basketball, Table Tennis & Optional Tennis or Badminton",
+          "2.0 Play various sports",
+          "2.1 Develop skills and techniques in sports",
+          "(b) Play selected sports by observing skills, techniques, rules and safety principles (basketball and table tennis; optional tennis or badminton)",
+          [
+            "i. Practise and play small sided basketball games in manageable groups observing dribbling, passing, shooting, rebounding, rules, and safety principles.",
+            "ii. Practise and play table tennis (grip, service, forehand/backhand strokes, rally rules) and optional tennis or badminton observing skills, rules, and safety principles."
+          ],
+          64,
+          "Small sided games",
+          "Drill videos, balls, cones, whistles, disc markers, agility sticks and nets",
+          "Selected sports (basketball and table tennis; optional tennis or badminton) are appropriately played"
+        ),
+        A(
+          "3.1(a)",
+          "Common Risk Behaviours, Effects & Mitigation in Sports (Doping & Substance Abuse)",
+          "3.0 Demonstrate mastery of the fundamentals of health and safety in sports",
+          "3.1 Demonstrate an understanding of risky behaviour in sports",
+          "Describe common risk behaviours and their effects and mitigation in sports (example; doping and substance abuse)",
+          [
+            "i. Debate on common risky behaviours in sports (doping, performance-enhancing drugs, alcohol, and substance abuse), their health/career effects, and mitigation strategies.",
+            "ii. Complete self-reflection exercises answering guided questions on avoiding risky behaviours and applying anti-doping mitigation strategies in sports."
+          ],
+          20,
+          "Debate, Self-reflection",
+          "Sports documentary videos or pictures with contents of risk behaviours",
+          "Common risk behaviours, effects and mitigation strategies in sports (doping, substance abuse) are clearly described"
+        )
+      ]
+    },
+    "FORM FOUR": {
+      ppw: 4,
+      orient: false,
+      book: "MoEST/TIE (2023). Sport Studies Syllabus for Ordinary Secondary Education Form I – IV & TIE Sport Studies Student's Book Form Four.",
+      activities: [
+        A(
+          "1.1(a)",
+          "Skills, Techniques, Safety & Rules in Volleyball, Handball & Optional Sports",
+          "1.0 Play various sports",
+          "1.1 Develop skills and techniques in sports",
+          "(a) Describe different skills, techniques, safety measures and rules in selected sports (volleyball and handball; optional cricket or hockey)",
+          [
+            "i. Explore through jigsaw groups the different skills, techniques, court/field markings, and safety measures of volleyball and handball (and optional cricket or hockey).",
+            "ii. Conduct a skill lab in manageable groups to discuss officiating rules, rotations, fouls, scoring, and safety regulations in the selected sports."
+          ],
+          40,
+          "Jigsaw, Skill lab",
+          "Balls, nets, cones, disc markers and video clips with contents of sports skills and techniques",
+          "Different skills, techniques and rules in selected sports (volleyball and handball; optional cricket or hockey) are clearly described"
+        ),
+        A(
+          "1.1(b)",
+          "Playing Volleyball, Handball & Optional Cricket or Hockey",
+          "1.0 Play various sports",
+          "1.1 Develop skills and techniques in sports",
+          "(b) Play selected sports by observing skills, techniques, rules and safety principles (volleyball and handball; optional cricket or hockey)",
+          [
+            "i. Practise and play volleyball in manageable groups through direct instruction observing serving, digging, setting, spiking, blocking, rotation rules, and safety principles.",
+            "ii. Practise and play handball (passing, dribbling, shooting, goalkeeping, court rules) and optional cricket or hockey observing skills, rules, and safety principles."
+          ],
+          64,
+          "Direct instruction",
+          "Balls, nets, cones, disc markers and video clips with contents of sports skills and techniques",
+          "Selected sports (volleyball and handball; optional cricket or hockey) are well played"
+        ),
+        A(
+          "2.1(a)",
+          "Relationship Between Nutrition, Body Composition & Sports Performance",
+          "2.0 Demonstrate mastery of the fundamentals of health and safety in sports",
+          "2.1 Demonstrate an understanding of the relationship between nutrition and health in sports",
+          "Relate nutrition, body composition and performance in different sports",
+          [
+            "i. Analyse case studies of athletes across different disciplines to relate balanced nutrition, hydration, energy balance, and body composition to sports performance.",
+            "ii. Summarise through snow-balling the relationship between nutrition, body composition, recovery, and athletic performance in different sports."
+          ],
+          36,
+          "Case study, Snow-balling",
+          "Nutrition checklist and video clips on nutrition, body composition and performance",
+          "Nutrition, body composition and performance in different sports are correctly related"
+        )
+      ]
+    }
+  },
+  MATHEMATICS: PRIMARY_MATHEMATICS_SYLLABI,
+  SCIENCE: PRIMARY_SCIENCE_SYLLABI,
+  'GEOGRAPHY AND THE ENVIRONMENT': PRIMARY_GEOGRAPHY_ENVIRONMENT_SYLLABI,
+  'ARTS AND SPORTS': PRIMARY_ARTS_SPORTS_SYLLABI,
+  'FRENCH LANGUAGE': PRIMARY_FRENCH_SYLLABI,
 };
 
 export function mapElimikaContextToTie(
@@ -3647,9 +4035,39 @@ export function mapElimikaContextToTie(
   subject?: string
 ): { subject: TieSubjectKey; form: TieFormKey } {
   const s = (subject || '').toUpperCase().trim();
-  let mappedSubj: TieSubjectKey = 'COMPUTER SCIENCE';
+  const c = (cls || '').toUpperCase().trim();
+  const isPrimaryClass =
+    c.includes('STD') || c.includes('STANDARD') || c.includes('PRIMARY') || c.includes('DARASA');
 
-  if ((s.includes('ADVANCED') && s.includes('MATH')) || s === 'ADV MATH' || s === 'ADV. MATH') {
+  let mappedSubj: TieSubjectKey = isPrimaryClass ? 'MATHEMATICS' : 'COMPUTER SCIENCE';
+
+  if (
+    s.includes('FRENCH') ||
+    s.includes('FRANÇAIS') ||
+    s.includes('FRANCAIS') ||
+    s.includes('KIFARANSA')
+  ) {
+    mappedSubj = 'FRENCH LANGUAGE';
+  } else if (
+    (isPrimaryClass && (s.includes('GEO') || s.includes('ENVIRONMENT'))) ||
+    s === 'GEOGRAPHY AND THE ENVIRONMENT'
+  ) {
+    mappedSubj = 'GEOGRAPHY AND THE ENVIRONMENT';
+  } else if (
+    (isPrimaryClass &&
+      (s.includes('ART') || s.includes('SPORT') || s.includes('SANAA') || s.includes('MICHEZO'))) ||
+    s === 'ARTS AND SPORTS'
+  ) {
+    mappedSubj = 'ARTS AND SPORTS';
+  } else if ((isPrimaryClass && s.includes('SCI')) || s === 'SCIENCE' || s === 'PRIMARY SCIENCE') {
+    mappedSubj = 'SCIENCE';
+  } else if (
+    (isPrimaryClass && s.includes('MATH')) ||
+    s === 'MATHEMATICS' ||
+    s === 'PRIMARY MATHEMATICS'
+  ) {
+    mappedSubj = 'MATHEMATICS';
+  } else if ((s.includes('ADVANCED') && s.includes('MATH')) || s === 'ADV MATH' || s === 'ADV. MATH') {
     mappedSubj = 'ADVANCED MATHEMATICS';
   } else if ((s.includes('APPLIED') && s.includes('MATH')) || s === 'BAM') {
     mappedSubj = 'BASIC APPLIED MATHEMATICS';
@@ -3695,18 +4113,31 @@ export function mapElimikaContextToTie(
     mappedSubj = 'BOOK-KEEPING';
   } else if (s.includes('AGRIC')) {
     mappedSubj = 'AGRICULTURE';
+  } else if (s.includes('SPORT') || s.includes('PHYSICAL EDUCATION') || s === 'PE' || s.includes('MICHEZO')) {
+    mappedSubj = 'SPORT STUDIES';
   } else if (s.includes('COMPUTER') || s.includes('ICS') || s.includes('ICT')) {
     mappedSubj = 'COMPUTER SCIENCE';
   }
 
-  const c = (cls || '').toUpperCase().trim();
   let mappedForm: TieFormKey = 'FORM ONE';
-  if (c.includes('6') || c.includes('SIX') || c.includes('SITA') || /\bVI\b/.test(c)) mappedForm = 'FORM SIX';
-  else if (c.includes('5') || c.includes('FIVE') || c.includes('TANO') || /\bV\b/.test(c)) mappedForm = 'FORM FIVE';
-  else if (c.includes('4') || c.includes('FOUR') || c.includes('NNE') || /\bIV\b/.test(c)) mappedForm = 'FORM FOUR';
-  else if (c.includes('3') || c.includes('THREE') || c.includes('TATU') || /\bIII\b/.test(c)) mappedForm = 'FORM THREE';
-  else if (c.includes('2') || c.includes('TWO') || c.includes('PILI') || /\bII\b/.test(c)) mappedForm = 'FORM TWO';
-  else mappedForm = 'FORM ONE';
+  if (isPrimaryClass || isPrimarySubject(mappedSubj)) {
+    if (c.includes('6') || c.includes('SIX') || c.includes('SITA') || /\bVI\b/.test(c)) {
+      mappedForm = 'STANDARD SIX';
+    } else if (c.includes('5') || c.includes('FIVE') || c.includes('TANO') || /\bV\b/.test(c)) {
+      mappedForm = 'STANDARD FIVE';
+    } else if (c.includes('4') || c.includes('FOUR') || c.includes('NNE') || /\bIV\b/.test(c)) {
+      mappedForm = 'STANDARD FOUR';
+    } else {
+      mappedForm = 'STANDARD THREE';
+    }
+  } else {
+    if (c.includes('6') || c.includes('SIX') || c.includes('SITA') || /\bVI\b/.test(c)) mappedForm = 'FORM SIX';
+    else if (c.includes('5') || c.includes('FIVE') || c.includes('TANO') || /\bV\b/.test(c)) mappedForm = 'FORM FIVE';
+    else if (c.includes('4') || c.includes('FOUR') || c.includes('NNE') || /\bIV\b/.test(c)) mappedForm = 'FORM FOUR';
+    else if (c.includes('3') || c.includes('THREE') || c.includes('TATU') || /\bIII\b/.test(c)) mappedForm = 'FORM THREE';
+    else if (c.includes('2') || c.includes('TWO') || c.includes('PILI') || /\bII\b/.test(c)) mappedForm = 'FORM TWO';
+    else mappedForm = 'FORM ONE';
+  }
 
   const availableForms = Object.keys(ALL_SYLLABI[mappedSubj]) as TieFormKey[];
   if (!availableForms.includes(mappedForm)) {

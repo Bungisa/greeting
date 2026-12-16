@@ -1,0 +1,1652 @@
+import type { TieAtomicActivity, TieFormKey, TieFormSyllabus } from './tieSchemeSyllabi2027';
+
+function A(
+  code: string,
+  title: string,
+  mainComp: string,
+  specComp: string,
+  mainAct: string,
+  specActs: string[],
+  periods: number,
+  methods: string,
+  resources: string,
+  assessment: string
+): TieAtomicActivity {
+  return { code, title, mainComp, specComp, mainAct, specActs, periods, methods, resources, assessment };
+}
+
+const BOOK_HISABATI =
+  'Wizara ya Elimu, Sayansi na Teknolojia (2023). Muhtasari wa Somo la Hisabati Elimu ya Msingi Darasa la III - VI. Taasisi ya Elimu Tanzania.';
+
+const BOOK_SAYANSI =
+  'Wizara ya Elimu, Sayansi na Teknolojia (2023). Muhtasari wa Somo la Sayansi Elimu ya Msingi Darasa la III - VI. Taasisi ya Elimu Tanzania.';
+
+export const PRIMARY_HISABATI_SYLLABI: Partial<Record<TieFormKey, TieFormSyllabus>> = {
+  'STANDARD THREE': {
+    ppw: 6,
+    orient: false,
+    book: BOOK_HISABATI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Thamani ya tarakimu katika namba nzima',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa dhana ya namba',
+        'Kubaini thamani ya tarakimu katika namba nzima zenye tarakimu zaidi ya moja',
+        [
+          'i. Kutambua nafasi za thamani ya tarakimu (mamoja, makumi, mamia, maelfu)',
+          'ii. Kuunda namba nzima zenye tarakimu zaidi ya moja kwa kutumia kadi za tarakimu na abakasi',
+          'iii. Kuandika thamani ya kila tarakimu na kufafanua namba kwa njia ya ufafanuzi',
+        ],
+        14,
+        'Mfano wa nyenzo, Maswali na majadiliano',
+        'Kadi za tarakimu 1 hadi 9 na 0, abakasi, sinia la namba, chati ya thamani ya tarakimu na programu za mtandaoni',
+        'Thamani ya tarakimu katika namba nzima zenye tarakimu zaidi ya moja zimebainishwa kwa usahihi'
+      ),
+      A(
+        '1.1(b)',
+        'Kusoma na kuandika namba nzima',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa dhana ya namba',
+        'Kusoma na kuandika namba nzima zenye tarakimu zaidi ya moja',
+        [
+          'i. Kusoma namba nzima zenye tarakimu zaidi ya moja kwa sauti na kwa usahihi',
+          'ii. Kuandika namba nzima kwa tarakimu kutokana na maneno',
+          'iii. Kuandika namba nzima kwa maneno kutokana na tarakimu',
+        ],
+        14,
+        'Majadiliano ya vikundi',
+        'Kadi za tarakimu 1 hadi 9 na 0, abakasi, sinia la namba na orodha hakiki',
+        'Namba nzima zenye tarakimu zaidi ya moja zimesomwa na kuandikwa kwa ufasaha'
+      ),
+      A(
+        '1.1(c)',
+        'Kulinganisha namba nzima (=, < na >)',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa dhana ya namba',
+        'Kulinganisha namba nzima kwa kutumia alama =, < na >',
+        [
+          'i. Kutambua maana na matumizi ya alama za kulinganisha (=, < na >)',
+          'ii. Kulinganisha namba nzima kwa kutumia vitu halisi na kadi za namba',
+          'iii. Kupanga namba nzima kwa mfuatano kutoka ndogo kwenda kubwa na kinyume chake',
+        ],
+        12,
+        'Mfano wa vitu halisi',
+        'Kadi za namba nzima, kadi za manila, abakasi, sinia la namba na orodha hakiki',
+        'Namba nzima zimelinganishwa kwa usahihi'
+      ),
+      A(
+        '1.1(d)',
+        'Mfuatano katika namba nzima',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa dhana ya namba',
+        'Kubaini mfuatano katika namba nzima',
+        [
+          'i. Kutambua kanuni ya mpangilio katika mfuatano wa namba nzima',
+          'ii. Kukamilisha namba zinazokosekana katika mfuatano unaoongezeka na unaopungua',
+          'iii. Kuunda mfuatano wa namba nzima kutokana na mifano ya maisha halisi',
+        ],
+        12,
+        'Majadiliano ya vikundi',
+        'Kadi za namba, abakasi, sinia la namba, orodha hakiki na programu za mtandaoni',
+        'Mfuatano wa namba nzima umebainishwa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Kujumlisha na kutoa namba nzima',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa matendo ya namba',
+        'Kujumlisha na kutoa namba nzima',
+        [
+          'i. Kujumlisha namba nzima bila kubaki na kwa kubaki kwa kutumia abakasi na sinia la namba',
+          'ii. Kutoa namba nzima bila kukopa na kwa kukopa kwa usahihi',
+          'iii. Kutatua mafumbo ya maneno yanayohusu kujumlisha na kutoa namba nzima',
+        ],
+        30,
+        'Majadiliano ya vikundi',
+        'Vihesabio, abakasi, sinia la namba na programu za mtandaoni',
+        'Matendo ya kujumlisha na kutoa namba nzima yamefanyika kwa usahihi'
+      ),
+      A(
+        '1.3(a)',
+        'Vipimo vya urefu, uzani na ujazo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa vipimo',
+        'Kubaini vipimo vya urefu, uzani na ujazo',
+        [
+          'i. Kupima urefu wa vitu mbalimbali na kutaja vijenzi vya vipimo vya urefu',
+          'ii. Kupima uzani wa vitu mbalimbali na kutambua vijenzi vya vipimo vya uzani',
+          'iii. Kupima ujazo wa vimiminika kwa vyombo vya vipimo na kutambua vijenzi vya ujazo',
+        ],
+        22,
+        'Mazoezi ya vitendo',
+        'Chati ya vipimo, rula, futikamba, mzani, chupa, bika, silinda kipimo, kamba, jagi, kikombe na ndoo',
+        'Vipimo vya urefu, uzani na ujazo vimebainishwa kwa usahihi'
+      ),
+      A(
+        '1.4(a)',
+        'Dhana ya maumbo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa stadi za maumbo',
+        'Kufafanua dhana ya maumbo',
+        [
+          'i. Kutambua maumbo bapa na ya ukumbi katika mazingira halisi',
+          'ii. Kueleza sifa za msingi za maumbo mbalimbali',
+          'iii. Kutengeneza na kuchora maumbo mbalimbali kwa kazi za mikono',
+        ],
+        10,
+        'Majadiliano ya vikundi, Kazi za mikono',
+        'Maumbo mbalimbali (halisi na picha), kadi za maumbo, vitambaa vya maumbo na programu za mtandaoni',
+        'Dhana ya maumbo imefafanuliwa kwa usahihi'
+      ),
+      A(
+        '1.4(b)',
+        'Nukta, mstari, kipande cha mstari na mwale',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa stadi za maumbo',
+        'Kueleza dhana ya nukta, mstari, kipande cha mstari na mwale',
+        [
+          'i. Kutofautisha nukta, mstari, kipande cha mstari na mwale kwa mifano ya vitu halisi',
+          'ii. Kuchora na kutaja nukta, mstari, kipande cha mstari na mwale kwa kutumia rula',
+          'iii. Kubaini vipande vya mistari na miale katika michoro na mazingira',
+        ],
+        10,
+        'Mfano wa vitu halisi',
+        'Michoro mbalimbali ya maumbo, picha, vitu halisi, mkebe, rula, kadi za manila na kalamu rashasha',
+        'Dhana ya nukta, mstari, kipande cha mstari na mwale imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.4(c)',
+        'Kuunda maumbo bapa',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa stadi za maumbo',
+        'Kuunda maumbo bapa kwa kutumia nukta, mstari na kipande cha mstari',
+        [
+          'i. Kuunganisha nukta na vipande vya mistari kuunda pembetatu, mraba na mstatili',
+          'ii. Kutaja idadi ya pande na pembe za maumbo bapa yaliyoundwa',
+          'iii. Kuchora maumbo bapa sahihi kwenye kadi za manila kwa kutumia mkebe na rula',
+        ],
+        10,
+        'Michoro ya vitu',
+        'Maumbo mbalimbali (halisi na picha), vitu halisi, mkebe, rula, kadi za manila, kalamu rashasha na boksi',
+        'Maumbo bapa yameundwa kwa kutumia nukta, mstari na kipande cha mstari kwa usahihi'
+      ),
+      A(
+        '1.5(a)',
+        'Dhana ya sehemu kwa mgawanyo wa vitu',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.5 Kuonesha uelewa wa stadi za awali za namba',
+        'Kutumia mgawanyo wa vitu kueleza dhana ya sehemu',
+        [
+          'i. Kugawa vitu halisi na michoro katika vipande vilivyo sawa kueleza sehemu',
+          'ii. Kutambua kiasi na asili katika kuandika sehemu sahili',
+          'iii. Kusoma na kuandika sehemu zinazowakilishwa na michoro iliyopakwa kivuli',
+        ],
+        13,
+        'Michoro ya vitu, Mazoezi ya vitendo',
+        'Vitu halisi, kadi za manila na programu za mtandaoni zinazohusiana na kueleza dhana ya sehemu',
+        'Dhana ya sehemu imeelezwa kwa ufasaha kwa kutumia mgawanyo wa vitu'
+      ),
+      A(
+        '1.5(b)',
+        'Kujumlisha na kutoa sehemu zenye asili moja',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.5 Kuonesha uelewa wa stadi za awali za namba',
+        'Kujumlisha na kutoa sehemu zenye asili moja',
+        [
+          'i. Kujumlisha sehemu zenye asili moja kwa kutumia michoro na kanuni',
+          'ii. Kutoa sehemu zenye asili moja kwa usahihi',
+          'iii. Kutatua mafumbo rahisi ya kujumlisha na kutoa sehemu zenye asili moja',
+        ],
+        13,
+        'Majadiliano ya vikundi',
+        'Vitu halisi, kadi za manila na programu za mtandaoni zinazohusu kujumlisha na kutoa sehemu zenye asili moja',
+        'Matendo ya kujumlisha na kutoa sehemu zenye asili moja yamefanyika kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Vipimo vya muda',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za muda',
+        'Kueleza vipimo vya muda',
+        [
+          'i. Kutaja vipimo vya muda (sekunde, dakika, saa, siku, wiki, mwezi na mwaka)',
+          'ii. Kuhusisha vipimo vya muda na shughuli za kila siku',
+          'iii. Kutumia saa na kalenda kuonesha vipimo vya muda',
+        ],
+        9,
+        'Majadiliano ya vikundi',
+        'Kalenda, saa, chati ya vipimo vya muda na programu za mtandaoni',
+        'Vipimo vya muda vimeelezwa kwa ufasaha'
+      ),
+      A(
+        '2.1(b)',
+        'Kusoma muda katika mtindo wa saa 12',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za muda',
+        'Kusoma muda katika mtindo wa saa 12',
+        [
+          'i. Kutambua mishale ya saa na dakika kwenye uso wa saa',
+          'ii. Kusoma na kuandika muda kamili, nusu na robo saa katika mtindo wa saa 12',
+          'iii. Kueleza nyakati za asubuhi, mchana, jioni na usiku katika mtindo wa saa 12',
+        ],
+        9,
+        'Mfano wa vitu halisi, Michezo ya ujifunzaji',
+        'Saa, mifano ya saa, chati ya vipimo vya muda na programu za mtandaoni',
+        'Muda katika mtindo wa saa 12 umesomwa kwa usahihi'
+      ),
+      A(
+        '2.1(c)',
+        'Kusoma muda katika mtindo wa saa 24',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za muda',
+        'Kusoma muda katika mtindo wa saa 24',
+        [
+          'i. Kutambua mpangilio wa saa katika mtindo wa saa 24',
+          'ii. Kusoma na kuandika muda katika mtindo wa saa 24 kwa kutumia saa za kidigiti',
+          'iii. Kulinganisha muda wa mtindo wa saa 12 na mtindo wa saa 24',
+        ],
+        9,
+        'Mfano wa vitu halisi',
+        'Saa za mtindo wa saa 24, mifano ya saa na programu za mtandaoni',
+        'Muda katika mtindo wa saa 24 umesomwa kwa usahihi'
+      ),
+      A(
+        '2.1(d)',
+        'Uhusiano wa saa, siku, wiki, miezi na mwaka',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za muda',
+        'Kutambua idadi ya saa katika siku, siku katika wiki, wiki katika mwezi na miezi katika mwaka',
+        [
+          'i. Kutambua idadi ya saa katika siku moja na siku katika wiki moja',
+          'ii. Kutumia kalenda kubaini idadi ya wiki katika mwezi na siku za kila mwezi',
+          'iii. Kutaja idadi ya miezi na siku katika mwaka wa kawaida na mwaka mrefu',
+        ],
+        9,
+        'Mfano wa vitu halisi',
+        'Kalenda, saa na chati zinazoonesha idadi ya saa katika siku, siku katika wiki, wiki katika mwezi na miezi katika mwaka',
+        'Idadi ya saa katika siku, siku katika wiki, wiki katika mwezi na miezi katika mwaka imetambuliwa kwa usahihi'
+      ),
+      A(
+        '2.2(a)',
+        'Fedha ya Tanzania katika shilingi na senti',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.2 Kuonesha uelewa wa hesabu za fedha',
+        'Kubaini fedha ya Tanzania katika shilingi na senti',
+        [
+          'i. Kutambua sarafu na noti mbalimbali za fedha ya Tanzania',
+          'ii. Kueleza thamani ya sarafu na noti pamoja na alama za utambuzi',
+          'iii. Kubadili thamani kati ya shilingi na senti katika mifano halisi',
+        ],
+        19,
+        'Mfano wa vitu halisi',
+        'Fedha halisi (sarafu na noti), picha za noti na sarafu, mfano wa noti zilizoundwa kwa karatasi na chati ya vipimo vya fedha',
+        'Fedha ya Tanzania katika shilingi na senti imebainishwa kwa usahihi'
+      ),
+      A(
+        '2.2(b)',
+        'Kujumlisha na kutoa fedha',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.2 Kuonesha uelewa wa hesabu za fedha',
+        'Kujumlisha na kutoa fedha',
+        [
+          'i. Kujumlisha kiasi cha fedha za Kitanzania katika shilingi na senti',
+          'ii. Kutoa kiasi cha fedha na kutafuta chenji katika miamala rahisi',
+          'iii. Kutatua mafumbo ya maneno yanayohusu kujumlisha na kutoa fedha',
+        ],
+        19,
+        'Majadiliano na mifano halisi, Michezo ya ujifunzaji',
+        'Fedha halisi (sarafu na noti), mifano ya fedha za Kitanzania, kadi zenye thamani tofauti ya sarafu na chati ya vipimo vya fedha',
+        'Matendo ya kujumlisha na kutoa fedha katika shilingi na senti yamefanyika kwa usahihi'
+      ),
+    ],
+  },
+  'STANDARD FOUR': {
+    ppw: 6,
+    orient: false,
+    book: BOOK_HISABATI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Namba za kirumi hadi M',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa dhana ya namba',
+        'Kutambua namba za kirumi (hadi M)',
+        [
+          'i. Kutambua alama za msingi za namba za kirumi (I, V, X, L, C, D, M)',
+          'ii. Kusoma na kuandika namba za kirumi hadi M na kuzibadili kuwa namba za kawaida',
+          'iii. Kubaini matumizi ya namba za kirumi kwenye saa, vitabu na kalenda',
+        ],
+        12,
+        'Mifano ya vitu halisi',
+        'Kadi za namba, chati ya namba za kirumi hadi M na saa yenye namba za kirumi',
+        'Namba za kirumi zimetambuliwa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Kuzidisha na kugawanya namba nzima',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa matendo ya namba',
+        'Kuzidisha na kugawanya namba nzima',
+        [
+          'i. Kuzidisha namba nzima zenye tarakimu zaidi ya moja kwa usahihi',
+          'ii. Kugawanya namba nzima bila baki na zenye baki',
+          'iii. Kutatua mafumbo halisia yanayohusu kuzidisha na kugawanya namba nzima',
+        ],
+        26,
+        'Programu za mtandaoni, Mafumbo halisia',
+        'Chati ya namba ya kuzidisha, sinia la namba, programu za mtandaoni, kikokotoo na abakasi',
+        'Matendo ya kuzidisha na kugawanya namba nzima yamefanyika kwa usahihi'
+      ),
+      A(
+        '1.3(a)',
+        'Kubadili vipimo vya urefu, uzani na ujazo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa vipimo',
+        'Kubadili vipimo vya urefu, uzani na ujazo katika vijenzi vyake (milimita hadi kilomita, miligramu hadi tani na mililita hadi lita)',
+        [
+          'i. Kubadili vipimo vya urefu kati ya milimita, sentimita, mita na kilomita',
+          'ii. Kubadili vipimo vya uzani kati ya miligramu, gramu, kilogramu na tani',
+          'iii. Kubadili vipimo vya ujazo kati ya mililita na lita kwa mifano halisi',
+        ],
+        20,
+        'Mifano ya vitu halisi, Majadiliano ya vikundi',
+        'Chati ya vipimo, rula, futikamba, mzani, chupa, bika, silinda kipimo, mkebe na programu za mtandaoni',
+        'Vipimo vya urefu, uzani na ujazo vimebadilishwa kwa ufasaha'
+      ),
+      A(
+        '1.3(b)',
+        'Kujumlisha na kutoa vipimo vya urefu, uzani na ujazo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa vipimo',
+        'Kujumlisha na kutoa vipimo vya urefu, uzani na ujazo',
+        [
+          'i. Kujumlisha vipimo vya urefu, uzani na ujazo vyenye vijenzi sawa na tofauti',
+          'ii. Kutoa vipimo vya urefu, uzani na ujazo kwa usahihi',
+          'iii. Kutatua mafumbo ya kila siku yanayohusu kujumlisha na kutoa vipimo',
+        ],
+        18,
+        'Mifano ya vitu halisi',
+        'Chati ya vipimo, rula, futikamba, mzani, chupa, bika, silinda kipimo, kamba na mkebe',
+        'Kujumlisha na kutoa vipimo vya urefu, uzani na ujazo kumefanyika kwa usahihi'
+      ),
+      A(
+        '1.4(a)',
+        'Mzingo na maeneo ya maumbo bapa',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa stadi za awali za maumbo',
+        'Kutafuta mzingo na maeneo ya maumbo bapa (mstatili, mraba na pembetatu)',
+        [
+          'i. Kupima pande na kutafuta mzingo wa mstatili, mraba na pembetatu',
+          'ii. Kukokotoa eneo la mstatili, mraba na pembetatu kwa kutumia kanuni sahihi',
+          'iii. Kutatua mafumbo ya mzingo na maeneo ya maumbo bapa katika mazingira halisi',
+        ],
+        32,
+        'Mifano ya vitu halisi',
+        'Maumbo mbalimbali halisi kama ubao na meza, kadi za manila, picha na programu za mtandaoni',
+        'Mzingo na maeneo ya maumbo bapa yametafutwa kwa usahihi'
+      ),
+      A(
+        '1.5(a)',
+        'Kulinganisha sehemu (=, < na >)',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.5 Kuonesha uelewa wa stadi za awali za namba',
+        'Kulinganisha sehemu kwa kutumia alama =, < na >',
+        [
+          'i. Kulinganisha sehemu zenye asili sawa na zenye kiasi sawa',
+          'ii. Kulinganisha sehemu zenye asili tofauti kwa kutumia alama =, < na >',
+          'iii. Kupanga sehemu kwa mfuatano kutoka ndogo kwenda kubwa na kinyume chake',
+        ],
+        16,
+        'Maswali na majadiliano',
+        'Vitu halisi, vitu vyenye rangi mbalimbali, chati za alama =, < na > na programu za mtandaoni',
+        'Ulinganifu wa sehemu kwa kutumia alama =, < na > umefanyika kwa usahihi'
+      ),
+      A(
+        '1.5(b)',
+        'Kuzidisha na kugawanya sehemu',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.5 Kuonesha uelewa wa stadi za awali za namba',
+        'Kuzidisha na kugawanya sehemu',
+        [
+          'i. Kuzidisha sehemu kwa namba nzima na sehemu kwa sehemu',
+          'ii. Kugawanya sehemu kwa namba nzima na sehemu kwa sehemu',
+          'iii. Kurahisisha majibu na kutatua mafumbo ya kuzidisha na kugawanya sehemu',
+        ],
+        18,
+        'Maswali na majadiliano',
+        'Vitu halisi kama matunda na pipi, karatasi za michoro ya vitu, kadi za namba za sehemu na programu za mtandaoni',
+        'Matendo ya kuzidisha na kugawanya sehemu yamefanyika kwa usahihi'
+      ),
+      A(
+        '1.5(c)',
+        'Dhana ya desimali',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.5 Kuonesha uelewa wa stadi za awali za namba',
+        'Kueleza dhana ya desimali',
+        [
+          'i. Kueleza maana ya namba ya desimali na thamani ya nafasi baada ya nukta ya desimali',
+          'ii. Kusoma na kuandika namba za desimali hadi nafasi mbili za desimali',
+          'iii. Kuhusisha sehemu za sehemu kumi na mia na namba za desimali',
+        ],
+        16,
+        'Maswali na majadiliano',
+        'Chati za namba za desimali, vitu halisi na programu za mtandaoni',
+        'Dhana ya desimali imeelezwa kwa ufasaha'
+      ),
+      A(
+        '1.5(d)',
+        'Kujumlisha na kutoa desimali',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.5 Kuonesha uelewa wa stadi za awali za namba',
+        'Kujumlisha na kutoa desimali',
+        [
+          'i. Kupanga namba za desimali kwa kuzingatia nafasi ya nukta ya desimali',
+          'ii. Kujumlisha na kutoa namba za desimali kwa usahihi',
+          'iii. Kutatua mafumbo ya maisha ya kila siku yanayohusu kujumlisha na kutoa desimali',
+        ],
+        16,
+        'Maswali na majadiliano',
+        'Chati ya namba za desimali, vitu halisi na programu za mtandaoni',
+        'Matendo ya kujumlisha na kutoa desimali yamefanyika kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Kubadili vipimo vya muda (sekunde hadi saa)',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za muda',
+        'Kubadili vipimo vya muda katika vijenzi vyake (sekunde hadi saa)',
+        [
+          'i. Kubadili sekunde kuwa dakika na dakika kuwa sekunde',
+          'ii. Kubadili dakika kuwa saa na saa kuwa dakika',
+          'iii. Kubadili sekunde hadi saa na kutatua maswali ya mabadiliko ya muda',
+        ],
+        17,
+        'Mifano ya vitu halisi',
+        'Saa, mfano wa saa, chati ya vipimo vya muda katika vijenzi vyake na programu za mtandaoni',
+        'Vipimo vya muda katika vijenzi vyake vimebadilishwa kwa usahihi'
+      ),
+      A(
+        '2.1(b)',
+        'Kujumlisha na kutoa muda katika saa',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za muda',
+        'Kujumlisha na kutoa muda katika saa',
+        [
+          'i. Kujumlisha muda katika saa na dakika kwa kuzingatia kubadili dakika 60 kuwa saa 1',
+          'ii. Kutoa muda katika saa na dakika kwa usahihi',
+          'iii. Kutatua mafumbo ya muda yanayohusu ratiba za shule na safari',
+        ],
+        17,
+        'Maswali na majadiliano',
+        'Saa na programu za mtandaoni zinazohusiana na kujumlisha na kutoa muda katika saa',
+        'Matendo ya kujumlisha na kutoa muda katika saa yamefanyika kwa usahihi'
+      ),
+      A(
+        '2.2(a)',
+        'Kuzidisha na kugawanya fedha za Kitanzania',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.2 Kuonesha uelewa wa hesabu za fedha',
+        'Kuzidisha na kugawanya fedha za Kitanzania',
+        [
+          'i. Kuzidisha kiasi cha fedha za Kitanzania kwa namba nzima',
+          'ii. Kugawanya kiasi cha fedha za Kitanzania katika mafungu sawa',
+          'iii. Kutatua mafumbo ya ununuzi na ugawaji wa fedha katika shilingi na senti',
+        ],
+        26,
+        'Maswali na majadiliano',
+        'Fedha halisi (sarafu na noti), chati ya fedha za Kitanzania na programu za mtandaoni',
+        'Matendo ya kuzidisha na kugawanya fedha za Kitanzania yamefanyika kwa usahihi'
+      ),
+    ],
+  },
+  'STANDARD FIVE': {
+    ppw: 6,
+    orient: false,
+    book: BOOK_HISABATI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Kuzidisha vipimo vya urefu, uzani na ujazo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa vipimo',
+        'Kuzidisha vipimo vya urefu, uzani na ujazo',
+        [
+          'i. Kuzidisha vipimo vya urefu na kubadili vijenzi inapohitajika',
+          'ii. Kuzidisha vipimo vya uzani kwa namba nzima kwa usahihi',
+          'iii. Kuzidisha vipimo vya ujazo na kutatua mafumbo husika',
+        ],
+        22,
+        'Majadiliano ya vikundi',
+        'Chati ya vipimo vya urefu, uzani na ujazo na programu za mtandaoni',
+        'Tendo la kuzidisha vipimo vya urefu, uzani na ujazo limefanyika kwa usahihi'
+      ),
+      A(
+        '1.1(b)',
+        'Kugawanya vipimo vya urefu, uzani na ujazo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa vipimo',
+        'Kugawanya vipimo vya urefu, uzani na ujazo',
+        [
+          'i. Kugawanya vipimo vya urefu katika mafungu sawa',
+          'ii. Kugawanya vipimo vya uzani na ujazo kwa namba nzima',
+          'iii. Kutatua mafumbo ya kila siku yanayohusu kugawanya vipimo',
+        ],
+        22,
+        'Majadiliano ya vikundi',
+        'Chati ya vipimo, chati ya namba na programu za mtandaoni',
+        'Tendo la kugawanya vipimo vya urefu, uzani na ujazo limefanyika kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Dhana ya pai',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa awali wa stadi za maumbo',
+        'Kueleza dhana ya pai',
+        [
+          'i. Kutambua sehemu za duara (kitovu, nusukipenyo, kipenyo na mzingo)',
+          'ii. Kupima mzingo na kipenyo cha vitu halisi vya duara kubaini uwiano wake',
+          'iii. Kueleza thamani ya takribani ya pai (22/7 au 3.14)',
+        ],
+        20,
+        'Mfano wa vitu halisi, Kazimradi',
+        'Maumbo ya duara, kamba, rula, kadi za manila, kalamu rashasha, mkebe na programu za mtandaoni',
+        'Dhana ya pai imeelezwa kwa ufasaha'
+      ),
+      A(
+        '1.2(b)',
+        'Kutafuta mzingo wa duara',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa awali wa stadi za maumbo',
+        'Kutafuta mzingo wa duara',
+        [
+          'i. Kutumia kanuni ya mzingo wa duara kwa kupewa kipenyo au nusukipenyo',
+          'ii. Kukokotoa mzingo wa nusu duara na robo duara',
+          'iii. Kutatua mafumbo yanayohusu mzingo wa maumbo ya duara',
+        ],
+        21,
+        'Mfano wa vitu halisi, Majadiliano ya vikundi',
+        'Maumbo ya duara, kamba, rula, kadi za manila, kalamu rashasha, mkasi na mkebe',
+        'Mzingo wa duara umetafutwa kwa usahihi'
+      ),
+      A(
+        '1.2(c)',
+        'Kutafuta eneo la duara',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa awali wa stadi za maumbo',
+        'Kutafuta eneo la duara',
+        [
+          'i. Kugundua kanuni ya eneo la duara kwa kutumia michoro ya vipande vya duara',
+          'ii. Kukokotoa eneo la duara kwa kutumia nusukipenyo na kipenyo',
+          'iii. Kutatua mafumbo yanayohusu eneo la maumbo ya duara katika mazingira halisi',
+        ],
+        21,
+        'Mfano wa vitu halisi, Programu za mtandaoni',
+        'Maumbo ya duara, kamba, rula, kadi za manila, kalamu rashasha, mkasi, mkebe na programu za mtandaoni',
+        'Eneo la duara limetafutwa kwa usahihi'
+      ),
+      A(
+        '1.3(a)',
+        'Namba shufwa, witiri na tasa',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kubaini namba shufwa, witiri na tasa',
+        [
+          'i. Kutofautisha namba shufwa na witiri kwa kutumia sifa za kugawanyika kwa 2',
+          'ii. Kubaini namba tasa na kuorodhesha namba tasa kati ya 1 na 100',
+          'iii. Kutatua maswali ya kupanga na kuchambua namba shufwa, witiri na tasa',
+        ],
+        8,
+        'Maswali na majadiliano, Programu za mtandaoni',
+        'Kadi za namba shufwa, witiri na tasa na programu za mtandaoni',
+        'Namba shufwa, witiri na tasa zimebainishwa kwa usahihi'
+      ),
+      A(
+        '1.3(b)',
+        'Vigawo na vigawe vya namba',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kutafuta vigawo na vigawe vya namba zisizozidi tatu',
+        [
+          'i. Kutafuta na kuorodhesha vigawo vyote na vigawo tasa vya namba nzima',
+          'ii. Kutafuta vigawe vya namba zisizozidi tatu kwa usahihi',
+          'iii. Kubaini vigawo na vigawe vya shirika vya namba zilizotolewa',
+        ],
+        8,
+        'Maswali na majadiliano',
+        'Kadi za namba, sinia la namba na programu za mtandaoni',
+        'Vigawo na vigawe vya namba zisizozidi tatu vimetafutwa kwa usahihi'
+      ),
+      A(
+        '1.3(c)',
+        'Kigawo Kikubwa cha Shirika (KKS) na Kigawe Kidogo cha Shirika (KDS)',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kutafuta Kigawo Kikubwa cha Shirika (KKS) na Kigawe Kidogo cha Shirika (KDS) cha namba nzima',
+        [
+          'i. Kutafuta KKS cha namba nzima kwa njia ya kuorodhesha na vigawo tasa',
+          'ii. Kutafuta KDS cha namba nzima kwa njia ya kuorodhesha na mgawanyo',
+          'iii. Kutumia KKS na KDS kutatua mafumbo ya maisha halisi',
+        ],
+        9,
+        'Maswali na majadiliano',
+        'Kadi za namba, sinia la namba na programu za mtandaoni zinazohusu KKS na KDS',
+        'Kigawo Kikubwa cha Shirika (KKS) na Kigawe Kidogo cha Shirika (KDS) cha namba nzima kimetafutwa kwa usahihi'
+      ),
+      A(
+        '1.3(d)',
+        'Kujumlisha na kutoa sehemu zenye asili tofauti',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kujumlisha na kutoa sehemu zenye asili tofauti',
+        [
+          'i. Kutafuta KDS cha asili ili kupata sehemu sawia zenye asili moja',
+          'ii. Kujumlisha na kutoa sehemu zenye asili tofauti na kurahisisha majibu',
+          'iii. Kutatua mafumbo yanayohusu sehemu zenye asili tofauti',
+        ],
+        9,
+        'Maswali na majadiliano, Programu za mtandaoni',
+        'Vitu halisi, chati ya mifano ya kujumlisha na kutoa sehemu na programu za mtandaoni',
+        'Matendo ya kujumlisha na kutoa sehemu zenye asili tofauti yamefanyika kwa usahihi'
+      ),
+      A(
+        '1.3(e)',
+        'Kujumlisha na kutoa sehemu mchanganyiko',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kujumlisha na kutoa sehemu mchanganyiko',
+        [
+          'i. Kubadili sehemu mchanganyiko kuwa sehemu guni na kinyume chake',
+          'ii. Kujumlisha na kutoa sehemu mchanganyiko kwa usahihi',
+          'iii. Kutatua mafumbo ya maneno yanayohusu sehemu mchanganyiko',
+        ],
+        9,
+        'Mfano wa vitu halisi, Programu za mtandaoni',
+        'Kadi za namba zenye asili tofauti, vitu halisi na programu za mtandaoni',
+        'Matendo ya kujumlisha na kutoa sehemu mchanganyiko yamefanyika kwa usahihi'
+      ),
+      A(
+        '1.3(f)',
+        'Kuzidisha desimali',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kuzidisha desimali',
+        [
+          'i. Kuzidisha namba ya desimali kwa namba nzima',
+          'ii. Kuzidisha namba ya desimali kwa desimali na kuweka nukta ya desimali kwa usahihi',
+          'iii. Kutatua mafumbo yanayohusu kuzidisha desimali',
+        ],
+        8,
+        'Maswali na majadiliano',
+        'Vitu halisi na programu za mtandaoni za kuzidisha desimali',
+        'Tendo la kuzidisha desimali limefanyika kwa usahihi'
+      ),
+      A(
+        '1.3(g)',
+        'Kugawanya namba kupata desimali',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kugawanya namba kupata jawabu lenye nafasi za desimali zisizozidi tatu',
+        [
+          'i. Kugawanya namba nzima kwa namba nzima kupata jawabu la desimali',
+          'ii. Kugawanya desimali kwa namba nzima na kwa desimali hadi nafasi tatu za desimali',
+          'iii. Kukadiria na kukagua usahihi wa majibu ya kugawanya desimali',
+        ],
+        9,
+        'Mfano wa vitu halisi, Maswali na majadiliano',
+        'Chati yenye mifano ya kugawanya namba kupata desimali, abakasi na programu za mtandaoni',
+        'Tendo la kugawanya desimali limefanyika kwa usahihi'
+      ),
+      A(
+        '1.3(h)',
+        'Kubadili asilimia katika sehemu au desimali',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kubadili asilimia katika sehemu au desimali',
+        [
+          'i. Kueleza maana ya asilimia na alama ya asilimia (%)',
+          'ii. Kubadili asilimia kuwa sehemu rahisi na kuwa desimali',
+          'iii. Kubadili sehemu na desimali kuwa asilimia katika miktadha halisi',
+        ],
+        8,
+        'Mifano ya vitu halisi, Maswali na majadiliano',
+        'Kadi zenye asilimia tofauti, abakasi na programu za mtandaoni',
+        'Asilimia katika sehemu au desimali imebadilishwa kwa usahihi'
+      ),
+      A(
+        '1.4(a)',
+        'Dhana ya aljebra',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa awali wa aljebra',
+        'Kueleza dhana ya aljebra',
+        [
+          'i. Kueleza maana ya aljebra na matumizi ya herufi kuwakilisha namba zisizojulikana',
+          'ii. Kutumia vitu halisi na kadi za herufi kuwakilisha dhana ya aljebra',
+          'iii. Kutofautisha hesabu za kawaida na mitajo ya kialjebra',
+        ],
+        10,
+        'Mfano wa vitu halisi',
+        'Chati ya herufi, kadi za herufi na programu za mtandaoni zinazohusiana na aljebra',
+        'Dhana ya aljebra imeelezwa kwa ufasaha'
+      ),
+      A(
+        '1.4(b)',
+        'Vigeu na vizigeu katika mitajo',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa awali wa aljebra',
+        'Kubaini vigeu na vizigeu katika mitajo',
+        [
+          'i. Kutambua mtajo, kigeu na kizigeu katika kauli za kialjebra',
+          'ii. Kutofautisha mitajo inayofanana na isiyofanana',
+          'iii. Kuainisha vigeu na vizigeu kutokana na mifano mbalimbali ya mitajo',
+        ],
+        10,
+        'Maswali na majadiliano',
+        'Chati ya vigeu, vizigeu na mitajo, kadi za herufi na programu za mtandaoni',
+        'Mitajo, vigeu na vizigeu vimebainishwa kwa usahihi'
+      ),
+      A(
+        '1.4(c)',
+        'Kuunda sentensi za aljebra',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa awali wa aljebra',
+        'Kuunda sentensi za aljebra',
+        [
+          'i. Kutafsiri kauli za maneno kuwa mitajo na sentensi za aljebra',
+          'ii. Kuunda milinganyo sahili kutokana na matukio ya maisha ya kila siku',
+          'iii. Kusoma na kufafanua maana ya sentensi za aljebra zilizoandikwa',
+        ],
+        10,
+        'Maswali na majadiliano',
+        'Chati ya sentensi za aljebra, chati ya herufi na programu za mtandaoni',
+        'Sentensi za aljebra zimeundwa kwa usahihi'
+      ),
+      A(
+        '1.4(d)',
+        'Kurahisisha milinganyo ya kialjebra',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa awali wa aljebra',
+        'Kurahisisha milinganyo ya kialjebra kwa kufuata mpangilio sahihi wa kihisabati',
+        [
+          'i. Kukusanya mitajo inayofanana kwa kujumlisha na kutoa vizigeu vyake',
+          'ii. Kutumia mpangilio sahihi wa matendo ya kihisabati kurahisisha mitajo ya aljebra',
+          'iii. Kurahisisha milinganyo ya kialjebra inayohusisha mabano',
+        ],
+        12,
+        'Maswali na majadiliano',
+        'Chati ya herufi, abakasi, sinia la namba na programu za mtandaoni',
+        'Milinganyo ya kialjebra imerahisishwa kwa kufuata mpangilio sahihi wa kihisabati'
+      ),
+      A(
+        '1.4(e)',
+        'Kukokotoa milinganyo sahili',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.4 Kuonesha uelewa wa awali wa aljebra',
+        'Kukokotoa milinganyo sahili',
+        [
+          'i. Kutafuta thamani ya kigeu katika milinganyo sahili ya kujumlisha na kutoa',
+          'ii. Kutafuta thamani ya kigeu katika milinganyo sahili ya kuzidisha na kugawanya',
+          'iii. Kuthibitisha usahihi wa jibu na kutatua mafumbo ya milinganyo sahili',
+        ],
+        12,
+        'Mifano ya vitu halisi',
+        'Chati ya namba, chati ya herufi, vijiti, kadi, abakasi, sinia la namba na programu za mtandaoni',
+        'Milinganyo sahili ya kialjebra imekokotolewa kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Mafumbo ya mauzo na manunuzi',
+        '2.0 Kumudu matumizi ya stadi za kihisabati',
+        '2.1 Kuonesha uelewa wa hesabu za fedha',
+        'Kutatua mafumbo ya mauzo na manunuzi',
+        [
+          'i. Kuandaa orodha ya manunuzi na kukokotoa jumla ya gharama na chenji',
+          'ii. Kukokotoa faida na hasara katika shughuli za mauzo na manunuzi',
+          'iii. Kuigiza na kutatua mafumbo ya kibiashara kwa kutumia vifani vya fedha',
+        ],
+        12,
+        'Michezo ya ujifunzaji, Majadiliano ya vikundi',
+        'Vifani vya fedha, fedha halisi, vitu mbalimbali na programu za mtandaoni',
+        'Mafumbo ya mauzo na manunuzi yametatuliwa kwa ufasaha'
+      ),
+    ],
+  },
+  'STANDARD SIX': {
+    ppw: 6,
+    orient: false,
+    book: BOOK_HISABATI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Mafumbo ya umbali na muda',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.1 Kuonesha uelewa wa vipimo',
+        'Kukokotoa mafumbo yanayohusu umbali na muda',
+        [
+          'i. Kueleza uhusiano kati ya mwendokasi, umbali na muda',
+          'ii. Kukokotoa umbali, muda na mwendokasi kwa kutumia kanuni sahihi',
+          'iii. Kutatua mafumbo halisi ya safari yanayohusisha umbali na muda',
+        ],
+        18,
+        'Mifano ya vitu halisi, Majadiliano katika vikundi',
+        'Saa, ramani ndogo, futikamba na programu za mtandaoni',
+        'Mafumbo yanayohusu muda na umbali yamekokotolewa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Eneo na ujazo wa maumbo ya ukumbi',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa stadi za awali za maumbo',
+        'Kutafuta eneo na ujazo wa maumbo ya ukumbi (mche mstatili, mche mraba na mche duara)',
+        [
+          'i. Kutambua sifa na nyavu za mche mstatili, mche mraba na mche duara',
+          'ii. Kukokotoa eneo la nyuso za mche mstatili, mche mraba na mche duara',
+          'iii. Kukokotoa ujazo wa mche mstatili, mche mraba na mche duara katika mifano halisi',
+        ],
+        38,
+        'Michoro ya vitu',
+        'Maumbo mbalimbali (halisi na picha), rula, kadi za manila zenye michoro ya vitu, kalamu rashasha na programu za mtandaoni',
+        'Eneo na ujazo wa maumbo ya ukumbi yametafutwa kwa usahihi'
+      ),
+      A(
+        '1.2(b)',
+        'Nyuzi katika maumbo bapa',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa stadi za awali za maumbo',
+        'Kutafuta nyuzi katika maumbo bapa (pembetatu, mstatili na duara)',
+        [
+          'i. Kupima na kuchora pembe mbalimbali kwa kutumia kipimo cha nyuzi (protractor)',
+          'ii. Kutafuta nyuzi zisizojulikana katika pembetatu na mstatili',
+          'iii. Kutafuta nyuzi za sehemu mbalimbali ndani ya duara',
+        ],
+        32,
+        'Michoro ya vitu',
+        'Kipimo cha nyuzi (protractor), kadi za manila zenye michoro ya vitu na programu za mtandaoni',
+        'Nyuzi katika maumbo bapa zimetafutwa kwa ufasaha'
+      ),
+      A(
+        '1.2(c)',
+        'Aina za pembetatu na kanuni ya Pythagoras',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.2 Kuonesha uelewa wa stadi za awali za maumbo',
+        'Kueleza aina za pembetatu na kanuni ya Pythagoras',
+        [
+          'i. Kuainisha aina za pembetatu kulingana na pande na pembe zake',
+          'ii. Kueleza kanuni ya Pythagoras katika pembetatu mraba (a^2 + b^2 = c^2)',
+          'iii. Kutumia kanuni ya Pythagoras kutafuta urefu wa upande usiojulikana wa pembetatu mraba',
+        ],
+        32,
+        'Michoro ya vitu',
+        'Kipimo cha nyuzi (protractor), kadi za manila, kalamu rashasha na programu za mtandaoni',
+        'Aina za pembetatu na kanuni ya Pythagoras zimeelezwa kwa usahihi'
+      ),
+      A(
+        '1.3(a)',
+        'Kipeo cha pili cha namba',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kutafuta kipeo cha pili cha namba',
+        [
+          'i. Kueleza maana ya kipeo cha pili cha namba na alama yake',
+          'ii. Kukokotoa kipeo cha pili cha namba nzima, sehemu na desimali',
+          'iii. Kutumia dhana ya kipeo cha pili kutatua maswali ya maeneo ya miraba',
+        ],
+        13,
+        'Majadiliano ya vikundi',
+        'Chati ya namba na alama za kipeo cha pili, programu za mtandaoni',
+        'Kipeo cha pili cha namba kimetafutwa kwa usahihi'
+      ),
+      A(
+        '1.3(b)',
+        'Kipeuo cha pili cha namba',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kutafuta kipeuo cha pili cha namba',
+        [
+          'i. Kueleza maana ya kipeuo cha pili na alama yake',
+          'ii. Kutafuta kipeuo cha pili cha namba mraba kwa njia ya vigawo tasa na mti wa vigawo',
+          'iii. Kutatua mafumbo yanayohusu kipeuo cha pili cha namba',
+        ],
+        13,
+        'Majadiliano ya vikundi',
+        'Chati ya namba na alama ya kipeuo cha pili, programu za mtandaoni',
+        'Kipeuo cha pili cha namba kimetafutwa kwa usahihi'
+      ),
+      A(
+        '1.3(c)',
+        'Dhana ya namba kamili',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kufafanua dhana ya namba kamili',
+        [
+          'i. Kutambua namba chanya, sifuri na namba hasi kwa mifano halisi',
+          'ii. Kuonesha na kulinganisha namba kamili kwenye mstari wa namba',
+          'iii. Kupanga namba kamili kwa mfuatano kutoka ndogo kwenda kubwa na kinyume chake',
+        ],
+        12,
+        'Mifano halisi',
+        'Karatasi za rangi, vibao vya rangi, pesa, vitabu, kalamu na vihesabio',
+        'Dhana ya namba kamili imefafanuliwa kwa ufasaha'
+      ),
+      A(
+        '1.3(d)',
+        'Matendo katika namba kamili',
+        '1.0 Kumudu misingi ya awali ya kihisabati',
+        '1.3 Kuonesha uelewa wa stadi za awali za namba',
+        'Kufanya matendo katika namba kamili',
+        [
+          'i. Kujumlisha na kutoa namba kamili kwa kutumia mstari wa namba na jozi ya sifuri',
+          'ii. Kuzidisha na kugawanya namba kamili kwa kufuata kanuni za alama',
+          'iii. Kutatua mafumbo ya maisha halisi yanayohusu namba kamili',
+        ],
+        14,
+        'Michezo ya ujifunzaji, Maswali na majadiliano',
+        'Sinia la namba, abakasi, chati ya namba na programu za mtandaoni',
+        'Matendo katika namba kamili yamefanyika kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Dhana ya takwimu',
+        '2.0 Kumudu matumizi ya awali ya hisabati',
+        '2.1 Kuonesha uelewa wa awali wa takwimu na matumizi yake',
+        'Kuelezea dhana ya takwimu',
+        [
+          'i. Kueleza maana ya data na takwimu katika maisha ya kila siku',
+          'ii. Kukusanya na kuorodhesha data kwa mpangilio kwa kutumia jedwali la marudio',
+          'iii. Kutafsiri taarifa za awali zilizowasilishwa katika majedwali ya takwimu',
+        ],
+        20,
+        'Majadiliano ya vikundi, Mazoezi ya vitendo',
+        'Makundi ya vitu mchanganyiko, ramani zinazoonesha takwimu halisi, michoro ya kijiografia, picha na video za data na takwimu',
+        'Dhana ya takwimu imeelezwa kwa ufasaha'
+      ),
+      A(
+        '2.1(b)',
+        'Wastani, Mediani na Modi',
+        '2.0 Kumudu matumizi ya awali ya hisabati',
+        '2.1 Kuonesha uelewa wa awali wa takwimu na matumizi yake',
+        'Kutafuta wastani, namba ya katikati (Mediani) na namba iliyojitokeza mara nyingi (Modi) kwenye data zisizo katika makundi',
+        [
+          'i. Kukokotoa wastani wa seti ya data zisizo katika makundi',
+          'ii. Kupanga data na kubaini namba ya katikati (Mediani)',
+          'iii. Kubaini namba iliyojitokeza mara nyingi (Modi) na kutafsiri matokeo',
+        ],
+        21,
+        'Mfano wa vitu halisi, Programu za mtandaoni',
+        'Makundi ya vitu mchanganyiko na programu za mtandaoni zinazohusiana na kutafuta mediani na modi',
+        'Wastani, namba ya katikati na namba iliyojitokeza mara nyingi kwenye data zisizo za makundi zimetafutwa kwa usahihi'
+      ),
+      A(
+        '2.1(c)',
+        'Kuwasilisha taarifa kwa chati za duara na mihimili',
+        '2.0 Kumudu matumizi ya awali ya hisabati',
+        '2.1 Kuonesha uelewa wa awali wa takwimu na matumizi yake',
+        'Kubaini matumizi ya takwimu (duara na mihimili) kuwasilisha taarifa',
+        [
+          'i. Kusoma na kutafsiri taarifa zilizowasilishwa kwa grafu za mihimili na chati za duara',
+          'ii. Kuchora grafu ya mihimili kuwasilisha taarifa zilizokusanywa',
+          'iii. Kukokotoa nyuzi na kuchora chati ya duara kuwasilisha taarifa za jamii',
+        ],
+        21,
+        'Mifano halisi, Kazimradi',
+        'Chati za takwimu halisi kama duara na mihimili, programu za mtandaoni na michoro ya kijiografia',
+        'Matumizi ya takwimu kuwasilisha taarifa yamebainishwa kwa usahihi'
+      ),
+    ],
+  },
+};
+
+export const PRIMARY_SAYANSI_SYLLABI: Partial<Record<TieFormKey, TieFormSyllabus>> = {
+  'STANDARD THREE': {
+    ppw: 5,
+    orient: false,
+    book: BOOK_SAYANSI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Dhana na matawi ya sayansi',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza dhana ya sayansi (maana na matawi ya sayansi)',
+        [
+          'i. Kueleza maana ya sayansi na umuhimu wake katika maisha ya kila siku',
+          'ii. Kubaini matawi makuu ya sayansi (Biolojia, Kemia na Fizikia)',
+          'iii. Kuhusisha matawi ya sayansi na shughuli mbalimbali katika jamii',
+        ],
+        22,
+        'Bunguabongo, Majadiliano, Maswali na majibu, Kisa mafunzo',
+        'Seti ya sayansi, video na picha mjongeo kuhusu matawi ya sayansi',
+        'Dhana ya sayansi imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(b)',
+        'Milango ya fahamu ya binadamu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza milango ya fahamu ya binadamu',
+        [
+          'i. Kutaja milango mitano ya fahamu ya binadamu na sehemu zinazohusika',
+          'ii. Kueleza kazi ya kila mlango wa fahamu katika kutambua mazingira',
+          'iii. Kueleza namna ya kutunza na kulinda milango ya fahamu',
+        ],
+        22,
+        'Bunguabongo, Majadiliano',
+        'Chati inayoonesha milango ya fahamu ya binadamu, modeli/vifani vya milango ya fahamu',
+        'Milango ya fahamu ya binadamu imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Kubaini vitu katika mazingira kwa milango ya fahamu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kufanya uchunguzi sahili wa kisayansi',
+        'Kubaini vitu vilivyomo katika mazingira kwa kutumia milango ya fahamu',
+        [
+          'i. Kuchunguza rangi, umbo, sauti, harufu na muundo wa vitu katika mazingira',
+          'ii. Kuainisha vitu vilivyochunguzwa kwa kutumia milango ya fahamu',
+          'iii. Kuwasilisha matokeo ya uchunguzi wa vitu katika mazingira kwa usalama',
+        ],
+        15,
+        'Majaribio',
+        'Seti ya sayansi, vitu mbalimbali katika mazingira (udongo, mawe, chanzo cha joto, harufu, sauti, wanyama, wadudu, mimea) na video',
+        'Vitu vilivyomo katika mazingira vimebainishwa kwa usahihi kwa kutumia milango ya fahamu'
+      ),
+      A(
+        '1.2(b)',
+        'Viumbehai na vitu visivyo hai',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kufanya uchunguzi sahili wa kisayansi',
+        'Kubaini viumbehai na vitu visivyo hai',
+        [
+          'i. Kueleza sifa kuu za viumbehai zinazowatofautisha na vitu visivyo hai',
+          'ii. Kuchunguza na kutenga viumbehai na vitu visivyo hai katika mazingira',
+          'iii. Kueleza umuhimu wa vitu visivyo hai kwa maisha ya viumbehai',
+        ],
+        15,
+        'Majadiliano, Majaribio, Maswali na majibu',
+        'Video, picha mjongeo zinazoonesha sifa za viumbehai, viumbehai na vitu halisi (wadudu, wanyama, mimea, mawe na udongo)',
+        'Viumbehai na vitu visivyo hai vimebainishwa kwa usahihi'
+      ),
+      A(
+        '1.2(c)',
+        'Makundi makuu ya viumbehai',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kufanya uchunguzi sahili wa kisayansi',
+        'Kubaini makundi makuu ya viumbehai (mimea na wanyama)',
+        [
+          'i. Kutambua makundi mawili makuu ya viumbehai (mimea na wanyama)',
+          'ii. Kulinganisha sifa za mimea na wanyama wanaopatikana katika mazingira',
+          'iii. Kuorodhesha na kupanga viumbehai katika makundi ya mimea na wanyama',
+        ],
+        14,
+        'Maswali na majibu, Uchunguzi',
+        'Chati yenye viumbehai kama vile mimea, wanyama na wadudu',
+        'Makundi makuu ya viumbehai yamebainishwa kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Hatua za kufanya uchunguzi wa kisayansi',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kuaridhia hatua za kufanya uchunguzi wa kisayansi',
+        [
+          'i. Kueleza maana ya uchunguzi wa kisayansi na umuhimu wake',
+          'ii. Kutaja na kupanga hatua za msingi za kufanya uchunguzi wa kisayansi',
+          'iii. Kutumia vifaa sahili kufanya uchunguzi mfupi katika mazingira ya shule',
+        ],
+        14,
+        'Maswali na majibu, Majadiliano, Uchunguzi',
+        'Rula, mizani, stopwatch, futikamba, bilauri, bakuli, penseli, daftari, kopo na tenga',
+        'Hatua za kufanya uchunguzi wa kisayansi zimeelezwa kwa usahihi'
+      ),
+      A(
+        '2.1(b)',
+        'Majaribio sahili kuhusu viumbehai na vitu visivyo hai',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili kuhusu viumbehai na vitu visivyo hai',
+        [
+          'i. Kuandaa vifaa na kufanya majaribio sahili kubaini sifa na mahitaji ya viumbehai',
+          'ii. Kulinganisha matokeo ya majaribio kati ya viumbehai na vitu visivyo hai',
+          'iii. Kuandika na kuwasilisha matokeo ya majaribio yaliyofanyika',
+        ],
+        15,
+        'Majaribio',
+        'Wanyama, mimea, mawe, vitabu na mchanga',
+        'Majaribio sahili kuhusu viumbehai na vitu visivyo hai yamefanyika kwa usahihi'
+      ),
+      A(
+        '2.1(c)',
+        'Kutunza viumbehai katika mazingira',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kutunza viumbehai katika mazingira',
+        [
+          'i. Kueleza umuhimu wa mimea na wanyama katika mazingira yetu',
+          'ii. Kubaini njia sahihi za kutunza mimea na wanyama nyumbani na shuleni',
+          'iii. Kutekeleza kazimradi ya kutunza bustani ya maua, mboga au miti shuleni',
+        ],
+        14,
+        'Bunguabongo, Majadiliano, Matembezi ya galari, Kazimradi',
+        'Bustani ya maua, mboga, miti na wanyama mbalimbali',
+        'Viumbehai katika mazingira vimetunzwa kwa usahihi'
+      ),
+      A(
+        '3.1(a)',
+        'Kutumia TEHAMA kucheza michezo sahili ya kisayansi',
+        '3.0 Kumudu matumizi ya TEHAMA',
+        '3.1 Kutumia TEHAMA katika ujifunzaji',
+        'Kutumia TEHAMA kucheza michezo sahili inayokuza uwezo wa kueleza matukio na dhana za kisayansi',
+        [
+          'i. Kutambua vifaa vya TEHAMA na taratibu salama za kuvitumia',
+          'ii. Kucheza michezo sahili ya kielimu kwenye kompyuta, tableti au simu',
+          'iii. Kueleza dhana na matukio ya kisayansi yaliyojifunzwa kupitia michezo ya TEHAMA',
+        ],
+        44,
+        'Majadiliano, Oneshombinu, Kazi za vitendo',
+        'Simu, kompyuta, tableti, runinga, kamera, printa na skana',
+        'TEHAMA imetumika kucheza michezo sahili inayokuza uwezo wa kueleza matukio na dhana za kisayansi'
+      ),
+    ],
+  },
+  'STANDARD FOUR': {
+    ppw: 5,
+    orient: false,
+    book: BOOK_SAYANSI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Kanuni za afya',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza kanuni za afya (mlo kamili, mazoezi ya mwili, usafi wa mwili na mazingira, alama na taarifa muhimu)',
+        [
+          'i. Kueleza dhana ya mlo kamili na makundi ya vyakula pamoja na umuhimu wa mazoezi',
+          'ii. Kueleza mbinu za usafi wa mwili na mazingira na umuhimu wake kiafya',
+          'iii. Kutambua alama za usalama na taarifa muhimu kwenye bidhaa na mazingira',
+        ],
+        8,
+        'Bunguabongo, Majadiliano, Kualika mgeni, Maswali na majibu, Kisa mafunzo',
+        'Video, picha mjongeo za mlo kamili, mazoezi, usafi wa mwili na mazingira, vitabu vya kielektroniki, picha za alama muhimu na vifaa vya usafi',
+        'Kanuni za afya zimeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(b)',
+        'Magonjwa makuu ya binadamu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza magonjwa makuu ya binadamu (njia za maambukizi, visababishi, kudhibiti na kujikinga)',
+        [
+          'i. Kutofautisha magonjwa ya kuambukiza na yasiyo ya kuambukiza',
+          'ii. Kueleza visababishi na njia za maambukizi za magonjwa makuu ya binadamu',
+          'iii. Kufafanua mbinu za kudhibiti na kujikinga dhidi ya magonjwa hayo',
+        ],
+        8,
+        'Majadiliano, Kualika mgeni, Kisa mafunzo',
+        'Video na picha mjongeo, vitabu vya kielektroniki, chati na vipeperushi vya magonjwa mbalimbali',
+        'Aina za magonjwa ya binadamu zimefafanuliwa kwa usahihi'
+      ),
+      A(
+        '1.1(c)',
+        'Dhana ya maada (aina na sifa)',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza dhana ya maada (aina na sifa)',
+        [
+          'i. Kueleza maana ya maada kwa mifano ya vitu katika mazingira',
+          'ii. Kuainisha hali tatu za maada (yabisi, kimiminika na gesi)',
+          'iii. Kueleza sifa zinazotofautisha yabisi, kimiminika na gesi',
+        ],
+        7,
+        'Maswali na majibu, Majadiliano',
+        'Vitu mbalimbali katika hali yabisi, vimiminika na gesi, picha na picha mjongeo za aina za maada',
+        'Dhana ya maada imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(d)',
+        'Kitendo cha uunguaji wa vitu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza kitendo cha uunguaji wa vitu (combustion: maana, visababishi na matokeo)',
+        [
+          'i. Kueleza maana ya uunguaji na kubaini vitu vinavyoungua na visivyoungua',
+          'ii. Kueleza mahitaji makuu ya uunguaji (nishati ya joto, hewa ya oksijeni na kitu kinachoungua)',
+          'iii. Kueleza matokeo na tahadhari za usalama wakati wa uunguaji wa vitu',
+        ],
+        7,
+        'Maswali na majibu, Uchunguzi, Majadiliano, Majaribio',
+        'Picha mjongeo, kiberiti au kiwashio cha moto na vifaa vinavyoungua mfano karatasi na vibanzi',
+        'Kitendo cha uunguaji wa vitu kimeelezwa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Hatua za ukuaji wa wadudu wanaoeneza magonjwa',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kufanya uchunguzi sahili wa kisayansi',
+        'Kuchunguza hatua za ukuaji wa wadudu wanaoeneza magonjwa katika mazingira (mfano: nzi, mende na mbu)',
+        [
+          'i. Kutambua wadudu wanaoeneza magonjwa katika mazingira (nzi, mende na mbu)',
+          'ii. Kuchunguza na kuchora mzunguko wa hatua za ukuaji wa nzi, mende na mbu',
+          'iii. Kueleza mbinu za kutokomeza mazalia na kudhibiti wadudu wanaoeneza magonjwa',
+        ],
+        30,
+        'Uchunguzi, Ziara, Majadiliano',
+        'Seti ya sayansi, nzi, mende, mbu, wadudu wengine na chati inayoonesha hatua za ukuaji wa wadudu',
+        'Uchunguzi wa hatua za ukuaji wa wadudu wanaoeneza magonjwa katika mazingira umefanywa kwa usahihi'
+      ),
+      A(
+        '1.3(a)',
+        'Aina za nishati (joto, mwanga na sauti) na matumizi yake',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.3 Kuonesha uelewa wa aina za nishati na matumizi yake',
+        'Kuaridhia aina za nishati (joto, mwanga na sauti) na matumizi yake',
+        [
+          'i. Kueleza dhana ya nishati na vyanzo vya nishati ya joto, mwanga na sauti',
+          'ii. Kueleza sifa za nishati ya joto, mwanga na sauti',
+          'iii. Kufafanua matumizi ya nishati ya joto, mwanga na sauti katika maisha ya kila siku',
+        ],
+        30,
+        'Bunguabongo, Uchunguzi, Majadiliano, Oneshombinu',
+        'Nyaya za umeme, kipimajoto, hita, betri, glopu, kengele, redio, vipaza sauti, spika, video na picha mjongeo',
+        'Aina za nishati na matumizi yake yameelezwa kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Majaribio sahili ya kuchunguza hali za maada',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili ya kuchunguza hali za maada',
+        [
+          'i. Kufanya majaribio ya kuchunguza umbo na ujazo wa yabisi, kimiminika na gesi',
+          'ii. Kuchunguza mabadiliko ya hali ya maada (barafu, maji na mvuke) kwa joto',
+          'iii. Kurekodi na kueleza matokeo ya majaribio ya hali za maada',
+        ],
+        10,
+        'Kisa mafunzo, Majaribio',
+        'Vitu vyenye hali ya yabisi, kimiminika na gesi, chanzo cha moto na barafu',
+        'Majaribio sahili ya kuchunguza hali za maada yamefanywa kwa usahihi'
+      ),
+      A(
+        '2.1(b)',
+        'Majaribio ya umuhimu wa hewa katika uunguaji',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili ya kubaini umuhimu wa hewa katika uunguaji wa vitu',
+        [
+          'i. Kuandaa jaribio la mshumaa au kitu kinachowaka kikifunikwa kwa kopo/bilauri',
+          'ii. Kuchunguza na kueleza kwa nini moto huzimika hewa inapokosekana',
+          'iii. Kuhitimisha umuhimu wa hewa ya oksijeni katika uunguaji wa vitu',
+        ],
+        10,
+        'Majadiliano, Majaribio',
+        'Seti ya sayansi, chanzo cha moto, vitu mbalimbali vyenye kuungua na kopo',
+        'Majaribio sahili ya kubaini umuhimu wa hewa katika uunguaji wa vitu yamefanywa kwa usahihi'
+      ),
+      A(
+        '2.1(c)',
+        'Majaribio sahili kuhusu nishati ya joto, mwanga na sauti',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili kuhusu nishati ya joto, mwanga na sauti',
+        [
+          'i. Kufanya majaribio ya kusafiri kwa mwanga na kutengeneza vivuli',
+          'ii. Kufanya majaribio ya upitishaji wa joto katika vitu mbalimbali',
+          'iii. Kufanya majaribio ya utengenezaji na usafirishaji wa sauti kwa mtetemo',
+        ],
+        10,
+        'Majadiliano, Majaribio',
+        'Seti ya sayansi, kasha, chanzo cha mwanga, chanzo cha joto na chanzo cha sauti',
+        'Majaribio sahili ya nishati yamefanywa kwa usahihi'
+      ),
+      A(
+        '3.1(a)',
+        'Kutumia TEHAMA kuchora na kupangilia maumbo',
+        '3.0 Kumudu matumizi ya TEHAMA',
+        '3.1 Kutumia TEHAMA katika ujifunzaji',
+        'Kutumia TEHAMA kuchora na kupangilia maumbo mbalimbali kimantiki',
+        [
+          'i. Kufungua na kutambua zana za programu sahili ya kuchora kwenye kompyuta au tableti',
+          'ii. Kuchora na kupaka rangi maumbo mbalimbali kwa kutumia TEHAMA',
+          'iii. Kupangilia maumbo kimantiki na kuhifadhi kazi iliyoundwa',
+        ],
+        25,
+        'Majadiliano, Oneshombinu',
+        'Simu, kompyuta, tableti, programu sahili ya kuchora na kupangilia maumbo',
+        'TEHAMA imetumiwa kwa usahihi kuchora na kupangilia maumbo mbalimbali'
+      ),
+      A(
+        '4.1(a)',
+        'Kuunda michezo sahili ya umbo moja kwa block-based programming',
+        '4.0 Kubuni programu sahili za kompyuta',
+        '4.1 Kubuni programu sahili za kompyuta',
+        'Kutumia zana inayoigiza lugha ya kompyuta (block-based programming languages) kuunda michezo sahili inayotumia umbo moja',
+        [
+          'i. Kutambua mazingira na vitalu vya amri katika programu ya block-based programming',
+          'ii. Kupanga amri za msingi kufanya umbo moja lisogee na kuitikia matukio',
+          'iii. Kuunda, kujaribu na kuonesha mchezo sahili unaotumia umbo moja',
+        ],
+        30,
+        'Kazimradi, Oneshombinu',
+        'Programu ya kompyuta, kompyuta, tableti na projekta',
+        'Zana sahihi inayoigiza lugha ya kompyuta imetumika kuunda michezo sahili inayotumia umbo moja'
+      ),
+    ],
+  },
+  'STANDARD FIVE': {
+    ppw: 5,
+    orient: false,
+    book: BOOK_SAYANSI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Mfumo wa mmeng\'enyo wa chakula wa binadamu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza mfumo wa mmeng\'enyo wa chakula wa binadamu (maana, sehemu na kazi zake)',
+        [
+          'i. Kueleza maana ya mmeng\'enyo wa chakula na kuchora sehemu za mfumo wa mmeng\'enyo',
+          'ii. Kufafanua kazi ya kila sehemu ya mfumo wa mmeng\'enyo wa chakula',
+          'iii. Kueleza kasoro za mfumo wa mmeng\'enyo na njia za kuutunza kiafya',
+        ],
+        12,
+        'Bunguabongo, Majadiliano, Ujifunzaji unaozingatia TEHAMA',
+        'Modeli/vifani vya mfumo wa mmeng\'enyo wa chakula wa binadamu na picha mjongeo',
+        'Mfumo wa mmeng\'enyo wa chakula wa binadamu umeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(b)',
+        'Mifumo ya uzazi wa binadamu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza mifumo ya uzazi wa binadamu',
+        [
+          'i. Kutambua sehemu za mfumo wa uzazi wa mwanaume na kazi zake',
+          'ii. Kutambua sehemu za mfumo wa uzazi wa mwanamke na kazi zake',
+          'iii. Kueleza umuhimu wa usafi na utunzaji wa afya ya mfumo wa uzazi',
+        ],
+        11,
+        'Majadiliano, Ujifunzaji unaozingatia TEHAMA',
+        'Modeli/vifani vya mifumo ya uzazi ya binadamu, picha mjongeo, michezo ya kompyuta, video na picha',
+        'Mifumo ya uzazi wa binadamu imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(c)',
+        'Ukuaji katika wanyama na mimea',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza ukuaji katika wanyama na mimea',
+        [
+          'i. Kueleza maana ya ukuaji na mahitaji ya msingi ya ukuaji wa mimea na wanyama',
+          'ii. Kufafanua hatua za ukuaji wa mimea kuanzia kuota kwa mbegu',
+          'iii. Kueleza hatua za ukuaji katika wanyama mbalimbali',
+        ],
+        11,
+        'Bunguabongo, Majadiliano',
+        'Modeli, picha mjongeo, video, picha zinazoonesha ukuaji katika wanyama na mimea na seti ya sayansi',
+        'Ukuaji katika wanyama na mimea umeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(d)',
+        'Hatua za makuzi za mwili wa binadamu',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza hatua za makuzi za mwili wa binadamu',
+        [
+          'i. Kutaja hatua kuu za makuzi za binadamu (uchanga, utoto, ujana, utu uzima na uzee)',
+          'ii. Kueleza mabadiliko ya kimwili na kitabia katika kila hatua ya makuzi',
+          'iii. Kueleza mahitaji ya lishe na afya katika hatua mbalimbali za makuzi',
+        ],
+        11,
+        'Majadiliano, Maswali na majibu',
+        'Picha mjongeo, video, picha, chati/vipeperushi vinavyohusu hatua za makuzi za mwili wa binadamu',
+        'Hatua za makuzi za mwili wa binadamu zimeelezwa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Dhana ya usumaku',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kuonesha uelewa wa aina za nishati na matumizi yake',
+        'Kueleza dhana ya usumaku (maana, tabia na matumizi)',
+        [
+          'i. Kueleza maana ya sumaku, maumbo yake na vitu vinavyovutwa na sumaku',
+          'ii. Kufafanua tabia kuu za sumaku ikiwemo ncha zake na nguvu ya uvutano/msukumano',
+          'iii. Kueleza matumizi mbalimbali ya sumaku katika maisha ya kila siku na utunzaji wake',
+        ],
+        45,
+        'Maswali na majibu, Ujifunzaji unaozingatia TEHAMA, Majadiliano, Matembezi ya galari',
+        'Sumaku, picha mjongeo, video zinazoelezea dhana ya usumaku, seti ya sayansi na vitu vyenye asili ya chuma',
+        'Dhana ya usumaku imeelezwa kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Majaribio sahili ya ukuaji katika wanyama na mimea',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili ya ukuaji katika wanyama na mimea',
+        [
+          'i. Kuotesha mbegu na kuchunguza mahitaji ya maji, hewa na mwanga katika ukuaji wa mimea',
+          'ii. Kupima na kurekodi mabadiliko ya urefu wa mmea na ukuaji wa wanyama wadogo',
+          'iii. Kuchambua na kuwasilisha matokeo ya majaribio ya ukuaji',
+        ],
+        23,
+        'Maswali na majibu, Majaribio',
+        'Seti ya sayansi, wanyama wadogowadogo, picha mjongeo, video, chati, mbegu za mimea na futikamba au rula',
+        'Majaribio sahili ya ukuaji katika wanyama na mimea yamefanywa kwa usahihi'
+      ),
+      A(
+        '2.1(b)',
+        'Majaribio sahili ya kubaini tabia za sumaku',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili ya kubaini tabia za sumaku',
+        [
+          'i. Kufanya majaribio kutenga vitu vinavyovutwa na visivyovutwa na sumaku',
+          'ii. Kuchunguza sheria ya ncha za sumaku (zinazofanana husukumana, zisizofanana huvutana)',
+          'iii. Kufanya jaribio la kutengeneza sumaku na kuchunguza uga wa sumaku',
+        ],
+        22,
+        'Majaribio',
+        'Sumaku, picha mjongeo, video zinazoonesha tabia za sumaku, seti ya sayansi na vitu vyenye asili ya chuma',
+        'Majaribio sahili ya kubaini tabia za sumaku yamefanywa kwa ukamilifu'
+      ),
+      A(
+        '3.1(a)',
+        'Kuunda michezo sahili inayounganisha maumbo mawili',
+        '3.0 Kubuni programu sahili za kompyuta',
+        '3.1 Kubuni programu sahili za kompyuta',
+        'Kutumia zana inayoigiza lugha ya kompyuta (block-based programming languages) kuunda michezo sahili inayounganisha maumbo mawili',
+        [
+          'i. Kupanga mantiki ya mchezo sahili unaohusisha maumbo mawili yanayoshirikiana',
+          'ii. Kuunda vitalu vya amri kudhibiti mwendo na mwingiliano wa maumbo mawili',
+          'iii. Kujaribu, kurekebisha makosa na kuwasilisha mchezo ulioundwa',
+        ],
+        40,
+        'Majadiliano, Oneshombinu, Kazi za vitendo',
+        'Kompyuta, programu ya kompyuta na projekta',
+        'Zana sahihi inayoigiza lugha ya kompyuta imetumika kuunda michezo sahili inayounganisha maumbo mawili'
+      ),
+    ],
+  },
+  'STANDARD SIX': {
+    ppw: 5,
+    orient: false,
+    book: BOOK_SAYANSI,
+    activities: [
+      A(
+        '1.1(a)',
+        'Mfumo wa upumuaji katika wanyama na mimea',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza mfumo wa upumuaji katika wanyama na mimea (maana, sehemu za mfumo na namna upumuaji unavyofanyika)',
+        [
+          'i. Kueleza maana ya upumuaji na kutambua sehemu za mfumo wa upumuaji wa binadamu',
+          'ii. Kueleza namna upumuaji unavyofanyika katika wanyama na mimea (kupitia stomata)',
+          'iii. Kueleza magonjwa na njia za kutunza afya ya mfumo wa upumuaji',
+        ],
+        12,
+        'Bunguabongo, Majadiliano, Ujifunzaji unaozingatia matumizi ya TEHAMA',
+        'Picha, michoro, na modeli ya mfumo wa upumuaji',
+        'Mfumo wa upumuaji katika wanyama na mimea umeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(b)',
+        'Dhana ya tindikali na nyongo',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza dhana ya tindikali na nyongo (maana, tabia, vyanzo na matumizi)',
+        [
+          'i. Kueleza maana ya tindikali na nyongo na kubaini vyanzo vyake vya asili',
+          'ii. Kueleza tabia za tindikali na nyongo pamoja na matumizi ya karatasi za litimasi',
+          'iii. Kueleza matumizi ya tindikali na nyongo katika maisha ya kila siku',
+        ],
+        11,
+        'Majadiliano, Kazi za vitendo',
+        'Vitu halisi vyenye tindikali au nyongo na karatasi za litimasi',
+        'Dhana ya tindikali na nyongo imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.1(c)',
+        'Dhana ya mashine (maana, aina na matumizi)',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza dhana ya mashine (maana, aina na matumizi)',
+        [
+          'i. Kueleza maana ya mashine na kutofautisha mashine sahili na mashine tata',
+          'ii. Kubaini aina za mashine sahili (wenzo, roda, mteremko, kabari, skurubu na gurudumu)',
+          'iii. Kueleza matumizi ya mashine katika kurahisisha kazi na uzalishaji',
+        ],
+        11,
+        'Maswali na majibu, Majadiliano, Ziara, Kazi za vitendo',
+        'Mashine sahili na tata',
+        'Dhana ya mashine imeelezwa kwa ufasaha'
+      ),
+      A(
+        '1.1(d)',
+        'Dhana ya kuelea na kuzama',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.1 Kuonesha uelewa wa nadharia za kisayansi',
+        'Kueleza dhana ya kuelea na kuzama',
+        [
+          'i. Kueleza maana ya kuelea na kuzama kwa mifano ya vitu katika maji',
+          'ii. Kubaini sifa za vitu vinavyoelea na vinavyozama (uzito, umbo na uzito-uwiano)',
+          'iii. Kueleza matumizi ya kanuni ya kuelea katika vyombo vya usafiri majini',
+        ],
+        11,
+        'Majadiliano, Maswali na majibu',
+        'Vitu halisi mfano maji, kipande cha ubao na sarafu',
+        'Dhana ya kuelea na kuzama imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.2(a)',
+        'Dhana ya umeme (maana, vyanzo na matumizi)',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kuonesha uelewa wa aina za nishati na matumizi yake',
+        'Kueleza dhana ya umeme (maana, vyanzo na matumizi)',
+        [
+          'i. Kueleza maana ya umeme na kubaini vyanzo mbalimbali vya umeme',
+          'ii. Kueleza matumizi ya umeme nyumbani, shuleni na viwandani',
+          'iii. Kueleza kanuni za usalama wakati wa kutumia nishati ya umeme',
+        ],
+        20,
+        'Majadiliano, Matembezi ya galari, Bunguabongo, Maswali na majibu',
+        'Waya, glopu, swichi, amita, voltimita na betri',
+        'Dhana ya umeme imeelezwa kwa usahihi'
+      ),
+      A(
+        '1.2(b)',
+        'Sakiti sahili ya umeme',
+        '1.0 Kumudu nadharia za kisayansi',
+        '1.2 Kuonesha uelewa wa aina za nishati na matumizi yake',
+        'Kuaridhia sakiti sahili ya umeme (sehemu, aina, alama na muunganiko)',
+        [
+          'i. Kutambua sehemu kuu za sakiti sahili ya umeme na alama zake za kisanifu',
+          'ii. Kutofautisha sakiti ya mfuatano na sakiti ya sambamba',
+          'iii. Kuchora michoro ya muunganiko wa sakiti sahili ya umeme',
+        ],
+        20,
+        'Maswali na majibu, Majadiliano, Oneshombinu',
+        'Waya, balbu, glopu, swichi, amita, voltimita na betri',
+        'Dhana ya sakiti sahili ya umeme imeelezwa kwa usahihi'
+      ),
+      A(
+        '2.1(a)',
+        'Majaribio sahili ya kubaini tindikali na nyongo',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili ya kubaini vitu vyenye tindikali au nyongo katika mazingira',
+        [
+          'i. Kukusanya sampuli za vitu mbalimbali katika mazingira (ndimu, majivu, sabuni)',
+          'ii. Kupima sampuli hizo kwa karatasi za litimasi kubaini tindikali na nyongo',
+          'iii. Kurekodi mabadiliko ya rangi na kuainisha vitu vyenye tindikali au nyongo',
+        ],
+        11,
+        'Bunguabongo, Majaribio',
+        'Vitu halisi vyenye tindikali au nyongo na karatasi za litimasi',
+        'Majaribio ya kubaini vitu vyenye tindikali au nyongo katika mazingira yamefanywa kwa usahihi'
+      ),
+      A(
+        '2.1(b)',
+        'Majaribio sahili kuhusu mashine',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili kuhusu mashine',
+        [
+          'i. Kufanya majaribio ya kutumia wenzo, roda na mteremko kupunguza nguvu ya kazi',
+          'ii. Kubuni na kutengeneza kifani cha mashine sahili kwa vifaa vya mazingira',
+          'iii. Kujaribu na kuonesha utendaji kazi wa mashine sahili iliyotengenezwa',
+        ],
+        11,
+        'Majaribio, Kazimradi',
+        'Vitu halisi, mashine sahili na tata',
+        'Majaribio sahili kuhusu mashine yamefanywa kwa usahihi'
+      ),
+      A(
+        '2.1(c)',
+        'Majaribio sahili kuhusu kuelea na kuzama',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio sahili kuhusu kuelea na kuzama',
+        [
+          'i. Kufanya majaribio kutofautisha vitu vinavyoelea na vinavyozama katika maji',
+          'ii. Kutengeneza vifani vya vyombo vinavyoelea majini kama boti sahili',
+          'iii. Kueleza namna umbo na nafasi ya hewa vinavyosaidia kitu kuelea',
+        ],
+        11,
+        'Majaribio, Ziara, Kazi za vitendo',
+        'Vitu halisi kama maji, kipande cha ubao, sarafu, puto lenye hewa na picha za vitu vinavyozama/kuelea',
+        'Majaribio sahili ya kuelea na kuzama yamefanywa kwa ufanisi'
+      ),
+      A(
+        '2.1(d)',
+        'Majaribio kuhusu sakiti sahili za umeme',
+        '2.0 Kumudu stadi za awali za kisayansi',
+        '2.1 Kufanya majaribio sahili ya kisayansi',
+        'Kufanya majaribio kuhusu sakiti sahili za umeme',
+        [
+          'i. Kuunganisha betri, waya, swichi na glopu kuunda sakiti sahili ya umeme',
+          'ii. Kuchunguza mtiririko wa umeme katika sakiti ya mfuatano na sambamba',
+          'iii. Kubaini sababu za sakiti kutowaka na kurekebisha muunganiko',
+        ],
+        12,
+        'Kazimradi, Kazi za vitendo',
+        'Betri, nyaya za umeme, glopu na swichi',
+        'Majaribio ya kutengeneza sakiti sahili ya umeme yamefanywa kwa usahihi'
+      ),
+      A(
+        '3.1(a)',
+        'Kuunda michezo sahili inayounganisha maumbo zaidi ya mawili',
+        '3.0 Kubuni programu sahili za kompyuta',
+        '3.1 Kubuni programu sahili za kompyuta',
+        'Kutumia zana inayoigiza lugha ya kompyuta (block-based programming languages) kuunda michezo sahili inayounganisha maumbo zaidi ya mawili',
+        [
+          'i. Kupanga muundo wa mchezo sahili unaohusisha maumbo matatu au zaidi',
+          'ii. Kuandika na kuunganisha amri za vitalu kudhibiti matukio na alama katika mchezo',
+          'iii. Kujaribu, kuboresha na kuwasilisha mchezo wa kisayansi uliobuniwa',
+        ],
+        35,
+        'Majadiliano, Oneshombinu, Majaribio',
+        'Vifaa vya TEHAMA mfano kompyuta na projekta, na programu ya kompyuta',
+        'Zana sahihi inayoigiza lugha ya kompyuta imetumika kuunda michezo sahili inayounganisha maumbo zaidi ya mawili'
+      ),
+    ],
+  },
+};

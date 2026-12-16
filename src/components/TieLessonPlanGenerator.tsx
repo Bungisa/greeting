@@ -1,16 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALL_SYLLABI,
   TieAtomicActivity,
   TieEducationLevel,
   TieFormKey,
+  TiePrimaryMedium,
   TieSubjectKey,
+  getPrimaryMediumForSubject,
   getTieFormsForLevel,
+  getTieLevelForForm,
   getTieSubjectsForLevel,
-  isALevelForm,
+  isPrimaryForm,
   isSwahiliTieSubject,
   mapElimikaContextToTie,
+  mapPrimarySubjectAcrossMedium,
 } from '../data/tieSchemeSyllabi2027';
+import { downloadDocumentFile } from '../utils/mobileFileDownload';
+import { buildLessonSizedActivitiesForPeriods } from '../utils/tieLessonBreakdown';
+import { generateTieLessonPlanPdfBytes } from '../utils/tieLessonPlanPdf';
+import {
+  LessonStageRow,
+  generateVariedLessonStages,
+  generateVariedRemarks,
+} from '../utils/tieLessonStages';
 
 export interface SchemeLessonPlanLink {
   subject: TieSubjectKey;
@@ -33,17 +45,11 @@ export interface TieLessonPlanGeneratorProps {
   onOpenSchemeOfWork?: (subject: TieSubjectKey, form: TieFormKey) => void;
 }
 
-interface LessonStageRow {
-  key: 'introduction' | 'competence' | 'design' | 'realisation';
-  labelEn: string;
-  labelSw: string;
-  minutes: number;
-  teachingActivities: string;
-  learningActivities: string;
-  assessmentCriteria: string;
-}
-
 const SWAHILI_FORM_LABELS: Record<TieFormKey, string> = {
+  'STANDARD THREE': 'DARASA LA TATU',
+  'STANDARD FOUR': 'DARASA LA NNE',
+  'STANDARD FIVE': 'DARASA LA TANO',
+  'STANDARD SIX': 'DARASA LA SITA',
   'FORM ONE': 'KIDATO CHA KWANZA',
   'FORM TWO': 'KIDATO CHA PILI',
   'FORM THREE': 'KIDATO CHA TATU',
@@ -53,6 +59,10 @@ const SWAHILI_FORM_LABELS: Record<TieFormKey, string> = {
 };
 
 const ENGLISH_FORM_LABELS: Record<TieFormKey, string> = {
+  'STANDARD THREE': 'Standard III',
+  'STANDARD FOUR': 'Standard IV',
+  'STANDARD FIVE': 'Standard V',
+  'STANDARD SIX': 'Standard VI',
   'FORM ONE': 'Form I',
   'FORM TWO': 'Form II',
   'FORM THREE': 'Form III',
@@ -68,125 +78,6 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-function cleanBulletPrefix(text: string): string {
-  return text.replace(/^[ivxlcdm]+\.\s*/i, '').replace(/^\([a-z]\)\s*/i, '').trim();
-}
-
-function lowerFirst(text: string): string {
-  if (!text) return '';
-  if (/^[A-Z]{2,}/.test(text)) return text;
-  return text.charAt(0).toLowerCase() + text.slice(1);
-}
-
-function buildDefaultStages(
-  activity: TieAtomicActivity,
-  specificActivity: string,
-  durationMins: 40 | 80,
-  isSwahili: boolean
-): LessonStageRow[] {
-  const focusRaw = cleanBulletPrefix(specificActivity || activity.mainAct || activity.title);
-  const focusLower = lowerFirst(focusRaw.replace(/\.$/, ''));
-  const titleClean = activity.title.trim();
-  const methodsText = activity.methods.trim();
-  const resourcesText = activity.resources.trim();
-  const assessmentText = activity.assessment.trim();
-
-  const times = durationMins === 40 ? [5, 15, 12, 8] : [10, 30, 25, 15];
-
-  if (isSwahili) {
-    return [
-      {
-        key: 'introduction',
-        labelEn: 'Introduction',
-        labelSw: 'Utangulizi',
-        minutes: times[0],
-        teachingActivities: `Kuuliza maswali ya kuchokoza maarifa na kuongoza majadiliano mafupi (au chati ya KWL) ili kubaini uelewa wa awali wa wanafunzi na dhana potofu kuhusu "${titleClean}".`,
-        learningActivities: `Kujibu maswali, kushirikisha uzoefu wao wa kila siku na kuunganisha maarifa ya awali na mada ya "${titleClean}".`,
-        assessmentCriteria: `Maarifa ya awali kuhusu ${lowerFirst(titleClean)} yamebainishwa na kuunganishwa na somo lengwa.`,
-      },
-      {
-        key: 'competence',
-        labelEn: 'Competence Development',
-        labelSw: 'Kujenga Umahiri',
-        minutes: times[1],
-        teachingActivities: `Kuongoza wanafunzi katika vikundi au jozi kwa kutumia mbinu za ${methodsText} na zana (${resourcesText}) ili ${focusLower}; kisha kuwaongoza kuwasilisha na kufafanua walichojifunza.`,
-        learningActivities: `Kushirikiana katika vikundi kufanya shughuli lengwa (${focusLower}) kwa kutumia ${resourcesText}, kujadiliana, kuuliza maswali na kuwasilisha matokeo darasani.`,
-        assessmentCriteria: `Dhana na hatua kuu za ${lowerFirst(titleClean)} zimefafanuliwa na kuwasilishwa kwa usahihi.`,
-      },
-      {
-        key: 'design',
-        labelEn: 'Design',
-        labelSw: 'Kubuni / Kutumia',
-        minutes: times[2],
-        teachingActivities: `Kuwaongoza wanafunzi kutumia maarifa na ujuzi walioupata kubuni mifano, michoro, kazi bunifu au kutatua changamoto za maisha halisi zinazohusiana na "${titleClean}".`,
-        learningActivities: `Kutumia umahiri uliojengwa kutekeleza kazi ya vitendo/ubunifu na kutatua maswali au changamoto halisi za jamii kuhusu "${titleClean}".`,
-        assessmentCriteria: `Kazi bunifu au utatuzi wa changamoto halisi kuhusu ${lowerFirst(titleClean)} umetekelezwa ipasavyo.`,
-      },
-      {
-        key: 'realisation',
-        labelEn: 'Realisation',
-        labelSw: 'Kutathmini / Uthibitisho',
-        minutes: times[3],
-        teachingActivities: `Kutoa zoezi la upimaji binafsi na la rika kwa kutumia ${assessmentText}, kuchunguza ushiriki wa wanafunzi, kusaidia wenye changamoto na kukusanya ushahidi wa uelewa.`,
-        learningActivities: `Kujipima binafsi na kupimana na wenzao kwa kufanya ${assessmentText}, kubaini tofauti kati ya maarifa ya awali na ya sasa na kupokea kazi ya nyumbani.`,
-        assessmentCriteria: `Maswali na zoezi la upimaji (${assessmentText}) kuhusu ${lowerFirst(titleClean)} yamefanywa kwa usahihi.`,
-      },
-    ];
-  }
-
-  return [
-    {
-      key: 'introduction',
-      labelEn: 'Introduction',
-      labelSw: 'Utangulizi',
-      minutes: times[0],
-      teachingActivities: `Arouse students' interest and elicit prior knowledge on "${titleClean}" using probing questions, a brief KWL prompt, or everyday scenarios; identify and address any misconceptions before linking to the lesson.`,
-      learningActivities: `Share prior knowledge, respond to oral prompts, and connect previous learning and real-life experiences to "${titleClean}".`,
-      assessmentCriteria: `Prior knowledge and real-life connections to ${lowerFirst(titleClean)} are clearly articulated.`,
-    },
-    {
-      key: 'competence',
-      labelEn: 'Competence Development',
-      labelSw: 'Kujenga Umahiri',
-      minutes: times[1],
-      teachingActivities: `Facilitate concrete learning experiences using ${methodsText} and resources (${resourcesText}) to guide students in groups/pairs to ${focusLower}; allow groups to present and clarify their findings.`,
-      learningActivities: `Work collaboratively using ${resourcesText} to ${focusLower}, discuss observations with peers, ask clarifying questions, and present group findings to the class.`,
-      assessmentCriteria: `Key concepts, principles, or procedures of ${lowerFirst(titleClean)} are accurately demonstrated and explained.`,
-    },
-    {
-      key: 'design',
-      labelEn: 'Design',
-      labelSw: 'Kubuni / Kutumia',
-      minutes: times[2],
-      teachingActivities: `Guide students to apply the acquired knowledge and skills on "${titleClean}" to new contexts—constructing models/diagrams, working out structured tasks, or addressing real-life challenges.`,
-      learningActivities: `Apply the target competence on "${titleClean}" to design outputs, solve novel real-life problems, or complete hands-on application tasks.`,
-      assessmentCriteria: `Acquired knowledge and skills on ${lowerFirst(titleClean)} are correctly applied to a new or real-life task.`,
-    },
-    {
-      key: 'realisation',
-      labelEn: 'Realisation',
-      labelSw: 'Kutathmini / Uthibitisho',
-      minutes: times[3],
-      teachingActivities: `Administer formative self- and peer-assessment tasks (${assessmentText}) to evaluate achievement of the specific activity; observe, assist learners, and collect evidence of understanding.`,
-      learningActivities: `Assess own and peers' work through ${assessmentText} to measure progress from prior to current understanding, summarise key takeaways, and record follow-up assignment.`,
-      assessmentCriteria: `Assessment task (${assessmentText}) on ${lowerFirst(titleClean)} is completed accurately with evidence of mastery.`,
-    },
-  ];
-}
-
-function buildDefaultRemarks(
-  activity: TieAtomicActivity,
-  specificActivity: string,
-  presentTotal: number,
-  isSwahili: boolean
-): string {
-  const focus = cleanBulletPrefix(specificActivity || activity.title).replace(/\.$/, '');
-  if (isSwahili) {
-    return `Wanafunzi ${presentTotal} waliohudhuria walishiriki kikamilifu na kufanikisha shughuli mahususi (${lowerFirst(focus)}) kwa mujibu wa vigezo vya upimaji. Wanafunzi walifanya vizuri katika kazi za vikundi; wachache wanaohitaji msaada zaidi watapewa mazoezi ya ziada na ufafanuzi katika kipindi kijacho.`;
-  }
-  return `Based on the assessment criteria, ${presentTotal} present students actively engaged in "${activity.title}" and demonstrated solid progress in performing the specific activity (${lowerFirst(focus)}). Learners excelled during collaborative tasks; a few who needed extra clarification on key steps will receive targeted support and follow-up practice in the next lesson.`;
 }
 
 function getTodayIso(): string {
@@ -213,14 +104,21 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
   }, [initialClass, initialSubject, linkedFromScheme]);
 
   const [educationLevel, setEducationLevel] = useState<TieEducationLevel>(() =>
-    isALevelForm(initialMapped.form) ? 'A-LEVEL' : 'O-LEVEL'
+    getTieLevelForForm(initialMapped.form)
+  );
+  const [primaryMedium, setPrimaryMedium] = useState<TiePrimaryMedium>(() =>
+    getPrimaryMediumForSubject(initialMapped.subject)
   );
   const [subject, setSubject] = useState<TieSubjectKey>(initialMapped.subject);
   const [formKey, setFormKey] = useState<TieFormKey>(initialMapped.form);
 
   const levelSubjectOptions = useMemo(
-    () => getTieSubjectsForLevel(educationLevel),
-    [educationLevel]
+    () =>
+      getTieSubjectsForLevel(
+        educationLevel,
+        educationLevel === 'PRIMARY' ? primaryMedium : undefined
+      ),
+    [educationLevel, primaryMedium]
   );
 
   const availableForms = useMemo(
@@ -260,26 +158,52 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
   const activeActivity: TieAtomicActivity =
     activeSyllabus.activities[selectedActivityIdx] || activeSyllabus.activities[0];
 
+  const isSwahiliDoc = isSwahiliTieSubject(subject);
+
+  const lessonBreakdown = useMemo(
+    () =>
+      buildLessonSizedActivitiesForPeriods(
+        activeActivity.specActs,
+        activeActivity.periods,
+        isSwahiliDoc,
+        activeSyllabus.ppw
+      ),
+    [activeActivity, isSwahiliDoc, activeSyllabus.ppw]
+  );
+
+  const recentVariantsRef = useRef<number[]>([]);
+  const variationCounterRef = useRef<number>(0);
+
+  const initialFirstLesson = lessonBreakdown[0];
+  const initialStageBundle = useMemo(() => {
+    const res = generateVariedLessonStages({
+      activity: activeActivity,
+      specificActivity:
+        initialFirstLesson?.text || activeActivity.specActs[0] || activeActivity.mainAct,
+      durationMins: initialFirstLesson?.durationMinutes || 80,
+      isSwahili: isSwahiliTieSubject(initialMapped.subject),
+      lessonSeedKey: `${initialMapped.subject}::${initialMapped.form}::${activeActivity.code}::0`,
+    });
+    return res;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (recentVariantsRef.current.length === 0) {
+    recentVariantsRef.current = [initialStageBundle.variantIndex];
+  }
+
   const [specificActivityText, setSpecificActivityText] = useState<string>(
-    activeActivity.specActs[0] || activeActivity.mainAct
+    initialFirstLesson?.text || activeActivity.specActs[0] || activeActivity.mainAct
   );
   const [resourcesText, setResourcesText] = useState<string>(activeActivity.resources);
   const [referencesText, setReferencesText] = useState<string>(activeSyllabus.book);
-  const [stages, setStages] = useState<LessonStageRow[]>(() =>
-    buildDefaultStages(
-      activeActivity,
-      activeActivity.specActs[0] || activeActivity.mainAct,
-      80,
-      isSwahiliTieSubject(initialMapped.subject)
-    )
-  );
+  const [stages, setStages] = useState<LessonStageRow[]>(() => initialStageBundle.stages);
   const [remarksMode, setRemarksMode] = useState<'blank' | 'draft'>('blank');
   const [remarksText, setRemarksText] = useState<string>('');
   const [showStageEditor, setShowStageEditor] = useState<boolean>(false);
   const [showTieGuide, setShowTieGuide] = useState<boolean>(false);
   const [schemeContextNote, setSchemeContextNote] = useState<string | null>(null);
 
-  const isSwahiliDoc = isSwahiliTieSubject(subject);
   const regTotal = (Number(regGirls) || 0) + (Number(regBoys) || 0);
   const presTotal = (Number(presGirls) || 0) + (Number(presBoys) || 0);
   const totalStageMins = stages.reduce((sum, s) => sum + (Number(s.minutes) || 0), 0);
@@ -299,42 +223,78 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     const actIdx = foundIdx >= 0 ? foundIdx : 0;
     const act = nextSyl.activities[actIdx] || nextSyl.activities[0];
     const sw = isSwahiliTieSubject(nextSubj);
+    const nextLessons = buildLessonSizedActivitiesForPeriods(
+      act.specActs,
+      act.periods,
+      sw,
+      nextSyl.ppw
+    );
 
-    let specText = act.specActs[0] || act.mainAct;
+    const linkedPeriods = linkedFromScheme.periodsInRow;
+    const targetDuration: 40 | 80 =
+      linkedPeriods === 1 ? 40 : linkedPeriods === 2 ? 80 : nextLessons[0]?.durationMinutes || 80;
+
+    let specText = nextLessons[0]?.text || act.specActs[0] || act.mainAct;
     let specIdx = 0;
     if (linkedFromScheme.specificActivityText) {
-      const firstLine = linkedFromScheme.specificActivityText.split('\n')[0]?.trim();
-      const matchedSpec = act.specActs.findIndex(
-        (s) => s.trim() === firstLine || s.trim() === linkedFromScheme.specificActivityText?.trim()
-      );
-      if (matchedSpec >= 0) {
-        specIdx = matchedSpec;
-        specText = act.specActs[matchedSpec];
+      const cleanedIncoming = linkedFromScheme.specificActivityText.trim();
+      const matchedLesson = nextLessons.findIndex((ls) => ls.text.trim() === cleanedIncoming);
+      if (matchedLesson >= 0) {
+        specIdx = matchedLesson;
+        specText = nextLessons[matchedLesson].text;
       } else {
         specIdx = -1;
-        specText = linkedFromScheme.specificActivityText;
+        specText = cleanedIncoming;
       }
     }
 
-    setEducationLevel(isALevelForm(nextForm) ? 'A-LEVEL' : 'O-LEVEL');
+    const nextLevel = getTieLevelForForm(nextForm);
+    setEducationLevel(nextLevel);
+    if (nextLevel === 'PRIMARY' && nextSubj !== 'FRENCH LANGUAGE') {
+      setPrimaryMedium(getPrimaryMediumForSubject(nextSubj));
+    }
     setSubject(nextSubj);
     setFormKey(nextForm);
     setSelectedActivityIdx(actIdx);
     setSelectedSpecIdx(specIdx);
+    setDurationPreset(targetDuration);
+    setTimeSlotText(
+      targetDuration === 40
+        ? '08:00 AM – 08:40 AM (40 Minutes)'
+        : '08:00 AM – 09:20 AM (80 Minutes)'
+    );
     if (linkedFromScheme.schoolName) setSchoolName(linkedFromScheme.schoolName);
     if (linkedFromScheme.teacherName) setTeacherName(linkedFromScheme.teacherName);
     setSpecificActivityText(specText);
     setResourcesText(act.resources);
     setReferencesText(nextSyl.book);
-    setStages(buildDefaultStages(act, specText, durationPreset, sw));
+    const generated = generateVariedLessonStages({
+      activity: act,
+      specificActivity: specText,
+      durationMins: targetDuration,
+      isSwahili: sw,
+      lessonSeedKey: `${nextSubj}::${nextForm}::${act.code}::${specIdx}`,
+      recentVariants: recentVariantsRef.current,
+      manualVariationOffset: variationCounterRef.current,
+    });
+    recentVariantsRef.current = [...recentVariantsRef.current, generated.variantIndex].slice(-5);
+    setStages(generated.stages);
     if (remarksMode === 'draft') {
-      setRemarksText(buildDefaultRemarks(act, specText, presTotal, sw));
+      setRemarksText(
+        generateVariedRemarks(act, specText, presTotal, sw, generated.variantIndex)
+      );
     }
     if (linkedFromScheme.monthLabel || linkedFromScheme.weekLabel) {
       setSchemeContextNote(
         `${linkedFromScheme.monthLabel || ''}${
           linkedFromScheme.weekLabel ? ` · Week ${linkedFromScheme.weekLabel}` : ''
-        }${linkedFromScheme.periodsInRow ? ` · ${linkedFromScheme.periodsInRow} periods in scheme` : ''}`
+        }${
+          linkedFromScheme.periodsInRow
+            ? ` · ${linkedFromScheme.periodsInRow} ${
+                linkedFromScheme.periodsInRow === 1 ? 'period (40 min)' : 'periods (80 min)'
+              }`
+            : ''
+        }`
       );
     } else {
       setSchemeContextNote(null);
@@ -347,40 +307,78 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     nextForm: TieFormKey,
     nextActIdx: number,
     nextSpecIdx: number,
-    nextDuration: 40 | 80
+    explicitDuration?: 40 | 80
   ) => {
     const syl = ALL_SYLLABI[nextSubj][nextForm];
     if (!syl) return;
     const act = syl.activities[nextActIdx] || syl.activities[0];
-    const specText =
-      nextSpecIdx === -1
-        ? act.specActs.join(' ')
-        : act.specActs[nextSpecIdx] || act.specActs[0] || act.mainAct;
     const sw = isSwahiliTieSubject(nextSubj);
+    const nextLessons = buildLessonSizedActivitiesForPeriods(act.specActs, act.periods, sw, syl.ppw);
+    const pickedLesson = nextSpecIdx >= 0 ? nextLessons[nextSpecIdx] || nextLessons[0] : nextLessons[0];
+    const specText = pickedLesson?.text || act.specActs[0] || act.mainAct;
+    const resolvedDuration: 40 | 80 = explicitDuration || pickedLesson?.durationMinutes || durationPreset;
 
+    setDurationPreset(resolvedDuration);
+    setTimeSlotText(
+      resolvedDuration === 40
+        ? '08:00 AM – 08:40 AM (40 Minutes)'
+        : '08:00 AM – 09:20 AM (80 Minutes)'
+    );
     setSpecificActivityText(specText);
     setResourcesText(act.resources);
     setReferencesText(syl.book);
-    setStages(buildDefaultStages(act, specText, nextDuration, sw));
+    const generated = generateVariedLessonStages({
+      activity: act,
+      specificActivity: specText,
+      durationMins: resolvedDuration,
+      isSwahili: sw,
+      lessonSeedKey: `${nextSubj}::${nextForm}::${act.code}::${nextSpecIdx}`,
+      recentVariants: recentVariantsRef.current,
+      manualVariationOffset: variationCounterRef.current,
+    });
+    recentVariantsRef.current = [...recentVariantsRef.current, generated.variantIndex].slice(-5);
+    setStages(generated.stages);
     if (remarksMode === 'draft') {
-      setRemarksText(buildDefaultRemarks(act, specText, presTotal, sw));
+      setRemarksText(
+        generateVariedRemarks(act, specText, presTotal, sw, generated.variantIndex)
+      );
     }
   };
 
   const handleLevelChange = (nextLevel: TieEducationLevel) => {
     setEducationLevel(nextLevel);
-    const nextSubjects = getTieSubjectsForLevel(nextLevel);
+    const nextSubjects = getTieSubjectsForLevel(
+      nextLevel,
+      nextLevel === 'PRIMARY' ? primaryMedium : undefined
+    );
     const nextSubj = nextSubjects.some((o) => o.key === subject)
       ? subject
       : nextSubjects[0]?.key || subject;
     const nextForms = getTieFormsForLevel(nextSubj, nextLevel);
     const nextForm = nextForms[0] || formKey;
+    if (nextLevel === 'PRIMARY' && nextSubj !== 'FRENCH LANGUAGE') {
+      setPrimaryMedium(getPrimaryMediumForSubject(nextSubj));
+    }
     setSubject(nextSubj);
     setFormKey(nextForm);
     setSelectedActivityIdx(0);
     setSelectedSpecIdx(0);
     setSchemeContextNote(null);
-    syncFromSelection(nextSubj, nextForm, 0, 0, durationPreset);
+    syncFromSelection(nextSubj, nextForm, 0, 0);
+  };
+
+  const handlePrimaryMediumChange = (nextMedium: TiePrimaryMedium) => {
+    if (nextMedium === primaryMedium && educationLevel === 'PRIMARY') return;
+    setPrimaryMedium(nextMedium);
+    const mappedSubj = mapPrimarySubjectAcrossMedium(subject, nextMedium);
+    const nextForms = getTieFormsForLevel(mappedSubj, 'PRIMARY');
+    const nextForm = nextForms.includes(formKey) ? formKey : nextForms[0] || 'STANDARD THREE';
+    setSubject(mappedSubj);
+    setFormKey(nextForm);
+    setSelectedActivityIdx(0);
+    setSelectedSpecIdx(0);
+    setSchemeContextNote(null);
+    syncFromSelection(mappedSubj, nextForm, 0, 0);
   };
 
   const handleSubjectChange = (newSubj: TieSubjectKey) => {
@@ -391,7 +389,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     setSelectedActivityIdx(0);
     setSelectedSpecIdx(0);
     setSchemeContextNote(null);
-    syncFromSelection(newSubj, nextForm, 0, 0, durationPreset);
+    syncFromSelection(newSubj, nextForm, 0, 0);
   };
 
   const handleFormChange = (newForm: TieFormKey) => {
@@ -399,19 +397,19 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     setSelectedActivityIdx(0);
     setSelectedSpecIdx(0);
     setSchemeContextNote(null);
-    syncFromSelection(subject, newForm, 0, 0, durationPreset);
+    syncFromSelection(subject, newForm, 0, 0);
   };
 
   const handleActivityChange = (newIdx: number) => {
     setSelectedActivityIdx(newIdx);
     setSelectedSpecIdx(0);
     setSchemeContextNote(null);
-    syncFromSelection(subject, formKey, newIdx, 0, durationPreset);
+    syncFromSelection(subject, formKey, newIdx, 0);
   };
 
   const handleSpecActivityChoice = (newSpecIdx: number) => {
     setSelectedSpecIdx(newSpecIdx);
-    syncFromSelection(subject, formKey, selectedActivityIdx, newSpecIdx, durationPreset);
+    syncFromSelection(subject, formKey, selectedActivityIdx, newSpecIdx);
   };
 
   const handleDurationPresetChange = (mins: 40 | 80) => {
@@ -433,7 +431,17 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     if (mode === 'blank') {
       setRemarksText('');
     } else {
-      setRemarksText(buildDefaultRemarks(activeActivity, specificActivityText, presTotal, isSwahiliDoc));
+      const currentVariant =
+        recentVariantsRef.current[recentVariantsRef.current.length - 1] ?? 0;
+      setRemarksText(
+        generateVariedRemarks(
+          activeActivity,
+          specificActivityText,
+          presTotal,
+          isSwahiliDoc,
+          currentVariant
+        )
+      );
     }
   };
 
@@ -448,11 +456,30 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
   };
 
   const handleResetStages = () => {
-    setStages(buildDefaultStages(activeActivity, specificActivityText, durationPreset, isSwahiliDoc));
+    variationCounterRef.current += 1;
+    const generated = generateVariedLessonStages({
+      activity: activeActivity,
+      specificActivity: specificActivityText,
+      durationMins: durationPreset,
+      isSwahili: isSwahiliDoc,
+      lessonSeedKey: `${subject}::${formKey}::${activeActivity.code}::${selectedSpecIdx}`,
+      recentVariants: recentVariantsRef.current,
+      manualVariationOffset: variationCounterRef.current,
+    });
+    recentVariantsRef.current = [...recentVariantsRef.current, generated.variantIndex].slice(-5);
+    setStages(generated.stages);
     setResourcesText(activeActivity.resources);
     setReferencesText(activeSyllabus.book);
     if (remarksMode === 'draft') {
-      setRemarksText(buildDefaultRemarks(activeActivity, specificActivityText, presTotal, isSwahiliDoc));
+      setRemarksText(
+        generateVariedRemarks(
+          activeActivity,
+          specificActivityText,
+          presTotal,
+          isSwahiliDoc,
+          generated.variantIndex
+        )
+      );
     }
   };
 
@@ -460,10 +487,89 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     ? SWAHILI_FORM_LABELS[formKey]
     : ENGLISH_FORM_LABELS[formKey];
 
-  const handleDownloadWord = () => {
-    const baseName = isSwahiliDoc
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashDownloadNotice = (message: string) => {
+    setDownloadNotice(message);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setDownloadNotice(null);
+      noticeTimerRef.current = null;
+    }, 4500);
+  };
+
+  const getLessonPlanBaseName = () =>
+    isSwahiliDoc
       ? `${subject.replace(/\s+/g, '_')}_${displayFormLabel.replace(/\s+/g, '_')}_ANDALIO_LA_SOMO_${activeActivity.code.replace(/[^a-zA-Z0-9]/g, '')}`
       : `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_LESSON_PLAN_${activeActivity.code.replace(/[^a-zA-Z0-9]/g, '')}`;
+
+  const isPrimaryDoc = isPrimaryForm(formKey);
+
+  const buildLessonPlanPdfBytes = () =>
+    generateTieLessonPlanPdfBytes({
+      isSwahili: isSwahiliDoc,
+      isPrimary: isPrimaryDoc,
+      schoolName,
+      teacherName,
+      formLabel: displayFormLabel,
+      subject,
+      timeSlotText,
+      lessonDate,
+      regGirls,
+      regBoys,
+      regTotal,
+      presGirls,
+      presBoys,
+      presTotal,
+      mainCompetence: activeActivity.mainComp,
+      specificCompetence: activeActivity.specComp,
+      mainActivity: activeActivity.mainAct,
+      specificActivity: specificActivityText,
+      resources: resourcesText,
+      references: referencesText,
+      stages: stages.map((st) => ({
+        label: isSwahiliDoc ? st.labelSw : st.labelEn,
+        minutes: st.minutes,
+        teachingActivities: st.teachingActivities,
+        learningActivities: st.learningActivities,
+        assessmentCriteria: st.assessmentCriteria,
+      })),
+      remarksText,
+    });
+
+  const handleDownloadPdf = () => {
+    try {
+      const filename = `${getLessonPlanBaseName()}.pdf`;
+      const pdfBytes = buildLessonPlanPdfBytes();
+      downloadDocumentFile({
+        content: pdfBytes,
+        filename,
+        mimeType: 'application/pdf',
+      });
+      flashDownloadNotice(
+        isSwahiliDoc
+          ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+          : `Downloading ${filename} — check your Downloads / Files folder.`
+      );
+    } catch (err) {
+      console.error('Lesson plan PDF export failed:', err);
+      flashDownloadNotice('Could not prepare the PDF right now. Please try Word (.doc) or try again.');
+    }
+  };
+
+  const handleDownloadWord = () => {
+    const baseName = getLessonPlanBaseName();
 
     const stageRowsHtml = stages
       .map(
@@ -509,7 +615,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
               <td style="width:48%;"><strong>${isSwahiliDoc ? 'Jina la Mwalimu:' : "Teacher's Name:"}</strong> ${escapeHtml(teacherName)}</td>
             </tr>
             <tr>
-              <td><strong>${isSwahiliDoc ? 'Kidato:' : 'Form:'}</strong> ${escapeHtml(displayFormLabel)}</td>
+              <td><strong>${isSwahiliDoc ? (isPrimaryDoc ? 'Darasa:' : 'Kidato:') : isPrimaryDoc ? 'Class:' : 'Form:'}</strong> ${escapeHtml(displayFormLabel)}</td>
               <td><strong>${isSwahiliDoc ? 'Somo:' : 'Subject:'}</strong> ${escapeHtml(subject)}</td>
             </tr>
             <tr>
@@ -520,7 +626,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
 
           <table class="tie-grid">
             <thead>
-              <tr><th colspan="6">${isSwahiliDoc ? 'Idadi ya Wanafunzi' : 'Number of students'}</th></tr>
+              <tr><th colspan="6">${isSwahiliDoc ? 'Idadi ya Wanafunzi' : isPrimaryDoc ? 'Number of pupils' : 'Number of students'}</th></tr>
               <tr>
                 <th colspan="3">${isSwahiliDoc ? 'Waliosajiliwa' : 'Registered'}</th>
                 <th colspan="3">${isSwahiliDoc ? 'Waliohudhuria' : 'Present'}</th>
@@ -583,18 +689,18 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
       </html>
     `;
 
-    const blob = new Blob(['\ufeff', docFile], { type: 'application/msword;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${baseName}.doc`;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    window.setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 1500);
+    const filename = `${baseName}.doc`;
+    downloadDocumentFile({
+      content: docFile,
+      filename,
+      mimeType: 'application/msword',
+      includeUtf8Bom: true,
+    });
+    flashDownloadNotice(
+      isSwahiliDoc
+        ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+        : `Downloading ${filename} — check your Downloads / Files folder.`
+    );
   };
 
   return (
@@ -684,7 +790,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
         }
       `}</style>
 
-      {/* Top Action Bar */}
+      {/* Top Utility Bar */}
       <div className="tie-lp-no-print elimika-glass-panel rounded-2xl p-3.5 sm:p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {onOpenSchemeOfWork && (
@@ -717,23 +823,6 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
             }`}
           >
             {showTieGuide ? 'Hide TIE Stage Guide' : '📖 TIE 4-Stage Guide'}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadWord}
-            className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
-          >
-            ⬇ Download MS Word (.doc)
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
-          >
-            🖨 Print / Save PDF
           </button>
         </div>
       </div>
@@ -789,35 +878,85 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
           </div>
 
           <div className="space-y-2.5 text-xs">
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleLevelChange('PRIMARY')}
+                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                  educationLevel === 'PRIMARY'
+                    ? 'bg-teal-600 text-white shadow-2xs'
+                    : 'elimika-glass-card text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                Primary (III–VI)
+              </button>
               <button
                 type="button"
                 onClick={() => handleLevelChange('O-LEVEL')}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
                   educationLevel === 'O-LEVEL'
                     ? 'bg-teal-600 text-white shadow-2xs'
                     : 'elimika-glass-card text-slate-700 dark:text-slate-200'
                 }`}
               >
-                O-Level (I – IV)
+                O-Level (I–IV)
               </button>
               <button
                 type="button"
                 onClick={() => handleLevelChange('A-LEVEL')}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
                   educationLevel === 'A-LEVEL'
                     ? 'bg-teal-600 text-white shadow-2xs'
                     : 'elimika-glass-card text-slate-700 dark:text-slate-200'
                 }`}
               >
-                A-Level (V – VI)
+                A-Level (V–VI)
               </button>
             </div>
+
+            {educationLevel === 'PRIMARY' && (
+              <div>
+                <div className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Primary Medium of Instruction
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handlePrimaryMediumChange('ENGLISH')}
+                    className={`py-1.5 px-2 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                      primaryMedium === 'ENGLISH'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'elimika-glass-card text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    English Medium
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrimaryMediumChange('SWAHILI')}
+                    className={`py-1.5 px-2 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                      primaryMedium === 'SWAHILI'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'elimika-glass-card text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    Swahili Medium (Kiswahili)
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Subject ({levelSubjectOptions.length}{' '}
-                {educationLevel === 'A-LEVEL' ? 'A-Level' : 'O-Level'} Syllabi)
+                {educationLevel === 'PRIMARY'
+                  ? primaryMedium === 'SWAHILI'
+                    ? 'Swahili Medium'
+                    : 'English Medium'
+                  : educationLevel === 'A-LEVEL'
+                  ? 'A-Level'
+                  : 'O-Level'}{' '}
+                Syllabi)
               </label>
               <select
                 value={subject}
@@ -835,7 +974,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Class / Form
+                  {educationLevel === 'PRIMARY' ? 'Standard / Class' : 'Class / Form'}
                 </label>
                 <select
                   value={formKey}
@@ -900,21 +1039,22 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Specific Activity (from Scheme row)
+                Specific Learning Activity ({lessonBreakdown.length} lesson
+                {lessonBreakdown.length > 1 ? 's' : ''} · max 2 periods each)
               </label>
-              {activeActivity.specActs.length > 1 && (
+              {lessonBreakdown.length > 1 && (
                 <select
-                  value={selectedSpecIdx}
+                  value={selectedSpecIdx >= 0 ? selectedSpecIdx : 0}
                   onChange={(e) => handleSpecActivityChoice(Number(e.target.value))}
                   className="w-full mb-1.5 px-2.5 py-1.5 rounded-xl elimika-glass-card bg-white/80 dark:bg-slate-900/70 text-slate-800 dark:text-slate-100 font-semibold text-[11px] cursor-pointer"
                 >
-                  {activeActivity.specActs.map((sa, idx) => (
-                    <option key={idx} value={idx}>
-                      Part {idx + 1}: {sa.slice(0, 68)}
-                      {sa.length > 68 ? '…' : ''}
+                  {lessonBreakdown.map((ls, idx) => (
+                    <option key={ls.lessonIndex} value={idx}>
+                      Lesson {ls.lessonIndex} ({ls.periods}p · {ls.durationMinutes}m):{' '}
+                      {ls.text.slice(0, 62)}
+                      {ls.text.length > 62 ? '…' : ''}
                     </option>
                   ))}
-                  <option value={-1}>All Specific Activities Combined</option>
                 </select>
               )}
               <textarea
@@ -983,7 +1123,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
 
             <div className="elimika-glass-card rounded-xl p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                <span>Number of Students</span>
+                <span>{isPrimaryDoc ? 'Number of Pupils' : 'Number of Students'}</span>
                 <span className="text-teal-700 dark:text-teal-300">
                   Reg: {regTotal} · Pres: {presTotal}
                 </span>
@@ -1116,7 +1256,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
                   onClick={handleResetStages}
                   className="px-2.5 py-1 rounded-lg elimika-glass-card text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:text-teal-600 cursor-pointer"
                 >
-                  ↺ Auto-Fill From Scheme
+                  ↻ Regenerate Fresh Wording
                 </button>
               </div>
 
@@ -1200,7 +1340,15 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
                   <span className="tie-lp-meta-val">{teacherName}</span>
                 </div>
                 <div className="tie-lp-meta-line">
-                  <strong>{isSwahiliDoc ? 'Kidato:' : 'Form:'}</strong>
+                  <strong>
+                    {isSwahiliDoc
+                      ? isPrimaryDoc
+                        ? 'Darasa:'
+                        : 'Kidato:'
+                      : isPrimaryDoc
+                      ? 'Class:'
+                      : 'Form:'}
+                  </strong>
                   <span className="tie-lp-meta-val">{displayFormLabel}</span>
                 </div>
                 <div className="tie-lp-meta-line">
@@ -1217,12 +1365,16 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
                 </div>
               </div>
 
-              {/* Official Number of Students Table */}
+              {/* Official Number of Students / Pupils Table */}
               <table className="tie-lp-table">
                 <thead>
                   <tr>
                     <th colSpan={6}>
-                      {isSwahiliDoc ? 'Idadi ya Wanafunzi' : 'Number of students'}
+                      {isSwahiliDoc
+                        ? 'Idadi ya Wanafunzi'
+                        : isPrimaryDoc
+                        ? 'Number of pupils'
+                        : 'Number of students'}
                     </th>
                   </tr>
                   <tr>
@@ -1339,6 +1491,56 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
             </div>
           </main>
         </div>
+      </div>
+
+      {/* Bottom Download Section (shown after finishing details and preview) */}
+      <div className="tie-lp-no-print mt-5 elimika-glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div className="text-xs font-black text-teal-700 dark:text-teal-300 uppercase tracking-wide">
+              {isSwahiliDoc ? '3. Pakua Andalio la Somo' : '3. Download Lesson Plan'}
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+              {isSwahiliDoc
+                ? 'Ukimaliza kujaza taarifa zote, pakua Andalio la Somo kama PDF au Word.'
+                : 'Once you have finished filling in all lesson details, download your Lesson Plan below.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
+            >
+              ⬇ Download PDF (.pdf)
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadWord}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
+            >
+              ⬇ Download Word (.doc)
+            </button>
+          </div>
+        </div>
+
+        {downloadNotice && (
+          <div
+            role="status"
+            className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-xs font-bold flex items-center justify-between gap-2"
+          >
+            <span>✅ {downloadNotice}</span>
+            <button
+              type="button"
+              onClick={() => setDownloadNotice(null)}
+              className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer"
+              aria-label="Dismiss download notice"
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
