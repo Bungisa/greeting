@@ -3510,13 +3510,29 @@ app.get('/assets/aistudio/:filename', (req, res) => {
   return res.status(404).send('Not found');
 });
 
-// Stateless attachment export endpoint so Android WebView, iOS Safari/PWA, and mobile browsers
-// receive a genuine Content-Disposition: attachment HTTP response instead of fragile blob: links.
+// Attachment export endpoints so Capacitor Android APKs, Android WebView, iOS Safari/PWA,
+// and mobile browsers receive a genuine Content-Disposition: attachment HTTP GET/POST response.
 const ALLOWED_EXPORT_MIMES: Record<string, string> = {
   'application/pdf': '.pdf',
   'application/msword': '.doc',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
 };
+
+interface ValidatedExportPayload {
+  mimeType: string;
+  safeFilename: string;
+  fileBuf: Buffer;
+}
+
+interface PreparedExportEntry extends ValidatedExportPayload {
+  expiresAt: number;
+}
+
+const PREPARED_EXPORT_TTL_MS = 5 * 60 * 1000;
+const MAX_PREPARED_EXPORTS = 40;
+const MAX_PREPARED_EXPORT_BYTES = 50 * 1024 * 1024;
+const preparedExportFiles = new Map<string, PreparedExportEntry>();
+let preparedExportTotalBytes = 0;
 
 function matchesExpectedExportSignature(mimeType: string, buf: Buffer): boolean {
   if (buf.byteLength < 8) return false;
@@ -3535,33 +3551,36 @@ function matchesExpectedExportSignature(mimeType: string, buf: Buffer): boolean 
   return false;
 }
 
-app.post('/api/export-file', publicProxyRateLimiter, (req, res) => {
-  const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.split(';')[0].trim().toLowerCase() : '';
+function validateAndParseExportPayload(
+  body: Record<string, unknown> | undefined
+): { ok: true; data: ValidatedExportPayload } | { ok: false; error: string } {
+  const rawMime =
+    typeof body?.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : '';
   const expectedExt = ALLOWED_EXPORT_MIMES[rawMime];
   if (!expectedExt) {
-    return res.status(400).json({ error: 'Unsupported export file type.' });
+    return { ok: false, error: 'Unsupported export file type.' };
   }
 
-  const rawBase64 = typeof req.body?.base64Data === 'string' ? req.body.base64Data : '';
+  const rawBase64 = typeof body?.base64Data === 'string' ? body.base64Data : '';
   if (!rawBase64 || rawBase64.length > 11 * 1024 * 1024) {
-    return res.status(400).json({ error: 'Missing or oversized export payload.' });
+    return { ok: false, error: 'Missing or oversized export payload.' };
   }
 
   const cleanBase64 = rawBase64.replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
-    return res.status(400).json({ error: 'Invalid base64 export payload.' });
+    return { ok: false, error: 'Invalid base64 export payload.' };
   }
 
   const fileBuf = Buffer.from(cleanBase64, 'base64');
   if (fileBuf.byteLength === 0 || fileBuf.byteLength > 8 * 1024 * 1024) {
-    return res.status(400).json({ error: 'Export file exceeds maximum allowed size.' });
+    return { ok: false, error: 'Export file exceeds maximum allowed size.' };
   }
 
   if (!matchesExpectedExportSignature(rawMime, fileBuf)) {
-    return res.status(400).json({ error: 'Export content does not match declared document format.' });
+    return { ok: false, error: 'Export content does not match declared document format.' };
   }
 
-  const rawName = typeof req.body?.filename === 'string' ? req.body.filename.trim() : 'Elimika_Document';
+  const rawName = typeof body?.filename === 'string' ? body.filename.trim() : 'Elimika_Document';
   const safeBase =
     rawName
       .replace(/\.[^./\\]+$/, '')
@@ -3571,15 +3590,99 @@ app.post('/api/export-file', publicProxyRateLimiter, (req, res) => {
       .slice(0, 100) || 'Elimika_Document';
   const safeFilename = `${safeBase}${expectedExt}`;
 
-  res.setHeader('Content-Type', rawMime);
+  return {
+    ok: true,
+    data: {
+      mimeType: rawMime,
+      safeFilename,
+      fileBuf,
+    },
+  };
+}
+
+function prunePreparedExports(incomingBytes = 0): void {
+  const now = Date.now();
+  for (const [token, entry] of preparedExportFiles.entries()) {
+    if (now > entry.expiresAt) {
+      preparedExportFiles.delete(token);
+      preparedExportTotalBytes = Math.max(0, preparedExportTotalBytes - entry.fileBuf.byteLength);
+    }
+  }
+  while (
+    preparedExportFiles.size >= MAX_PREPARED_EXPORTS ||
+    (preparedExportFiles.size > 0 && preparedExportTotalBytes + incomingBytes > MAX_PREPARED_EXPORT_BYTES)
+  ) {
+    const oldestKey = preparedExportFiles.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = preparedExportFiles.get(oldestKey);
+    preparedExportFiles.delete(oldestKey);
+    if (oldest) {
+      preparedExportTotalBytes = Math.max(0, preparedExportTotalBytes - oldest.fileBuf.byteLength);
+    }
+  }
+}
+
+function sendExportAttachmentResponse(res: express.Response, payload: ValidatedExportPayload): express.Response {
+  res.setHeader('Content-Type', payload.mimeType);
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`
+    `attachment; filename="${payload.safeFilename}"; filename*=UTF-8''${encodeURIComponent(payload.safeFilename)}`
   );
-  res.setHeader('Content-Length', String(fileBuf.byteLength));
+  res.setHeader('Content-Length', String(payload.fileBuf.byteLength));
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', 'sandbox');
   res.setHeader('Cache-Control', 'no-store');
-  return res.status(200).end(fileBuf);
+  return res.status(200).end(payload.fileBuf);
+}
+
+app.post('/api/export-file/prepare', publicProxyRateLimiter, (req, res) => {
+  const parsed = validateAndParseExportPayload(req.body as Record<string, unknown> | undefined);
+  if (!parsed.ok) {
+    return res.status(400).json({ error: parsed.error });
+  }
+
+  prunePreparedExports(parsed.data.fileBuf.byteLength);
+  const token = crypto.randomBytes(24).toString('hex');
+  preparedExportFiles.set(token, {
+    ...parsed.data,
+    expiresAt: Date.now() + PREPARED_EXPORT_TTL_MS,
+  });
+  preparedExportTotalBytes += parsed.data.fileBuf.byteLength;
+
+  return res.status(200).json({
+    ok: true,
+    token,
+    filename: parsed.data.safeFilename,
+    downloadPath: `/api/export-file/${token}/${encodeURIComponent(parsed.data.safeFilename)}`,
+  });
+});
+
+app.get(['/api/export-file/:token', '/api/export-file/:token/:filename'], publicProxyRateLimiter, (req, res) => {
+  const token = typeof req.params.token === 'string' ? req.params.token.trim().toLowerCase() : '';
+  if (!/^[a-f0-9]{48}$/.test(token)) {
+    return res.status(400).send('Invalid download link.');
+  }
+
+  const entry = preparedExportFiles.get(token);
+  if (!entry) {
+    return res.status(404).send('Download link has expired. Please tap Download again.');
+  }
+  if (Date.now() > entry.expiresAt) {
+    preparedExportFiles.delete(token);
+    preparedExportTotalBytes = Math.max(0, preparedExportTotalBytes - entry.fileBuf.byteLength);
+    return res.status(404).send('Download link has expired. Please tap Download again.');
+  }
+
+  return sendExportAttachmentResponse(res, entry);
+});
+
+app.post('/api/export-file', publicProxyRateLimiter, (req, res) => {
+  const parsed = validateAndParseExportPayload(req.body as Record<string, unknown> | undefined);
+  if (!parsed.ok) {
+    return res.status(400).json({ error: parsed.error });
+  }
+
+  return sendExportAttachmentResponse(res, parsed.data);
 });
 
 // Direct PDF binary download proxy so mobile & desktop browsers save straight to internal storage

@@ -16,7 +16,7 @@ import {
   mapElimikaContextToTie,
   mapPrimarySubjectAcrossMedium,
 } from '../data/tieSchemeSyllabi2027';
-import { downloadDocumentFile } from '../utils/mobileFileDownload';
+import { downloadDocumentFile, type DownloadResult } from '../utils/mobileFileDownload';
 import { buildLessonSizedActivitiesForPeriods } from '../utils/tieLessonBreakdown';
 import { generateTieLessonPlanPdfBytes } from '../utils/tieLessonPlanPdf';
 import {
@@ -488,7 +488,11 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     ? SWAHILI_FORM_LABELS[formKey]
     : ENGLISH_FORM_LABELS[formKey];
 
-  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<{
+    message: string;
+    downloadUrl?: string;
+  } | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<'pdf' | 'word' | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -499,15 +503,36 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     };
   }, []);
 
-  const flashDownloadNotice = (message: string) => {
-    setDownloadNotice(message);
+  const flashDownloadNotice = (message: string, downloadUrl?: string) => {
+    setDownloadNotice({ message, downloadUrl });
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = window.setTimeout(() => {
       setDownloadNotice(null);
       noticeTimerRef.current = null;
-    }, 4500);
+    }, downloadUrl ? 9000 : 5000);
+  };
+
+  const formatDownloadNoticeMessage = (result: DownloadResult): string => {
+    if (result.method === 'native-android') {
+      return isSwahiliDoc
+        ? `Imepakuliwa ${result.filename} kwenye folda ya Downloads.`
+        : `Saved ${result.filename} to your Downloads folder.`;
+    }
+    if (result.method === 'external-browser-download') {
+      return isSwahiliDoc
+        ? `Inafungua kivinjari kupakua ${result.filename} — angalia folda ya Downloads.`
+        : `Opening browser to download ${result.filename} — check your Downloads folder.`;
+    }
+    if (result.method === 'web-share') {
+      return isSwahiliDoc
+        ? `${result.filename} iko tayari kuhifadhiwa.`
+        : `${result.filename} is ready to save or share.`;
+    }
+    return isSwahiliDoc
+      ? `Inapakua ${result.filename} — angalia folda ya Downloads kwenye simu yako.`
+      : `Downloading ${result.filename} — check your Downloads / Files folder.`;
   };
 
   const getLessonPlanBaseName = () =>
@@ -550,6 +575,8 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
     });
 
   const handleDownloadPdf = async () => {
+    if (downloadingFormat !== null) return;
+    setDownloadingFormat('pdf');
     try {
       const filename = `${getLessonPlanBaseName()}.pdf`;
       const pdfBytes = buildLessonPlanPdfBytes();
@@ -559,20 +586,21 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
         mimeType: 'application/pdf',
       });
       if (result !== 'cancelled') {
-        flashDownloadNotice(
-          isSwahiliDoc
-            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-            : `Downloading ${filename} — check your Downloads / Files folder.`
-        );
+        flashDownloadNotice(formatDownloadNoticeMessage(result), result.downloadUrl);
       }
     } catch (err) {
       console.error('Lesson plan PDF export failed:', err);
       flashDownloadNotice('Could not prepare the PDF right now. Please try Word (.doc) or try again.');
+    } finally {
+      setDownloadingFormat(null);
     }
   };
 
   const handleDownloadWord = async () => {
-    const baseName = getLessonPlanBaseName();
+    if (downloadingFormat !== null) return;
+    setDownloadingFormat('word');
+    try {
+      const baseName = getLessonPlanBaseName();
 
     const stageRowsHtml = stages
       .map(
@@ -692,7 +720,6 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
       </html>
     `;
 
-    try {
       const filename = `${baseName}.doc`;
       const result = await downloadDocumentFile({
         content: docFile,
@@ -701,15 +728,13 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
         includeUtf8Bom: true,
       });
       if (result !== 'cancelled') {
-        flashDownloadNotice(
-          isSwahiliDoc
-            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-            : `Downloading ${filename} — check your Downloads / Files folder.`
-        );
+        flashDownloadNotice(formatDownloadNoticeMessage(result), result.downloadUrl);
       }
     } catch (err) {
       console.error('Lesson plan Word export failed:', err);
       flashDownloadNotice('Could not prepare the Word file right now. Please try PDF (.pdf) or try again.');
+    } finally {
+      setDownloadingFormat(null);
     }
   };
 
@@ -1520,17 +1545,27 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={downloadingFormat !== null}
               onClick={handleDownloadPdf}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
             >
-              ⬇ Download PDF (.pdf)
+              {downloadingFormat === 'pdf'
+                ? isSwahiliDoc
+                  ? '⏳ Inaandaa PDF...'
+                  : '⏳ Preparing PDF...'
+                : '⬇ Download PDF (.pdf)'}
             </button>
             <button
               type="button"
+              disabled={downloadingFormat !== null}
               onClick={handleDownloadWord}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-black cursor-pointer shadow-xs transition-colors"
             >
-              ⬇ Download Word (.doc)
+              {downloadingFormat === 'word'
+                ? isSwahiliDoc
+                  ? '⏳ Inaandaa Word...'
+                  : '⏳ Preparing Word...'
+                : '⬇ Download Word (.doc)'}
             </button>
           </div>
         </div>
@@ -1538,13 +1573,25 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
         {downloadNotice && (
           <div
             role="status"
-            className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-xs font-bold flex items-center justify-between gap-2"
+            className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-xs font-bold flex items-start justify-between gap-2"
           >
-            <span>✅ {downloadNotice}</span>
+            <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-snug">
+              <span>✅ {downloadNotice.message}</span>
+              {downloadNotice.downloadUrl && (
+                <a
+                  href={downloadNotice.downloadUrl}
+                  className="inline-block underline font-extrabold text-emerald-800 dark:text-emerald-200 ml-1.5"
+                >
+                  {isSwahiliDoc
+                    ? 'Bofya hapa kama haikupakua'
+                    : "Tap here if download didn't start"}
+                </a>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => setDownloadNotice(null)}
-              className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer"
+              className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer shrink-0 leading-none pt-0.5"
               aria-label="Dismiss download notice"
             >
               ✕

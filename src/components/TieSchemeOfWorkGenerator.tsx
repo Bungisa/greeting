@@ -16,7 +16,7 @@ import {
   mapElimikaContextToTie,
   mapPrimarySubjectAcrossMedium,
 } from '../data/tieSchemeSyllabi2027';
-import { downloadDocumentFile } from '../utils/mobileFileDownload';
+import { downloadDocumentFile, type DownloadResult } from '../utils/mobileFileDownload';
 import {
   buildLessonSizedActivitiesForSlots,
   buildRevisionLessonActivities,
@@ -1097,7 +1097,11 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     };
   }, [mergedItems, currentActivities.length]);
 
-  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<{
+    message: string;
+    downloadUrl?: string;
+  } | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<'pdf' | 'word' | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -1108,18 +1112,42 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     };
   }, []);
 
-  const flashDownloadNotice = (message: string) => {
-    setDownloadNotice(message);
+  const flashDownloadNotice = (message: string, downloadUrl?: string) => {
+    setDownloadNotice({ message, downloadUrl });
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = window.setTimeout(() => {
       setDownloadNotice(null);
       noticeTimerRef.current = null;
-    }, 4500);
+    }, downloadUrl ? 9000 : 5000);
+  };
+
+  const formatDownloadNoticeMessage = (result: DownloadResult): string => {
+    if (result.method === 'native-android') {
+      return isSwahiliDoc
+        ? `Imepakuliwa ${result.filename} kwenye folda ya Downloads.`
+        : `Saved ${result.filename} to your Downloads folder.`;
+    }
+    if (result.method === 'external-browser-download') {
+      return isSwahiliDoc
+        ? `Inafungua kivinjari kupakua ${result.filename} — angalia folda ya Downloads.`
+        : `Opening browser to download ${result.filename} — check your Downloads folder.`;
+    }
+    if (result.method === 'web-share') {
+      return isSwahiliDoc
+        ? `${result.filename} iko tayari kuhifadhiwa.`
+        : `${result.filename} is ready to save or share.`;
+    }
+    return isSwahiliDoc
+      ? `Inapakua ${result.filename} — angalia folda ya Downloads kwenye simu yako.`
+      : `Downloading ${result.filename} — check your Downloads / Files folder.`;
   };
 
   const handleDownloadScheme = async (format: 'pdf' | 'word') => {
+    if (downloadingFormat !== null) return;
+    setDownloadingFormat(format);
+
     const baseName = isSwahiliDoc
       ? `${subject.replace(/\s+/g, '_')}_${displayClassLabel.replace(/\s+/g, '_')}_AZIMIO_LA_KAZI_${effectiveYear}`
       : `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}`;
@@ -1144,15 +1172,13 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
           mimeType: 'application/pdf',
         });
         if (result !== 'cancelled') {
-          flashDownloadNotice(
-            isSwahiliDoc
-              ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-              : `Downloading ${filename} — check your Downloads / Files folder.`
-          );
+          flashDownloadNotice(formatDownloadNoticeMessage(result), result.downloadUrl);
         }
       } catch (err) {
         console.error('Scheme of work PDF export failed:', err);
         flashDownloadNotice('Could not prepare the PDF right now. Please try Word (.doc) or try again.');
+      } finally {
+        setDownloadingFormat(null);
       }
       return;
     }
@@ -1288,15 +1314,13 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
         includeUtf8Bom: true,
       });
       if (result !== 'cancelled') {
-        flashDownloadNotice(
-          isSwahiliDoc
-            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-            : `Downloading ${filename} — check your Downloads / Files folder.`
-        );
+        flashDownloadNotice(formatDownloadNoticeMessage(result), result.downloadUrl);
       }
     } catch (err) {
       console.error('Scheme of work Word export failed:', err);
       flashDownloadNotice('Could not prepare the Word file right now. Please try PDF (.pdf) or try again.');
+    } finally {
+      setDownloadingFormat(null);
     }
   };
 
@@ -1658,30 +1682,52 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={downloadingFormat !== null}
                 onClick={() => handleDownloadScheme('pdf')}
-                className="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
+                className="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 disabled:cursor-wait text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
               >
-                ⬇ Download PDF (.pdf)
+                {downloadingFormat === 'pdf'
+                  ? isSwahiliDoc
+                    ? '⏳ Inaandaa PDF...'
+                    : '⏳ Preparing PDF...'
+                  : '⬇ Download PDF (.pdf)'}
               </button>
               <button
                 type="button"
+                disabled={downloadingFormat !== null}
                 onClick={() => handleDownloadScheme('word')}
-                className="px-3 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
+                className="px-3 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-wait text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
               >
-                ⬇ Download Word (.doc)
+                {downloadingFormat === 'word'
+                  ? isSwahiliDoc
+                    ? '⏳ Inaandaa Word...'
+                    : '⏳ Preparing Word...'
+                  : '⬇ Download Word (.doc)'}
               </button>
             </div>
 
             {downloadNotice && (
               <div
                 role="status"
-                className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-[11px] font-bold flex items-center justify-between gap-2"
+                className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-[11px] font-bold flex items-start justify-between gap-2"
               >
-                <span>✅ {downloadNotice}</span>
+                <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-snug">
+                  <span>✅ {downloadNotice.message}</span>
+                  {downloadNotice.downloadUrl && (
+                    <a
+                      href={downloadNotice.downloadUrl}
+                      className="inline-block underline font-extrabold text-emerald-800 dark:text-emerald-200 ml-1.5"
+                    >
+                      {isSwahiliDoc
+                        ? 'Bofya hapa kama haikupakua'
+                        : "Tap here if download didn't start"}
+                    </a>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setDownloadNotice(null)}
-                  className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer shrink-0"
+                  className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer shrink-0 leading-none pt-0.5"
                   aria-label="Dismiss download notice"
                 >
                   ✕
