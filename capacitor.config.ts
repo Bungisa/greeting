@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'online.elimika.ap',
-  appName: 'Elimika Tanzania',
+  appName: 'Elimika Online',
   webDir: 'dist',
   server: {
     // Loads your live Vercel production app directly so every website update
@@ -27,7 +27,7 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: '#0f172a',
+      backgroundColor: '#030944',
       showSpinner: false,
     },
   },

@@ -3327,7 +3327,7 @@ app.get(['/s/:pageType/:docId', '/s/:docId'], async (req, res) => {
   const origin = `${proto}://${safeHost}`;
 
   const cleanTitle = meta.title;
-  const subtitle = [meta.form, meta.subject].filter(Boolean).join(' · ') || 'Elimika Tanzania';
+  const subtitle = [meta.form, meta.subject].filter(Boolean).join(' · ') || 'Elimika Online';
   const coverUrl = meta.driveId
     ? `${origin}/api/share/cover/${encodeURIComponent(meta.driveId)}.jpg`
     : `${origin}/pwa-512x512.png`;
@@ -4468,7 +4468,7 @@ async function startServer() {
   }
 
   const httpServer = app.listen(PORT, HOST, () => {
-    console.log(`Elimika Tanzania server listening on http://${HOST}:${PORT}`);
+    console.log(`Elimika Online server listening on http://${HOST}:${PORT}`);
     setTimeout(() => {
       void ensureServerQuestionBankSeeded();
     }, 500);

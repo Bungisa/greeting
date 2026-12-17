@@ -1,4 +1,4 @@
-# Elimika Tanzania — Android Capacitor + Google AdMob Build Guide
+# Elimika Online — Android Capacitor + Google AdMob Build Guide
 
 Your project is pre-configured with **Capacitor** (`online.elimika.ap`) and **`@capacitor-community/admob`**, loading **`https://elimika.online`** in fullscreen (zero Chrome address bar) while serving **Google AdMob** natively on Android and **Google AdSense** only in web browsers.
 
@@ -22,12 +22,12 @@ npm run android:setup
 npm run cap:open:android
 ```
 
-`npm run android:setup` automatically creates the `android/` project, wires `@capacitor-community/admob`, adds the `APPLICATION_ID` meta-data tag + `AD_ID` permission to `AndroidManifest.xml`, adds `admob_app_id` to `strings.xml`, and enables **R8 DEX code optimization & obfuscation** (`minifyEnabled true`, `shrinkResources true`, `proguard-android-optimize.txt`, and `proguard-rules.pro`) so Google Play Console's DEX Obfuscation check passes well above 25%.
+`npm run android:setup` automatically creates the `android/` project, replaces the default Capacitor app icon & splash screen with the official **Elimika Online** adaptive icon and splash screen, wires `@capacitor-community/admob`, adds the `APPLICATION_ID` meta-data tag + `AD_ID` permission to `AndroidManifest.xml`, adds `admob_app_id` to `strings.xml`, and enables **R8 DEX code optimization & obfuscation** (`minifyEnabled true`, `shrinkResources true`, `proguard-android-optimize.txt`, and `proguard-rules.pro`) so Google Play Console's DEX Obfuscation check passes well above 25%.
 
 ---
 
 ## 3. Paste Your Real AdMob App ID (One Line!)
-Open `android/app/src/main/res/values/strings.xml` and replace the Google Test App ID with your real Android App ID from **AdMob → Apps → Elimika Tanzania → App settings**:
+Open `android/app/src/main/res/values/strings.xml` and replace the Google Test App ID with your real Android App ID from **AdMob → Apps → Elimika Online → App settings**:
 
 ```xml
 <string name="admob_app_id">ca-app-pub-7814843623545511~YOUR_APP_ID_SUFFIX</string>

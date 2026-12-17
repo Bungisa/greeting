@@ -1,10 +1,16 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   User,
 } from 'firebase/auth';
 import {
@@ -97,53 +103,166 @@ export async function testFirestoreConnection(): Promise<boolean> {
   }
 }
 
-export async function signInWithGoogle(): Promise<User | null> {
-  const provider = new GoogleAuthProvider();
-  const cred = await signInWithPopup(auth, provider);
-  if (cred.user) {
-    const isBootstrappedAdmin =
-      cred.user.email?.toLowerCase() === 'mohamedshabani751@gmail.com' &&
-      cred.user.emailVerified;
-    const userRef = doc(db, 'users', cred.user.uid);
-    const displayName = (cred.user.displayName || cred.user.email || 'Elimika User').slice(0, 110);
-    const email = (cred.user.email || '').slice(0, 160);
-    const updatedAt = new Date().toISOString();
-    try {
-      const existingSnap = await getDoc(userRef);
-      if (existingSnap.exists()) {
-        // Preserve existing role (e.g., admin-promoted 'teacher') on repeat sign-ins
-        const existingRole = existingSnap.data()?.role;
-        const nextRole =
-          isBootstrappedAdmin
-            ? 'admin'
-            : existingRole === 'teacher' || existingRole === 'admin'
-            ? existingRole
-            : 'student';
-        await setDoc(
-          userRef,
-          {
-            uid: cred.user.uid,
-            displayName,
-            email,
-            role: nextRole,
-            updatedAt,
-          },
-          { merge: true }
-        );
-      } else {
-        await setDoc(userRef, {
-          uid: cred.user.uid,
+const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function syncUserProfileDoc(user: User, preferredDisplayName?: string): Promise<void> {
+  const isBootstrappedAdmin =
+    user.email?.toLowerCase() === 'mohamedshabani751@gmail.com' && user.emailVerified;
+  const userRef = doc(db, 'users', user.uid);
+  const rawName = (preferredDisplayName || user.displayName || user.email || 'Elimika User').trim();
+  const displayName = (rawName || 'Elimika User').slice(0, 110);
+  const email = (user.email || '').trim().slice(0, 160);
+  const updatedAt = new Date().toISOString();
+
+  try {
+    const existingSnap = await getDoc(userRef);
+    if (existingSnap.exists()) {
+      // Preserve existing role (e.g., admin-promoted 'teacher') on repeat sign-ins
+      const existingRole = existingSnap.data()?.role;
+      const nextRole = isBootstrappedAdmin
+        ? 'admin'
+        : existingRole === 'teacher' || existingRole === 'admin'
+          ? existingRole
+          : 'student';
+      await setDoc(
+        userRef,
+        {
+          uid: user.uid,
           displayName,
           email,
-          role: isBootstrappedAdmin ? 'admin' : 'student',
+          role: nextRole,
           updatedAt,
-        });
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${cred.user.uid}`);
+        },
+        { merge: true }
+      );
+    } else {
+      await setDoc(userRef, {
+        uid: user.uid,
+        displayName,
+        email,
+        role: isBootstrappedAdmin ? 'admin' : 'student',
+        updatedAt,
+      });
     }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+  }
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  if (cred.user) {
+    await syncUserProfileDoc(cred.user);
   }
   return cred.user;
+}
+
+export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+  try {
+    const cred = await getRedirectResult(auth);
+    if (cred?.user) {
+      await syncUserProfileDoc(cred.user);
+      return cred.user;
+    }
+  } catch (err) {
+    console.warn('Redirect sign-in check failed:', err);
+  }
+  return null;
+}
+
+export async function signUpWithEmailPassword(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<User> {
+  const cleanName = fullName.trim().slice(0, 100);
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (cleanName.length < 2) {
+    throw new Error('Please enter your full name (at least 2 characters).');
+  }
+  if (!BASIC_EMAIL_RE.test(cleanEmail) || cleanEmail.length > 160) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (password.length < 6 || password.length > 128) {
+    throw new Error('Password must be between 6 and 128 characters.');
+  }
+
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  try {
+    await updateProfile(cred.user, { displayName: cleanName });
+  } catch {
+    // Non-fatal if display name update fails immediately after creation
+  }
+  await syncUserProfileDoc(cred.user, cleanName);
+
+  // Send verification email in background so cloud activity sync unlocks once verified
+  sendEmailVerification(cred.user).catch(() => {
+    // Non-blocking
+  });
+
+  return cred.user;
+}
+
+export async function signInWithEmailPassword(email: string, password: string): Promise<User> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!BASIC_EMAIL_RE.test(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (!password) {
+    throw new Error('Please enter your password.');
+  }
+
+  const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+  await syncUserProfileDoc(cred.user);
+  return cred.user;
+}
+
+export async function sendUserPasswordReset(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!BASIC_EMAIL_RE.test(cleanEmail)) {
+    throw new Error('Please enter a valid email address to reset your password.');
+  }
+  await sendPasswordResetEmail(auth, cleanEmail);
+}
+
+export function getFriendlyAuthErrorMessage(err: unknown): string {
+  const code = typeof err === 'object' && err !== null && 'code' in err
+    ? String((err as { code?: unknown }).code || '')
+    : '';
+
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Please switch to Sign In.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please use at least 6 characters.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Please check and try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a minute and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Email & Password sign-in is not yet enabled in Firebase Console. Please enable Email/Password under Authentication → Sign-in method.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Console yet. Please add elimika.online under Authentication → Settings → Authorized domains.';
+    case 'auth/popup-blocked':
+      return 'Pop-up sign-in was blocked inside this app. Please use Email & Password above.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Google sign-in was cancelled.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection and try again.';
+    default:
+      if (err instanceof Error && err.message && !err.message.includes('Firebase:')) {
+        return err.message;
+      }
+      return 'Could not complete sign in. Please try again.';
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {
@@ -828,7 +947,9 @@ export function sanitizeUserActivityDoc(
 export async function loadUserActivityFromCloud(
   uid: string
 ): Promise<UserActivityCloudDoc | null> {
-  if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
+    return null;
+  }
   try {
     const snap = await getDoc(doc(db, 'userActivity', uid));
     if (!snap.exists()) return null;
@@ -843,7 +964,9 @@ export async function saveUserActivityToCloud(
   uid: string,
   activity: Partial<UserActivityCloudDoc>
 ): Promise<boolean> {
-  if (!auth.currentUser || auth.currentUser.uid !== uid) return false;
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
+    return false;
+  }
   const payload = sanitizeUserActivityDoc(uid, activity);
   try {
     await setDoc(doc(db, 'userActivity', uid), payload);

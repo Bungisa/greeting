@@ -3368,7 +3368,7 @@ export function generateLocalSmartTutorReply(
     )
   ) {
     if (/^(mambo|habari|shikamoo|niaje|sasa|hujambo|hamjambo)/i.test(strippedPunct)) {
-      return `Habari! 👋 Karibu kwenye **Moha AI** ndani ya **Elimika Tanzania**.\n\nKwa sasa tupo kwenye **${effectiveCls} — ${effectiveSub}**. Unaweza kuniuliza swali lolote la masomo, kuomba maelezo rahisi ya mada, au kufanya maswali ya mazoezi. Nikusaidie nini leo?`;
+      return `Habari! 👋 Karibu kwenye **Moha AI** ndani ya **Elimika Online**.\n\nKwa sasa tupo kwenye **${effectiveCls} — ${effectiveSub}**. Unaweza kuniuliza swali lolote la masomo, kuomba maelezo rahisi ya mada, au kufanya maswali ya mazoezi. Nikusaidie nini leo?`;
     }
     return `Hello! 👋 Welcome to **Moha AI**, your intelligent academic assistant on **Elimika**.\n\nI noticed your current workspace is set to **${effectiveCls} — ${effectiveSub}**. How can I help you today?\n\n• **Ask a Question:** Type any topic, concept, or math/science problem for a clear step-by-step explanation.\n• **Past Paper & Book Solver:** Ask for worked solutions on any syllabus topic or past paper.\n• **Teacher Studio:** Switch to **Studio & Docs** to generate and download official 4-Stage TIE Lesson Plans or 12-Col PO-RALG Schemes of Work.`;
   }

@@ -1,25 +1,18 @@
 /**
- * Cross-platform document download & share utility for Elimika Tanzania.
+ * Cross-platform document download & share utility for Elimika Online.
  *
  * Handles every runtime reliably:
- * 1. Capacitor Android APK with native `ElimikaFileSaver` bridge -> writes directly into Android
- *    Downloads/ via MediaStore (API 29+) or external Downloads directory (API < 29).
- * 2. iOS standalone Home Screen PWAs -> prefers Web Share Level 2 (`navigator.share({ files })`)
- *    synchronously so users can Save to Files or share immediately, falling back to the prepared
- *    HTTPS GET attachment download.
- * 3. Mobile browsers, installed Android PWAs/TWAs (Chrome, Samsung Internet), in-app browsers,
- *    and already-installed Capacitor Android APKs (without native bridge yet) -> prepares a
- *    short-lived HTTPS GET download token via `/api/export-file/prepare` and navigates via
- *    `window.location.assign(url)`.
- *    - In Capacitor Android APK loading `elimika.online`, navigating to the external Cloud Run
- *      download host (`ELIMIKA_EXTERNAL_DOWNLOAD_API_BASE`) automatically hands off to Android's
- *      system browser / Download Manager via `Intent.ACTION_VIEW` without leaving the current
- *      screen or requiring an APK rebuild.
- *    - On standard mobile browsers & Android PWAs, the `Content-Disposition: attachment` GET
- *      response triggers the OS Download Manager without navigating away from the page.
- *    - Also returns `downloadUrl` so the UI can show an inline 1-tap backup link inside the
- *      confirmation banner if needed.
- * 4. Desktop browsers -> triggers an instant synchronous `blob:` `<a download>` (works offline).
+ * 1. Capacitor Android APK with native `ElimikaFileSaver` Capacitor plugin (or legacy
+ *    `window.ElimikaFileSaver` bridge) -> writes directly into Android `Downloads/` via
+ *    MediaStore (API 29+) or external Downloads directory (API < 29).
+ * 2. iOS standalone Home Screen PWAs -> invokes Web Share Level 2 (`navigator.share({ files })`)
+ *    so users can Save to Files or share immediately, falling back to server attachment download.
+ * 3. Mobile browsers & installed Android PWAs/TWAs on Vercel serverless (`elimika.online`) ->
+ *    uses stateless single-request `POST /api/export-file` returning `Content-Disposition: attachment`
+ *    directly in the same lambda (zero cross-instance memory loss), with Web Share / blob fallback.
+ * 4. Persistent mobile hosts (localhost / single-instance server) -> prepares a same-origin
+ *    HTTPS GET download token via `/api/export-file/prepare`, falling back to `POST /api/export-file`.
+ * 5. Desktop browsers -> triggers an instant synchronous `blob:` `<a download>` (works offline).
  */
 
 export type ExportMimeType =
@@ -50,16 +43,6 @@ export interface DownloadResult {
   downloadUrl?: string;
 }
 
-/**
- * Persistent backend host used for two-step `POST /api/export-file/prepare` -> `GET /api/export-file/:token/:filename`.
- * Serving downloads from this dedicated host solves two real-world mobile issues at once:
- * 1. Keeps `POST /prepare` and `GET /:token` in the same persistent server process (unlike multi-instance serverless).
- * 2. In already-installed Capacitor APKs pointed at `elimika.online`, navigating to a different host
- *    automatically opens Android's system browser / Download Manager without requiring an APK rebuild.
- */
-export const ELIMIKA_EXTERNAL_DOWNLOAD_API_BASE =
-  'https://ais-pre-utxrgt5piro4x4xpbnh75h-142058246407.europe-west2.run.app';
-
 const PREPARED_DOWNLOAD_PATH_RE = /^\/api\/export-file\/[a-f0-9]{48}(?:\/[A-Za-z0-9._%-]+)?$/;
 const PREPARE_TIMEOUT_MS = 8_000;
 
@@ -68,6 +51,18 @@ declare global {
     ElimikaFileSaver?: {
       saveBase64File: (filename: string, mimeType: string, base64Data: string) => boolean;
     };
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      Plugins?: {
+        ElimikaFileSaver?: {
+          saveBase64File: (options: {
+            filename: string;
+            mimeType: string;
+            base64Data: string;
+          }) => Promise<{ saved?: boolean; filename?: string }>;
+        };
+      };
+    };
   }
 }
 
@@ -75,10 +70,7 @@ export function isAndroidWebViewOrCapacitor(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const hasCapacitorGlobal =
-    typeof window !== 'undefined' &&
-    Boolean(
-      (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
-    );
+    typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
   return hasCapacitorGlobal || /ElimikaCapacitorApp|Capacitor|; wv\)|\bwv\)/i.test(ua);
 }
 
@@ -124,6 +116,17 @@ export function isMobileOrEmbeddedBrowser(): boolean {
   );
 }
 
+function isServerlessProductionHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location?.hostname || '').toLowerCase();
+  return (
+    host === 'elimika.online' ||
+    host.endsWith('.elimika.online') ||
+    host === 'elimika.co.tz' ||
+    host.endsWith('.elimika.co.tz')
+  );
+}
+
 export function uint8ArrayToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
   const chunks: string[] = [];
@@ -153,45 +156,15 @@ function payloadToBlob(payload: DocumentDownloadPayload): Blob {
   return new Blob([copy.buffer], { type: payload.mimeType });
 }
 
-function getHostnameSafe(originOrUrl: string): string {
-  try {
-    return new URL(originOrUrl).hostname.toLowerCase();
-  } catch {
-    return '';
-  }
-}
-
-function shouldPreferExternalDownloadOrigin(): boolean {
-  if (typeof window === 'undefined') return false;
-  const currentHost = (window.location?.hostname || '').toLowerCase();
-  const externalHost = getHostnameSafe(ELIMIKA_EXTERNAL_DOWNLOAD_API_BASE);
-  if (!currentHost || currentHost === externalHost) return false;
-
-  if (isAndroidWebViewOrCapacitor()) {
-    return true;
-  }
-
-  // Elimika production domains run on serverless hosting; route two-step GET downloads
-  // through the persistent Cloud Run backend so POST /prepare and GET /:token share memory.
-  return (
-    currentHost === 'elimika.online' ||
-    currentHost.endsWith('.elimika.online') ||
-    currentHost === 'elimika.co.tz' ||
-    currentHost.endsWith('.elimika.co.tz')
-  );
-}
-
 interface PreparedServerDownload {
   url: string;
   filename: string;
-  isExternalOrigin: boolean;
 }
 
 async function prepareServerGetDownloadUrl(
   bytes: Uint8Array,
   filename: string,
-  mimeType: ExportMimeType,
-  preferExternalOrigin: boolean
+  mimeType: ExportMimeType
 ): Promise<PreparedServerDownload | null> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
   const proto = window.location?.protocol || '';
@@ -199,72 +172,58 @@ async function prepareServerGetDownloadUrl(
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
 
   const currentOrigin = window.location.origin.replace(/\/+$/, '');
-  const currentHost = (window.location.hostname || '').toLowerCase();
-  const externalBase = ELIMIKA_EXTERNAL_DOWNLOAD_API_BASE.replace(/\/+$/, '');
-  const externalHost = getHostnameSafe(externalBase);
-
-  const orderedBases = preferExternalOrigin
-    ? [externalBase, currentOrigin]
-    : [currentOrigin, externalBase];
-
-  const candidateBases: string[] = [];
-  for (const base of orderedBases) {
-    if (base && !candidateBases.includes(base)) {
-      candidateBases.push(base);
-    }
-  }
+  if (!currentOrigin) return null;
 
   const base64Data = uint8ArrayToBase64(bytes);
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller
+    ? window.setTimeout(() => controller.abort(), PREPARE_TIMEOUT_MS)
+    : null;
 
-  for (const base of candidateBases) {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller
-      ? window.setTimeout(() => controller.abort(), PREPARE_TIMEOUT_MS)
-      : null;
+  try {
+    const response = await fetch(`${currentOrigin}/api/export-file/prepare`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        filename,
+        mimeType,
+        base64Data,
+      }),
+      signal: controller?.signal,
+    });
 
-    try {
-      const response = await fetch(`${base}/api/export-file/prepare`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          filename,
-          mimeType,
-          base64Data,
-        }),
-        signal: controller?.signal,
-      });
+    if (!response.ok) {
+      return null;
+    }
 
-      if (!response.ok) {
-        continue;
-      }
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      return null;
+    }
 
-      const data = (await response.json()) as {
-        ok?: boolean;
-        filename?: string;
-        downloadPath?: string;
+    const data = (await response.json()) as {
+      ok?: boolean;
+      filename?: string;
+      downloadPath?: string;
+    };
+
+    if (
+      data?.ok === true &&
+      typeof data.downloadPath === 'string' &&
+      PREPARED_DOWNLOAD_PATH_RE.test(data.downloadPath)
+    ) {
+      return {
+        url: `${currentOrigin}${data.downloadPath}`,
+        filename: typeof data.filename === 'string' && data.filename.trim() ? data.filename : filename,
       };
-
-      if (
-        data?.ok === true &&
-        typeof data.downloadPath === 'string' &&
-        PREPARED_DOWNLOAD_PATH_RE.test(data.downloadPath)
-      ) {
-        const baseHost = getHostnameSafe(base);
-        const resolvedUrl = `${base}${data.downloadPath}`;
-        return {
-          url: resolvedUrl,
-          filename: typeof data.filename === 'string' && data.filename.trim() ? data.filename : filename,
-          isExternalOrigin: Boolean(baseHost && currentHost && baseHost !== currentHost && baseHost === externalHost),
-        };
-      }
-    } catch {
-      // Try next candidate origin
-    } finally {
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-      }
+    }
+  } catch {
+    // Caller falls back to stateless POST form or blob download
+  } finally {
+    if (timeoutId !== null) {
+      window.clearTimeout(timeoutId);
     }
   }
 
@@ -380,7 +339,26 @@ export async function downloadDocumentFile(
 ): Promise<DownloadResult | 'cancelled'> {
   const bytes = payloadToUint8Array(payload);
 
-  // 1. Native Capacitor Android bridge (saves directly into Android Downloads/)
+  // 1a. Native Capacitor Android Plugin (registered before page load — immune to WebView timing)
+  const capacitorSaver =
+    typeof window !== 'undefined' ? window.Capacitor?.Plugins?.ElimikaFileSaver : undefined;
+  if (capacitorSaver && typeof capacitorSaver.saveBase64File === 'function') {
+    try {
+      const base64Data = uint8ArrayToBase64(bytes);
+      const res = await capacitorSaver.saveBase64File({
+        filename: payload.filename,
+        mimeType: payload.mimeType,
+        base64Data,
+      });
+      if (res?.saved !== false) {
+        return { method: 'native-android', filename: res?.filename || payload.filename };
+      }
+    } catch (err) {
+      console.warn('Capacitor ElimikaFileSaver plugin failed, trying legacy bridge:', err);
+    }
+  }
+
+  // 1b. Legacy sync Android @JavascriptInterface bridge
   if (typeof window !== 'undefined' && typeof window.ElimikaFileSaver?.saveBase64File === 'function') {
     try {
       const base64Data = uint8ArrayToBase64(bytes);
@@ -393,7 +371,7 @@ export async function downloadDocumentFile(
         return { method: 'native-android', filename: payload.filename };
       }
     } catch (err) {
-      console.warn('Native Android file saver failed, falling back:', err);
+      console.warn('Native Android file saver bridge failed, falling back:', err);
     }
   }
 
@@ -411,47 +389,90 @@ export async function downloadDocumentFile(
       if (err instanceof Error && err.name === 'AbortError') {
         return 'cancelled';
       }
-      // Fall through to HTTPS GET attachment download
+      // Fall through to server attachment download
     }
   }
 
-  // 3. Mobile browsers, installed Android PWAs/TWAs, in-app browsers, and Capacitor WebViews
+  // 3. Mobile browsers, installed Android PWAs/TWAs, in-app browsers, and older Android WebViews
   if (isMobileOrEmbeddedBrowser()) {
-    const preferExternalOrigin = shouldPreferExternalDownloadOrigin();
-    const prepared = await prepareServerGetDownloadUrl(
-      bytes,
-      payload.filename,
-      payload.mimeType,
-      preferExternalOrigin
-    );
+    // 3a. Older Play Store APK / Android WebView lacking native ElimikaFileSaver:
+    // Prefer Web Share Level 2 if supported, then stateless same-origin POST attachment.
+    if (isAndroidWebViewOrCapacitor()) {
+      if (canNativeShareFile(payload.mimeType)) {
+        const blob = payloadToBlob(payload);
+        const file = new File([blob], payload.filename, { type: payload.mimeType });
+        try {
+          await navigator.share({
+            title: payload.filename,
+            files: [file],
+          });
+          return { method: 'web-share', filename: payload.filename };
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return 'cancelled';
+          }
+        }
+      }
 
-    if (prepared) {
-      // Top-level GET navigation:
-      // - Never blocked by post-await user-gesture expiry
-      // - Triggers Capacitor BridgeWebViewClient external-host Intent.ACTION_VIEW handoff
-      // - Triggers Android/iOS OS Download Manager without leaving the current page
-      //   because the server responds with `Content-Disposition: attachment`
-      window.location.assign(prepared.url);
-      return {
-        method: prepared.isExternalOrigin ? 'external-browser-download' : 'server-get-download',
-        filename: prepared.filename,
-        downloadUrl: prepared.url,
-      };
-    }
-
-    // Fallback when `/api/export-file/prepare` is unreachable:
-    // Use top-level POST form attachment on non-WebView mobile browsers when online.
-    if (!isAndroidWebViewOrCapacitor()) {
       const submitted = submitServerAttachmentForm(
         bytes,
         payload.filename,
         payload.mimeType,
         false,
-        preferExternalOrigin ? ELIMIKA_EXTERNAL_DOWNLOAD_API_BASE : ''
+        ''
       );
       if (submitted) {
         return { method: 'server-attachment', filename: payload.filename };
       }
+
+      triggerBlobAnchorDownload(payload);
+      return { method: 'blob-anchor', filename: payload.filename };
+    }
+
+    // 3b. Vercel serverless production domains (`elimika.online`, `elimika.co.tz`):
+    // Use stateless single-request POST `/api/export-file` directly so the response returns
+    // `Content-Disposition: attachment` from the exact same serverless instance (zero 404s).
+    if (isServerlessProductionHost()) {
+      const submitted = submitServerAttachmentForm(
+        bytes,
+        payload.filename,
+        payload.mimeType,
+        false,
+        ''
+      );
+      if (submitted) {
+        return { method: 'server-attachment', filename: payload.filename };
+      }
+
+      triggerBlobAnchorDownload(payload);
+      return { method: 'blob-anchor', filename: payload.filename };
+    }
+
+    // 3c. Persistent single-instance server (localhost / dev preview):
+    // Try same-origin prepared GET first, falling back to stateless POST and blob download.
+    const prepared = await prepareServerGetDownloadUrl(
+      bytes,
+      payload.filename,
+      payload.mimeType
+    );
+    if (prepared) {
+      window.location.assign(prepared.url);
+      return {
+        method: 'server-get-download',
+        filename: prepared.filename,
+        downloadUrl: prepared.url,
+      };
+    }
+
+    const submitted = submitServerAttachmentForm(
+      bytes,
+      payload.filename,
+      payload.mimeType,
+      false,
+      ''
+    );
+    if (submitted) {
+      return { method: 'server-attachment', filename: payload.filename };
     }
 
     triggerBlobAnchorDownload(payload);

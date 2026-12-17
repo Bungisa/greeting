@@ -26,9 +26,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  completeGoogleRedirectSignIn,
   loadUserActivityFromCloud,
   saveUserActivityToCloud,
-  signInWithGoogle,
   signOutFirebase,
   subscribeToFirebaseAuth,
   testFirestoreConnection,
@@ -80,6 +80,7 @@ import {
 } from './utils/admobBridge';
 import type { DiagramPreset } from './components/InteractiveDiagramLab';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { AuthModal } from './components/AuthModal';
 import type { PlayGameRoute } from './components/ElimikaPlayHub';
 const SimulationsHub = React.lazy(() =>
   import('./components/SimulationsHub').then((m) => ({ default: m.SimulationsHub }))
@@ -327,6 +328,11 @@ function parseCSV(text: string): string[][] {
     if (currentRow.some((f) => f.length > 0)) rows.push(currentRow);
   }
   return rows;
+}
+
+function isPrimaryClassName(cls?: string): boolean {
+  if (!cls) return false;
+  return /^standard\s*[1-7]\b/i.test(normalizeClassName(cls));
 }
 
 function processParsedRows(rows: string[][]): PaperRecord[] {
@@ -1063,8 +1069,8 @@ export default function App() {
     const targetCls = cls || selectedClass || 'Form 4';
     const targetSub = sub || selectedSubject || 'General';
     const msg = issueContext
-      ? `Hello Elimika Tanzania Team 👋,\nI would like to report/request: *${issueContext}* (${targetCls} • ${targetSub}).\nLink: ${window.location.href}`
-      : `Hello Elimika Tanzania Team 👋,\nPlease upload or share past papers / TIE book for *${targetCls} — ${targetSub}*.\nLink: ${window.location.href}`;
+      ? `Hello Elimika Online Team 👋,\nI would like to report/request: *${issueContext}* (${targetCls} • ${targetSub}).\nLink: ${window.location.href}`
+      : `Hello Elimika Online Team 👋,\nPlease upload or share past papers / TIE book for *${targetCls} — ${targetSub}*.\nLink: ${window.location.href}`;
     if (cleanPhone && cleanPhone.length >= 9 && cleanPhone !== '255700000000') {
       return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
     }
@@ -1734,7 +1740,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<FirebaseAuthUser | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [activityHydrated, setActivityHydrated] = useState<boolean>(false);
-  const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const activityRestoredUidRef = useRef<string | null>(null);
@@ -1842,6 +1848,7 @@ export default function App() {
 
   useEffect(() => {
     void testFirestoreConnection();
+    void completeGoogleRedirectSignIn();
     const unsubscribe = subscribeToFirebaseAuth(async (user) => {
       setAuthUser(user);
       setAuthReady(true);
@@ -2028,23 +2035,8 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [userMenuOpen]);
 
-  const handleUserSignIn = async () => {
-    if (authBusy) return;
-    setAuthBusy(true);
-    try {
-      const signedIn = await signInWithGoogle();
-      if (signedIn) {
-        const firstName = (signedIn.displayName || signedIn.email || 'User').split(' ')[0];
-        showToast(`Signed in as ${firstName}`);
-      }
-    } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        showToast('Could not complete sign in. Please try again.');
-      }
-    } finally {
-      setAuthBusy(false);
-    }
+  const handleUserSignIn = () => {
+    setAuthModalOpen(true);
   };
 
   const handleUserSignOut = async () => {
@@ -2307,6 +2299,17 @@ export default function App() {
           return true;
         }
 
+        if (normCls && isPrimaryClassName(normCls)) {
+          setActivePage('papers');
+          setSelectedClass(normCls);
+          setSelectedSubject('');
+          setSelectedYear(rawYr || 'ALL');
+          setSelectedCategory(rawCat || 'ALL');
+          setPage(1);
+          setStep(3);
+          return true;
+        }
+
         if (normCls && matchedOfficialSub) {
           setActivePage('papers');
           setSelectedClass(normCls);
@@ -2543,9 +2546,9 @@ export default function App() {
           if (activePage === 'home') {
             nextHash = '';
           } else if (activePage === 'papers') {
-            if (step === 3 && selectedClass && selectedSubject) {
+            if (step === 3 && selectedClass && selectedSubject && !isPrimaryClassName(selectedClass)) {
               nextHash = `#class=${encodeURIComponent(selectedClass.replace(/\s+/g, '-'))}&subject=${encodeURIComponent(selectedSubject.replace(/\s+/g, '-'))}`;
-            } else if (step === 2 && selectedClass) {
+            } else if ((step === 2 || step === 3) && selectedClass) {
               nextHash = `#class=${encodeURIComponent(selectedClass.replace(/\s+/g, '-'))}`;
             } else {
               nextHash = '#past-papers';
@@ -2626,13 +2629,13 @@ export default function App() {
         if (searchQuery.trim().length > 0) {
           setSearchQuery('');
           if (cur.selectedClass) {
-            setStep(2);
+            setStep(isPrimaryClassName(cur.selectedClass) ? 3 : 2);
           } else {
             setStep(1);
             setActivePage('home');
           }
         } else {
-          setStep(2);
+          setStep(isPrimaryClassName(cur.selectedClass) || !cur.selectedSubject ? 1 : 2);
         }
         return;
       }
@@ -2762,7 +2765,7 @@ export default function App() {
     } else {
       setActivePage('papers');
       setSelectedClass(found.form);
-      setSelectedSubject(found.subject);
+      setSelectedSubject(isPrimaryClassName(found.form) ? '' : found.subject);
       setStep(3);
       setSelectedExamDetail(found);
     }
@@ -2801,12 +2804,12 @@ export default function App() {
         if (searchQuery.trim().length > 0) {
           setSearchQuery('');
           if (selectedClass) {
-            setStep(2);
+            setStep(isPrimaryClassName(selectedClass) ? 3 : 2);
           } else {
             setStep(1);
           }
         } else {
-          setStep(2);
+          setStep(isPrimaryClassName(selectedClass) || !selectedSubject ? 1 : 2);
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -3319,7 +3322,7 @@ export default function App() {
       doc.setFontSize(15);
       doc.text('THE UNITED REPUBLIC OF TANZANIA', 105, 20, { align: 'center' });
       doc.setFontSize(12);
-      doc.text('ELIMIKA TANZANIA EXAMINATION & CURRICULUM ARCHIVE', 105, 28, { align: 'center' });
+      doc.text('ELIMIKA ONLINE EXAMINATION & CURRICULUM ARCHIVE', 105, 28, { align: 'center' });
       doc.setLineWidth(0.4);
       doc.line(15, 33, 195, 33);
 
@@ -3373,7 +3376,15 @@ export default function App() {
       // ignore
     }
     setActivePage('papers');
-    setStep(2);
+    if (isPrimaryClassName(className)) {
+      setSelectedSubject('');
+      setSelectedCategory('ALL');
+      setSelectedYear('ALL');
+      setPage(1);
+      setStep(3);
+    } else {
+      setStep(2);
+    }
   }
 
   function selectSubject(subjectName: string) {
@@ -3560,7 +3571,7 @@ export default function App() {
         }, 900);
       }
     } else {
-      setStep(selectedClass ? 2 : 1);
+      setStep(selectedClass ? (isPrimaryClassName(selectedClass) ? 3 : selectedSubject ? 3 : 2) : 1);
     }
   }
 
@@ -3649,7 +3660,7 @@ export default function App() {
       (p, idx) => `${idx + 1}. ${p.title} (${p.form}) - ${getDirectDownloadUrl(p.paperUrl)}`
     );
     const text = encodeURIComponent(
-      `Hello Stationery, please print these past papers from Elimika Tanzania:\n\n${lines.join('\n')}`
+      `Hello Stationery, please print these past papers from Elimika Online:\n\n${lines.join('\n')}`
     );
     return `https://wa.me/?text=${text}`;
   }
@@ -4809,7 +4820,7 @@ export default function App() {
       pdf.setTextColor(15, 23, 42);
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(11);
-      pdf.text('ELIMIKA TANZANIA - MOHA AI', margin, y + 5);
+      pdf.text('ELIMIKA ONLINE - MOHA AI', margin, y + 5);
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(8.5);
       pdf.setTextColor(51, 65, 85);
@@ -5050,10 +5061,14 @@ export default function App() {
         );
       });
     } else {
+      const isPrimary = isPrimaryClassName(selectedClass);
       baseMatches = allPapers.filter((p) => {
         if (p.isSyllabus || p.isBook) return false;
         const matchClass = normalizeClassName(p.form).toLowerCase() === selectedClass.toLowerCase();
-        const matchSub = matchesSubjectQuery(p.subject, selectedSubject, p.title);
+        const matchSub =
+          isPrimary || !selectedSubject.trim()
+            ? true
+            : matchesSubjectQuery(p.subject, selectedSubject, p.title);
         return matchClass && matchSub;
       });
     }
@@ -5259,14 +5274,16 @@ export default function App() {
                 <span>
                   {activePage === 'home' && homeTeacherHubOpen
                     ? 'Home'
-                    : activePage === 'papers'
-                      ? selectedExamDetail
-                        ? 'Exams'
-                        : step === 3
-                          ? 'Subjects'
-                          : step === 2
-                            ? 'Classes'
-                            : 'Home'
+                      : activePage === 'papers'
+                        ? selectedExamDetail
+                          ? 'Exams'
+                          : step === 3
+                            ? isPrimaryClassName(selectedClass) || !selectedSubject
+                              ? 'Classes'
+                              : 'Subjects'
+                            : step === 2
+                              ? 'Classes'
+                              : 'Home'
                       : activePage === 'books'
                         ? selectedBookDetail
                           ? 'Books'
@@ -5410,11 +5427,10 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                disabled={authBusy}
                 onClick={handleUserSignIn}
-                className="h-8 sm:h-9 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer transition-all duration-150 shadow-2xs flex items-center justify-center disabled:opacity-60 whitespace-nowrap"
+                className="h-8 sm:h-9 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer transition-all duration-150 shadow-2xs flex items-center justify-center whitespace-nowrap"
               >
-                {authBusy ? '...' : 'Sign In'}
+                Sign In
               </button>
             )}
           </div>
@@ -5824,7 +5840,7 @@ export default function App() {
                             return;
                           }
                           setSelectedClass(found.form);
-                          setSelectedSubject(found.subject);
+                          setSelectedSubject(isPrimaryClassName(found.form) ? '' : found.subject);
                           setStep(3);
                           setActivePage('papers');
                           openExamDetailView(found);
@@ -5938,16 +5954,18 @@ export default function App() {
                       onClick={() => {
                         if (selectedClass) {
                           setSelectedExamDetail(null);
-                          setStep(2);
+                          setStep(isPrimaryClassName(selectedClass) ? 3 : 2);
                         }
                       }}
                       className={`px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                        step === 2 ? 'bg-blue-600 text-white' : 'elimika-glass-card text-blue-800 dark:text-sky-300'
+                        step === 2 || (step === 3 && (isPrimaryClassName(selectedClass) || !selectedSubject))
+                          ? 'bg-blue-600 text-white'
+                          : 'elimika-glass-card text-blue-800 dark:text-sky-300'
                       }`}
                     >
                       {selectedClass || 'Subject'}
                     </button>
-                    {step === 3 && (
+                    {step === 3 && selectedSubject && !isPrimaryClassName(selectedClass) && (
                       <>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                         <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white whitespace-nowrap shrink-0">
@@ -6055,8 +6073,8 @@ export default function App() {
                 </section>
               )}
 
-              {/* STEP 2: CHOOSE SUBJECT */}
-              {step === 2 && (
+              {/* STEP 2: CHOOSE SUBJECT (Secondary classes only; Primary displays all documents directly) */}
+              {step === 2 && !isPrimaryClassName(selectedClass) && (
                 <section className="space-y-5">
                   <div className="elimika-glass-panel p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
@@ -6298,19 +6316,32 @@ export default function App() {
                             <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                               {searchQuery.trim().length > 0
                                 ? `Search Results for "${searchQuery}"`
-                                : `${selectedClass} · ${selectedSubject} (${filteredPapers.length})`}
+                                : selectedSubject && !isPrimaryClassName(selectedClass)
+                                  ? `${selectedClass} · ${selectedSubject} (${filteredPapers.length})`
+                                  : `${selectedClass} · All Documents (${filteredPapers.length})`}
                             </h2>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            {selectedClass && selectedSubject && (
+                            {selectedClass && (
                               <button
                                 type="button"
-                                onClick={() => copyShareableSubjectLink(selectedClass, selectedSubject)}
+                                onClick={() =>
+                                  copyShareableSubjectLink(
+                                    selectedClass,
+                                    !isPrimaryClassName(selectedClass) && selectedSubject ? selectedSubject : undefined
+                                  )
+                                }
                                 className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
-                                title="Copy direct link to share this Class & Subject"
+                                title={
+                                  !isPrimaryClassName(selectedClass) && selectedSubject
+                                    ? 'Copy direct link to share this Class & Subject'
+                                    : 'Copy direct link to share this Class'
+                                }
                               >
-                                📲 Share Subject
+                                {!isPrimaryClassName(selectedClass) && selectedSubject
+                                  ? '📲 Share Subject'
+                                  : '📲 Share Class'}
                               </button>
                             )}
                             <a
@@ -6349,7 +6380,8 @@ export default function App() {
                               href={getRequestPaperWhatsAppUrl(
                                 selectedClass,
                                 selectedSubject,
-                                searchQuery.trim() || `${selectedClass} ${selectedSubject} Past Paper`
+                                searchQuery.trim() ||
+                                  `${selectedClass}${selectedSubject ? ` ${selectedSubject}` : ''} Past Paper`
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -8453,7 +8485,7 @@ export default function App() {
             {legalModalType === 'privacy' && (
               <div className="space-y-3">
                 <p>
-                  <strong>Elimika Tanzania</strong> respects your privacy. We keep things simple and transparent:
+                  <strong>Elimika Online</strong> respects your privacy. We keep things simple and transparent:
                 </p>
                 <p>
                   <strong>1. Sign-In &amp; Saved Progress:</strong> When you sign in, we use your name initial for your account badge and save your study or teaching activity (pages visited, selected class, subjects, and recent documents) privately to your account so you can continue right where you left off.
@@ -8493,7 +8525,7 @@ export default function App() {
                   <strong>Last Updated:</strong> January 1, 2026
                 </p>
                 <p>
-                  Welcome to <strong>Elimika Tanzania</strong>. By accessing or using our platform, you agree to comply with and be bound by the following Terms of Service.
+                  Welcome to <strong>Elimika Online</strong>. By accessing or using our platform, you agree to comply with and be bound by the following Terms of Service.
                 </p>
                 <h3 className="font-bold text-slate-900">1. Educational Use Only</h3>
                 <p>
@@ -8516,7 +8548,7 @@ export default function App() {
                   <strong>Academic &amp; Intellectual Property Disclaimer</strong>
                 </p>
                 <p>
-                  <strong>Elimika Tanzania</strong> is an independent digital educational library created to support students and teachers across the United Republic of Tanzania.
+                  <strong>Elimika Online</strong> is an independent digital educational library created to support students and teachers across the United Republic of Tanzania.
                 </p>
                 <ul className="list-disc pl-5 space-y-1.5">
                   <li>
@@ -8539,7 +8571,7 @@ export default function App() {
             {legalModalType === 'about' && (
               <div className="space-y-3">
                 <p>
-                  <strong>Elimika Tanzania</strong> (<code>https://elimika.online</code>) is a comprehensive digital learning and teacher productivity platform built for Primary (Standard 1–7), Ordinary Secondary (Form 1–4), and Advanced Secondary (Form 5–6) schools across Tanzania.
+                  <strong>Elimika Online</strong> (<code>https://elimika.online</code>) is a comprehensive digital learning and teacher productivity platform built for Primary (Standard 1–7), Ordinary Secondary (Form 1–4), and Advanced Secondary (Form 5–6) schools across Tanzania.
                 </p>
                 <p>
                   <strong>Our Mission:</strong> To ensure every Tanzanian student and teacher has instant, zero-cost access to official TIE textbooks, national syllabuses, NECTA past examination papers, worked marking schemes, and competency-based revision guides on any phone or computer.
@@ -8587,7 +8619,7 @@ export default function App() {
                   Contact ↗
                 </a>
               </div>
-              <span>© {new Date().getFullYear()} Elimika Tanzania</span>
+              <span>© {new Date().getFullYear()} Elimika Online</span>
             </div>
           </div>
         </div>
@@ -9844,6 +9876,19 @@ export default function App() {
           />
         </Suspense>
       )}
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(signedIn, notice) => {
+          setAuthModalOpen(false);
+          if (notice) {
+            showToast(notice);
+          } else {
+            const firstName = (signedIn.displayName || signedIn.email || 'User').split(' ')[0];
+            showToast(`Signed in as ${firstName}`);
+          }
+        }}
+      />
     </div>
   );
 }

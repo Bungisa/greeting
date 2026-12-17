@@ -79,8 +79,8 @@ if (fs.existsSync(manifestPath)) {
   console.log('✓ Patched AndroidManifest.xml with Google AdMob meta-data, AD_ID & legacy Downloads permission.');
 }
 
-// Patch MainActivity.java to register native ElimikaFileSaver JS bridge & WebView DownloadListener
-const mainActivityPath = path.join(
+// Patch MainActivity.java & create Capacitor plugin ElimikaFileSaverPlugin.java for reliable Android Downloads saving
+const javaPackageDir = path.join(
   androidDir,
   'app',
   'src',
@@ -88,23 +88,173 @@ const mainActivityPath = path.join(
   'java',
   'online',
   'elimika',
-  'ap',
-  'MainActivity.java'
+  'ap'
 );
-if (fs.existsSync(mainActivityPath)) {
-  const mainActivitySource = `package online.elimika.ap;
+const fileSaverPluginPath = path.join(javaPackageDir, 'ElimikaFileSaverPlugin.java');
+const mainActivityPath = path.join(javaPackageDir, 'MainActivity.java');
 
-import android.app.DownloadManager;
+if (fs.existsSync(javaPackageDir)) {
+  const fileSaverPluginSource = `package online.elimika.ap;
+
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.widget.Toast;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+@CapacitorPlugin(name = "ElimikaFileSaver")
+public class ElimikaFileSaverPlugin extends Plugin {
+    private static final int MAX_BASE64_LENGTH = 28 * 1024 * 1024; // ~20MB binary cap
+
+    public static String sanitizeFilename(String rawFilename) {
+        if (rawFilename == null || rawFilename.trim().isEmpty()) {
+            return "Elimika_Document.pdf";
+        }
+        String baseName = rawFilename.replace("\\\\", "/");
+        int lastSlash = baseName.lastIndexOf('/');
+        if (lastSlash >= 0) {
+            baseName = baseName.substring(lastSlash + 1);
+        }
+        String cleaned = baseName
+            .replaceAll("[^a-zA-Z0-9._\\\\- ]", "_")
+            .replaceAll("\\\\.{2,}", ".")
+            .trim();
+        if (cleaned.isEmpty() || cleaned.equals(".") || cleaned.equals("..")) {
+            return "Elimika_Document.pdf";
+        }
+        return cleaned.length() > 140 ? cleaned.substring(0, 140) : cleaned;
+    }
+
+    public static String sanitizeMimeType(String rawMimeType) {
+        if (rawMimeType == null) {
+            return "application/octet-stream";
+        }
+        String lower = rawMimeType.trim().toLowerCase();
+        if (
+            lower.equals("application/pdf") ||
+            lower.equals("application/msword") ||
+            lower.equals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        ) {
+            return lower;
+        }
+        return "application/octet-stream";
+    }
+
+    public static String saveFileToDownloads(
+        Context context,
+        String rawFilename,
+        String rawMimeType,
+        String base64Data
+    ) throws Exception {
+        if (context == null || base64Data == null || base64Data.isEmpty()) {
+            throw new IllegalArgumentException("File content is empty");
+        }
+        if (base64Data.length() > MAX_BASE64_LENGTH) {
+            throw new IllegalArgumentException("File exceeds maximum allowed download size");
+        }
+
+        String safeName = sanitizeFilename(rawFilename);
+        String safeMime = sanitizeMimeType(rawMimeType);
+        byte[] fileBytes = Base64.decode(base64Data, Base64.DEFAULT);
+        if (fileBytes == null || fileBytes.length == 0) {
+            throw new IllegalArgumentException("Decoded file content is empty");
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+            values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+            ContentResolver resolver = context.getContentResolver();
+            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) {
+                throw new IllegalStateException("Could not create entry in Downloads");
+            }
+            try (OutputStream out = resolver.openOutputStream(uri)) {
+                if (out == null) {
+                    throw new IllegalStateException("Could not open Downloads output stream");
+                }
+                out.write(fileBytes);
+                out.flush();
+            } catch (Exception writeErr) {
+                resolver.delete(uri, null, null);
+                throw writeErr;
+            }
+            values.clear();
+            values.put(MediaStore.Downloads.IS_PENDING, 0);
+            resolver.update(uri, values, null, null);
+        } else {
+            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
+                throw new IllegalStateException("Could not create Downloads directory");
+            }
+            File target = new File(downloadsDir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(target)) {
+                fos.write(fileBytes);
+                fos.flush();
+            }
+            MediaScannerConnection.scanFile(
+                context,
+                new String[]{target.getAbsolutePath()},
+                new String[]{safeMime},
+                null
+            );
+        }
+
+        new Handler(Looper.getMainLooper()).post(() ->
+            Toast.makeText(context.getApplicationContext(), "Saved to Downloads: " + safeName, Toast.LENGTH_LONG).show()
+        );
+        return safeName;
+    }
+
+    @PluginMethod
+    public void saveBase64File(PluginCall call) {
+        String filename = call.getString("filename");
+        String mimeType = call.getString("mimeType");
+        String base64Data = call.getString("base64Data");
+        try {
+            String savedName = saveFileToDownloads(getContext(), filename, mimeType, base64Data);
+            JSObject result = new JSObject();
+            result.put("saved", true);
+            result.put("filename", savedName);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Could not save file: " + e.getMessage(), e);
+        }
+    }
+}
+`;
+  fs.writeFileSync(fileSaverPluginPath, fileSaverPluginSource, 'utf-8');
+  console.log('✓ Created ElimikaFileSaverPlugin.java Capacitor native plugin.');
+}
+
+if (fs.existsSync(mainActivityPath)) {
+  const mainActivitySource = `package online.elimika.ap;
+
+import android.app.DownloadManager;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
@@ -114,14 +264,13 @@ import android.widget.Toast;
 
 import com.getcapacitor.BridgeActivity;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.OutputStream;
-
 public class MainActivity extends BridgeActivity {
+    private boolean downloadBridgeAttached = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Register native Capacitor plugin BEFORE super.onCreate so it is available on initial page load
+        registerPlugin(ElimikaFileSaverPlugin.class);
         super.onCreate(savedInstanceState);
         attachDownloadBridge();
     }
@@ -133,9 +282,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void attachDownloadBridge() {
-        if (this.bridge == null || this.bridge.getWebView() == null) {
+        if (downloadBridgeAttached || this.bridge == null || this.bridge.getWebView() == null) {
             return;
         }
+        downloadBridgeAttached = true;
         WebView webView = this.bridge.getWebView();
         webView.addJavascriptInterface(new ElimikaFileSaverBridge(this), "ElimikaFileSaver");
         webView.setDownloadListener(new DownloadListener() {
@@ -151,16 +301,19 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 try {
-                    String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                    String guessed = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                    String fileName = ElimikaFileSaverPlugin.sanitizeFilename(guessed);
                     DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
                     request.setMimeType(mimetype);
                     String cookies = CookieManager.getInstance().getCookie(url);
                     if (cookies != null) {
                         request.addRequestHeader("cookie", cookies);
                     }
-                    request.addRequestHeader("User-Agent", userAgent);
+                    if (userAgent != null) {
+                        request.addRequestHeader("User-Agent", userAgent);
+                    }
                     request.setTitle(fileName);
-                    request.setDescription("Downloading from Elimika Tanzania...");
+                    request.setDescription("Downloading from Elimika Online...");
                     request.allowScanningByMediaScanner();
                     request.setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
@@ -193,57 +346,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean saveBase64File(String rawFilename, String mimeType, String base64Data) {
             try {
-                if (base64Data == null || base64Data.isEmpty()) {
-                    return false;
-                }
-                String safeName = (rawFilename == null || rawFilename.trim().isEmpty())
-                    ? "Elimika_Document.pdf"
-                    : rawFilename.replaceAll("[^a-zA-Z0-9._\\\\- ]", "_");
-                byte[] fileBytes = Base64.decode(base64Data, Base64.DEFAULT);
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, mimeType != null ? mimeType : "application/octet-stream");
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                    values.put(MediaStore.Downloads.IS_PENDING, 1);
-
-                    ContentResolver resolver = context.getContentResolver();
-                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) {
-                        return false;
-                    }
-                    try (OutputStream out = resolver.openOutputStream(uri)) {
-                        if (out == null) {
-                            return false;
-                        }
-                        out.write(fileBytes);
-                        out.flush();
-                    }
-                    values.clear();
-                    values.put(MediaStore.Downloads.IS_PENDING, 0);
-                    resolver.update(uri, values, null, null);
-                } else {
-                    File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    if (!downloadsDir.exists()) {
-                        downloadsDir.mkdirs();
-                    }
-                    File target = new File(downloadsDir, safeName);
-                    try (FileOutputStream fos = new FileOutputStream(target)) {
-                        fos.write(fileBytes);
-                        fos.flush();
-                    }
-                    MediaScannerConnection.scanFile(
-                        context,
-                        new String[]{target.getAbsolutePath()},
-                        new String[]{mimeType},
-                        null
-                    );
-                }
-
-                runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this, "Saved to Downloads: " + safeName, Toast.LENGTH_LONG).show()
-                );
+                ElimikaFileSaverPlugin.saveFileToDownloads(context, rawFilename, mimeType, base64Data);
                 return true;
             } catch (Exception e) {
                 runOnUiThread(() ->
@@ -256,18 +359,86 @@ public class MainActivity extends BridgeActivity {
 }
 `;
   fs.writeFileSync(mainActivityPath, mainActivitySource, 'utf-8');
-  console.log('✓ Patched MainActivity.java with native ElimikaFileSaver bridge & WebView DownloadListener.');
+  console.log('✓ Patched MainActivity.java with ElimikaFileSaverPlugin registration, JS bridge & WebView DownloadListener.');
 }
 
 if (fs.existsSync(stringsPath)) {
   let stringsXml = fs.readFileSync(stringsPath, 'utf-8');
+  stringsXml = stringsXml.replace(
+    /<string name="app_name">[^<]*<\/string>/,
+    '<string name="app_name">Elimika Online</string>'
+  );
+  stringsXml = stringsXml.replace(
+    /<string name="title_activity_main">[^<]*<\/string>/,
+    '<string name="title_activity_main">Elimika Online</string>'
+  );
   if (!stringsXml.includes('name="admob_app_id"')) {
     stringsXml = stringsXml.replace(
       '</resources>',
       `    <!-- Replace with your real AdMob App ID (ca-app-pub-7814843623545511~XXXXXXXXXX) before Play Store release -->\n    <string name="admob_app_id">${admobAppId}</string>\n</resources>`
     );
-    fs.writeFileSync(stringsPath, stringsXml, 'utf-8');
-    console.log(`✓ Added admob_app_id (${admobAppId}) to strings.xml.`);
+  }
+  fs.writeFileSync(stringsPath, stringsXml, 'utf-8');
+  console.log(`✓ Updated strings.xml with app_name="Elimika Online" and admob_app_id (${admobAppId}).`);
+}
+
+// Replace default Capacitor launcher icons & splash screens with official Elimika Online branding
+const androidResSrcDir = path.join(rootDir, 'resources', 'android', 'res');
+const androidResDestDir = path.join(androidDir, 'app', 'src', 'main', 'res');
+
+function copyDirRecursive(srcDir, destDir) {
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursive(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+if (fs.existsSync(androidResSrcDir) && fs.existsSync(androidResDestDir)) {
+  // Remove Capacitor's default v24 vector foreground so Android 8+ always picks our Elimika drawable/ic_launcher_foreground.xml
+  const defaultV24Foreground = path.join(androidResDestDir, 'drawable-v24', 'ic_launcher_foreground.xml');
+  if (fs.existsSync(defaultV24Foreground)) {
+    fs.rmSync(defaultV24Foreground, { force: true });
+  }
+
+  // Remove Capacitor's default splash.png files across all drawable* folders so AAPT2 never conflicts with drawable/splash.xml
+  for (const entry of fs.readdirSync(androidResDestDir, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name.startsWith('drawable')) {
+      const legacySplash = path.join(androidResDestDir, entry.name, 'splash.png');
+      if (fs.existsSync(legacySplash)) {
+        fs.rmSync(legacySplash, { force: true });
+      }
+    }
+  }
+
+  copyDirRecursive(androidResSrcDir, androidResDestDir);
+  console.log('✓ Installed Elimika Online Android adaptive icons, monochrome themed icon, mipmap PNGs & splash screen.');
+}
+
+const stylesPath = path.join(androidResDestDir, 'values', 'styles.xml');
+if (fs.existsSync(stylesPath)) {
+  let stylesXml = fs.readFileSync(stylesPath, 'utf-8');
+  const launchThemeBlock = [
+    '<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">',
+    '        <item name="android:background">@drawable/splash</item>',
+    '        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>',
+    '        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>',
+    '        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>',
+    '    </style>',
+  ].join('\n');
+
+  if (/<style\s+name="AppTheme\.NoActionBarLaunch"[\s\S]*?<\/style>/.test(stylesXml)) {
+    stylesXml = stylesXml.replace(
+      /<style\s+name="AppTheme\.NoActionBarLaunch"[\s\S]*?<\/style>/,
+      launchThemeBlock
+    );
+    fs.writeFileSync(stylesPath, stylesXml, 'utf-8');
+    console.log('✓ Updated values/styles.xml with Elimika Online splash screen theme.');
   }
 }
 
@@ -290,13 +461,15 @@ if (fs.existsSync(appBuildGradlePath)) {
 }
 
 if (fs.existsSync(proguardRulesPath)) {
-  const r8Rules = `# Elimika Tanzania — R8 DEX Optimization & Obfuscation Rules (Google Play compliant)
+  const r8Rules = `# Elimika Online — R8 DEX Optimization & Obfuscation Rules (Google Play compliant)
 # Keep only reflection entry points required by Capacitor & WebView JS bridge so R8 obfuscates the rest.
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Keep Android app entry Activity
+# Keep Android app entry Activity, inner JS bridge class & native file saver Capacitor plugin
 -keep public class online.elimika.ap.MainActivity { *; }
+-keep class online.elimika.ap.MainActivity$* { *; }
+-keep public class online.elimika.ap.ElimikaFileSaverPlugin { *; }
 
 # Keep Capacitor plugin classes and @PluginMethod / @JavascriptInterface methods
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * {

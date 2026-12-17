@@ -353,7 +353,7 @@ export const AndroidPlayStoreModal: React.FC<{
             <span>Official Google Play Listing Coming Soon!</span>
           </div>
           <p>
-            The official <strong>Elimika Tanzania</strong> Android application is currently being prepared for publication on the Google Play Store.
+            The official <strong>Elimika Online</strong> Android application is currently being prepared for publication on the Google Play Store.
           </p>
           <p className="font-semibold text-amber-900">
             In the meantime, you can install Elimika directly to your Android home screen from Chrome for full-screen offline access!
@@ -506,7 +506,7 @@ export const GetElimikaAppSection: React.FC = () => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = '/pwa-192x192.png';
               }}
-              alt="Elimika Tanzania App Icon"
+              alt="Elimika Online App Icon"
               className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-[#D6B56D]/60 shadow-lg shrink-0 object-cover"
             />
             <div className="space-y-2">
