@@ -11,6 +11,7 @@ import {
   getTieLevelForForm,
   getTieSubjectsForLevel,
   isPrimaryForm,
+  isSharedPrimarySubject,
   isSwahiliTieSubject,
   mapElimikaContextToTie,
   mapPrimarySubjectAcrossMedium,
@@ -323,270 +324,206 @@ function buildRawScheduleRows(
   activities: TieAtomicActivity[],
   activeBook: string
 ): ScheduleItem[] {
+  const safePpw = Math.max(1, Math.round(ppw));
   const totalWeekSlots = cal.filter((c) => c.type === 'week').length;
   const minRevWeeks = revMode === 'auto8' ? 8 : revMode === 'auto4' ? 4 : 0;
+  const maxTeachingWeeks = Math.max(1, totalWeekSlots - minRevWeeks);
+  const maxTeachingPeriods = maxTeachingWeeks * safePpw;
   const rawTotalPeriods = activities.reduce((s, a) => s + a.periods, 0);
+  const isSw = isSwahiliTieSubject(subj);
 
-  // Determine how many weeks are used for syllabus teaching vs. end-of-year revision
-  const naturalWeeks = Math.min(
-    totalWeekSlots,
-    Math.max(activities.length, Math.round(rawTotalPeriods / ppw))
-  );
-  const targetTeachingWeeks =
-    revMode === 'natural'
-      ? Math.min(totalWeekSlots, naturalWeeks)
-      : Math.max(activities.length, totalWeekSlots - minRevWeeks);
-  const maxTeachingWeeks = Math.min(totalWeekSlots, Math.max(activities.length, targetTeachingWeeks));
-  const maxTeachingPeriods = maxTeachingWeeks * ppw;
-
-  // Clone activities and scale periods proportionally if total exceeds maxTeachingPeriods
+  // Keep syllabus periods strictly FIXED whenever the syllabus fits in the teaching year.
+  // Increasing periods/week NEVER fabricates extra Specific Learning Activities — it packs the
+  // same syllabus lessons into fewer weeks so the teacher finishes teaching earlier.
+  // Only compress proportionally when the user sets an unusually low ppw that cannot fit the year.
   const workingActs = activities.map((a, idx) => {
-    let effPeriods = a.periods;
-    if (rawTotalPeriods > maxTeachingPeriods) {
+    let effPeriods = Math.max(1, Math.round(a.periods));
+    if (rawTotalPeriods > maxTeachingPeriods && rawTotalPeriods > 0) {
       effPeriods = Math.max(1, Math.round((a.periods / rawTotalPeriods) * maxTeachingPeriods));
     }
     return { ...a, effPeriods, actId: idx };
   });
 
-  // 1. Parse calendar into contiguous segments of 'week' slots separated by 'banner' slots
-  type CalSegment =
-    | { kind: 'banner'; text: string }
-    | { kind: 'weeks'; weeks: { month: string; week: number }[] };
-
-  const calSegments: CalSegment[] = [];
-  for (const slot of cal) {
-    if (slot.type === 'banner') {
-      calSegments.push({ kind: 'banner', text: slot.text });
-    } else {
-      const last = calSegments[calSegments.length - 1];
-      if (last && last.kind === 'weeks') {
-        last.weeks.push({ month: slot.month, week: slot.week });
-      } else {
-        calSegments.push({ kind: 'weeks', weeks: [{ month: slot.month, week: slot.week }] });
-      }
-    }
-  }
-
-  const weekBlocks = calSegments.filter(
-    (s): s is { kind: 'weeks'; weeks: { month: string; week: number }[] } => s.kind === 'weeks'
-  );
-
-  // 2. Split each weekBlock into teachingWeeks (up to maxTeachingWeeks cumulative) and revisionWeeks
-  let remTeachingBudget = maxTeachingWeeks;
-  const blockTeachingWeeks: { month: string; week: number }[][] = [];
-  const blockRevisionWeeks: { month: string; week: number }[][] = [];
-
-  for (const blk of weekBlocks) {
-    const tCount = Math.max(0, Math.min(blk.weeks.length, remTeachingBudget));
-    blockTeachingWeeks.push(blk.weeks.slice(0, tCount));
-    blockRevisionWeeks.push(blk.weeks.slice(tCount));
-    remTeachingBudget -= tCount;
-  }
-
-  // Ensure no active teaching block has more weeks than remaining activities or 0 activities when it has weeks
-  const activeBlockIndices: number[] = [];
-  blockTeachingWeeks.forEach((tw, idx) => {
-    if (tw.length > 0) activeBlockIndices.push(idx);
-  });
-
-  // 3. Partition workingActs across activeBlockIndices so NO activity ever crosses a break banner
-  const numActs = workingActs.length;
-  const numSegs = activeBlockIndices.length;
-  const segActRanges: [number, number][] = [];
-
-  if (numSegs > 0 && numActs > 0) {
-    const segWeekCounts = activeBlockIndices.map((bIdx) => blockTeachingWeeks[bIdx].length);
-    const totalTeachW = segWeekCounts.reduce((a, b) => a + b, 0);
-    const totalEffP = workingActs.reduce((s, a) => s + a.effPeriods, 0);
-
-    // Prefix sums of effPeriods
-    const prefixP = new Array<number>(numActs + 1).fill(0);
-    for (let i = 0; i < numActs; i++) {
-      prefixP[i + 1] = prefixP[i] + workingActs[i].effPeriods;
-    }
-
-    // Dynamic programming: dp[s][i] = min cost to partition first i activities across first s segments
-    const INF = 1e15;
-    const dp: number[][] = Array.from({ length: numSegs + 1 }, () =>
-      new Array<number>(numActs + 1).fill(INF)
-    );
-    const parent: number[][] = Array.from({ length: numSegs + 1 }, () =>
-      new Array<number>(numActs + 1).fill(-1)
-    );
-    dp[0][0] = 0;
-
-    for (let s = 1; s <= numSegs; s++) {
-      const wCount = segWeekCounts[s - 1];
-      const targetShare = wCount / totalTeachW;
-      for (let i = s; i <= numActs; i++) {
-        // Segment s-1 receives activities [k .. i-1], count = i - k
-        // Every activity in the segment needs at least 1 week, so 1 <= i - k <= wCount (unless numActs < totalSegs)
-        const maxActsInSeg = Math.max(1, wCount);
-        const minK = Math.max(s - 1, i - maxActsInSeg);
-        for (let k = minK; k <= i - 1; k++) {
-          if (dp[s - 1][k] >= INF) continue;
-          const segP = prefixP[i] - prefixP[k];
-          const actualShare = totalEffP > 0 ? segP / totalEffP : targetShare;
-          const diff = actualShare - targetShare;
-          let cost = diff * diff * 100;
-
-          // Prefer placing break banners between different Specific Competences (Topics)
-          if (i < numActs && workingActs[i - 1].specComp === workingActs[i].specComp) {
-            cost += 0.35;
-          }
-
-          const totalCost = dp[s - 1][k] + cost;
-          if (totalCost < dp[s][i]) {
-            dp[s][i] = totalCost;
-            parent[s][i] = k;
-          }
+  if (rawTotalPeriods > maxTeachingPeriods) {
+    let sumEff = workingActs.reduce((s, a) => s + a.effPeriods, 0);
+    while (sumEff > maxTeachingPeriods) {
+      let bestIdx = -1;
+      for (let i = 0; i < workingActs.length; i++) {
+        if (
+          workingActs[i].effPeriods > 1 &&
+          (bestIdx === -1 || workingActs[i].effPeriods > workingActs[bestIdx].effPeriods)
+        ) {
+          bestIdx = i;
         }
       }
-    }
-
-    // Fallback greedy partition if DP state was unreachable (e.g., very few activities)
-    if (dp[numSegs][numActs] >= INF) {
-      let cursor = 0;
-      for (let s = 0; s < numSegs; s++) {
-        const remSegs = numSegs - s;
-        const remActs = numActs - cursor;
-        const take = s === numSegs - 1 ? remActs : Math.max(1, Math.round(remActs / remSegs));
-        segActRanges.push([cursor, cursor + take]);
-        cursor += take;
-      }
-    } else {
-      let currI = numActs;
-      const revRanges: [number, number][] = [];
-      for (let s = numSegs; s >= 1; s--) {
-        const prevK = parent[s][currI];
-        revRanges.push([prevK, currI]);
-        currI = prevK;
-      }
-      revRanges.reverse().forEach((r) => segActRanges.push(r));
+      if (bestIdx === -1) break;
+      workingActs[bestIdx].effPeriods -= 1;
+      sumEff -= 1;
     }
   }
 
-  // Helper to allocate integer week counts >= 1 to each activity in a segment summing to segWeeks.length
-  const allocateWeeksToSegmentActivities = (
-    segActs: typeof workingActs,
-    totalW: number
-  ): number[] => {
-    const k = segActs.length;
-    if (k === 0) return [];
-    if (totalW <= k) {
-      return segActs.map((_, idx) => (idx < totalW ? 1 : 0));
-    }
-    const counts = new Array<number>(k).fill(1);
-    const remW = totalW - k;
-    const sumP = segActs.reduce((s, a) => s + a.effPeriods, 0);
+  // Build a FIXED chronological queue of 1–2 period classroom lessons strictly from the syllabus.
+  interface QueuedLesson {
+    act: (typeof workingActs)[number];
+    text: string;
+    periods: 1 | 2;
+  }
 
-    const exactExtra = segActs.map((a) => (sumP > 0 ? (a.effPeriods / sumP) * remW : remW / k));
-    const floorExtra = exactExtra.map((v) => Math.floor(v));
-    let usedExtra = 0;
-    for (let i = 0; i < k; i++) {
-      counts[i] += floorExtra[i];
-      usedExtra += floorExtra[i];
+  const lessonQueue: QueuedLesson[] = [];
+  for (const act of workingActs) {
+    const fixedSlots = splitPeriodsIntoLessonSlots(act.effPeriods);
+    const lessonActivities = buildLessonSizedActivitiesForSlots(act.specActs, fixedSlots, isSw);
+    for (const lesson of lessonActivities) {
+      lessonQueue.push({
+        act,
+        text: lesson.text,
+        periods: lesson.periods,
+      });
     }
-    const remainders = exactExtra
-      .map((v, i) => ({ i, rem: v - floorExtra[i] }))
-      .sort((a, b) => b.rem - a.rem);
-    for (let r = 0; r < remW - usedExtra; r++) {
-      counts[remainders[r].i] += 1;
-    }
-    return counts;
-  };
+  }
 
-  // 4. Emit schedule items segment by segment
+  // Pack the fixed lesson queue chronologically into calendar weeks at `safePpw` periods/week.
   const rawItems: ScheduleItem[] = [];
-  let activeSegPtr = 0;
-  let blockIdx = 0;
-  let revPhase = 1;
+  let qIdx = 0;
+  let remLessonP = lessonQueue[0]?.periods ?? 0;
+  let remainingQueuePeriods = lessonQueue.reduce((s, l) => s + l.periods, 0);
+  let usedTeachingWeeks = 0;
+  let finishSlotIdx = -1;
 
-  for (const seg of calSegments) {
-    if (seg.kind === 'banner') {
-      rawItems.push({ type: 'banner', text: seg.text });
+  for (let slotIdx = 0; slotIdx < cal.length; slotIdx++) {
+    const slot = cal[slotIdx];
+    if (qIdx >= lessonQueue.length) {
+      break;
+    }
+
+    if (slot.type === 'banner') {
+      rawItems.push({ type: 'banner', text: slot.text });
       continue;
     }
 
-    const teachWeeks = blockTeachingWeeks[blockIdx] || [];
-    const revWeeks = blockRevisionWeeks[blockIdx] || [];
+    usedTeachingWeeks += 1;
+    const remainingTeachingWeekSlots = Math.max(0, maxTeachingWeeks - usedTeachingWeeks);
+    const nextSlot = cal[slotIdx + 1];
+    let remWeekP = safePpw;
 
-    if (teachWeeks.length > 0 && activeSegPtr < segActRanges.length) {
-      const [startAct, endAct] = segActRanges[activeSegPtr];
-      activeSegPtr++;
-      const segActs = workingActs.slice(startAct, endAct);
-      const actWeekCounts = allocateWeeksToSegmentActivities(segActs, teachWeeks.length);
+    while (remWeekP > 0 && qIdx < lessonQueue.length) {
+      // Avoid splitting a 2-period lesson across a holiday/exam banner when there is room later
+      if (
+        remWeekP < safePpw &&
+        remWeekP === 1 &&
+        remLessonP === 2 &&
+        nextSlot?.type === 'banner' &&
+        remainingQueuePeriods <= remainingTeachingWeekSlots * safePpw
+      ) {
+        break;
+      }
 
-      let wCursor = 0;
-      const isSw = isSwahiliTieSubject(subj);
-      segActs.forEach((act, localIdx) => {
-        const wTake = actWeekCounts[localIdx];
-        if (wTake <= 0) return;
-        const assignedWeeks = teachWeeks.slice(wCursor, wCursor + wTake);
-        wCursor += wTake;
+      const currentLesson = lessonQueue[qIdx];
+      const take = Math.min(remWeekP, remLessonP);
+      const act = currentLesson.act;
 
-        // Build realistic lesson-sized 1–2 period classroom slots across every assigned week
-        // so every Specific Learning Activity row fits directly into a single 40m or 80m Lesson Plan.
-        const weekLessonSlots: { month: string; week: number; periods: 1 | 2 }[] = [];
-        for (const wSlot of assignedWeeks) {
-          const perWeekSlots = splitPeriodsIntoLessonSlots(ppw);
-          for (const slotPeriods of perWeekSlots) {
-            weekLessonSlots.push({
-              month: wSlot.month,
-              week: wSlot.week,
-              periods: slotPeriods,
-            });
-          }
-        }
+      rawItems.push({
+        type: 'data',
+        isRevision: false,
+        actId: act.actId,
+        actCode: act.code,
+        mainComp: act.mainComp,
+        specComp: act.specComp,
+        mainAct: act.mainAct,
+        specActsArray: [currentLesson.text],
+        specAct: currentLesson.text,
+        month: slot.month,
+        week: String(slot.week),
+        periods: take,
+        methods: act.methods,
+        resources: act.resources,
+        assessment: act.assessment,
+        ref: activeBook,
+        remarks: '',
+        _spans: {
+          mainComp: 1,
+          specComp: 1,
+          mainAct: 1,
+          specAct: 1,
+          month: 1,
+          week: 1,
+          methods: 1,
+          resources: 1,
+          assessment: 1,
+          ref: 1,
+        },
+      });
 
-        const lessonActivities = buildLessonSizedActivitiesForSlots(
-          act.specActs,
-          weekLessonSlots.map((s) => s.periods),
-          isSw
-        );
+      remWeekP -= take;
+      remLessonP -= take;
+      remainingQueuePeriods -= take;
 
-        lessonActivities.forEach((lessonItem, lIdx) => {
-          const slot = weekLessonSlots[lIdx];
-          if (!slot) return;
-          rawItems.push({
-            type: 'data',
-            isRevision: false,
-            actId: act.actId,
-            actCode: act.code,
-            mainComp: act.mainComp,
-            specComp: act.specComp,
-            mainAct: act.mainAct,
-            specActsArray: [lessonItem.text],
-            specAct: lessonItem.text,
-            month: slot.month,
-            week: String(slot.week),
-            periods: lessonItem.periods,
-            methods: act.methods,
-            resources: act.resources,
-            assessment: act.assessment,
-            ref: activeBook,
-            remarks: '',
-            _spans: {
-              mainComp: 1,
-              specComp: 1,
-              mainAct: 1,
-              specAct: 1,
-              month: 1,
-              week: 1,
-              methods: 1,
-              resources: 1,
-              assessment: 1,
-              ref: 1,
-            },
-          });
-        });
+      if (remLessonP <= 0) {
+        qIdx += 1;
+        remLessonP = lessonQueue[qIdx]?.periods ?? 0;
+      }
+    }
+
+    if (qIdx >= lessonQueue.length) {
+      finishSlotIdx = slotIdx;
+      break;
+    }
+  }
+
+  // Handle remaining calendar slots after syllabus teaching finishes
+  if (finishSlotIdx >= 0 && finishSlotIdx < cal.length - 1) {
+    const trailingSlots = cal.slice(finishSlotIdx + 1);
+    const trailingWeekIndices: number[] = [];
+    trailingSlots.forEach((slot, idx) => {
+      if (slot.type === 'week') trailingWeekIndices.push(idx);
+    });
+
+    const revWeeksToEmit =
+      revMode === 'natural' ? 0 : Math.min(minRevWeeks, trailingWeekIndices.length);
+    const reservedRevLocalIdx = new Set<number>(
+      revWeeksToEmit > 0 ? trailingWeekIndices.slice(trailingWeekIndices.length - revWeeksToEmit) : []
+    );
+    const earlyWeeksCount = trailingWeekIndices.length - reservedRevLocalIdx.size;
+
+    if (earlyWeeksCount > 0) {
+      rawItems.push({
+        type: 'banner',
+        text: isSw
+          ? `MUHTASARI UMEKAMILIKA MAPEMA — WIKI ${earlyWeeksCount} ZILIZOBAKI NI ZA MARUDIO, MSAADA KWA WANAFUNZI NA MITIHANI`
+          : `SYLLABUS COMPLETED EARLY — ${earlyWeeksCount} EXTRA WEEK${earlyWeeksCount === 1 ? '' : 'S'} AVAILABLE FOR REVISION, REMEDIAL TEACHING & EXAMINATIONS`,
       });
     }
 
-    // Emit lesson-sized 1–2 period Exam Revision rows for any revision weeks in this block
-    if (revWeeks.length > 0) {
+    // Group trailing banners and reserved end-of-year revision weeks chronologically
+    type TrailingSeg =
+      | { kind: 'banner'; text: string }
+      | { kind: 'revWeeks'; weeks: { month: string; week: number }[] };
+
+    const trailingSegs: TrailingSeg[] = [];
+    trailingSlots.forEach((slot, idx) => {
+      if (slot.type === 'banner') {
+        trailingSegs.push({ kind: 'banner', text: slot.text });
+      } else if (reservedRevLocalIdx.has(idx)) {
+        const last = trailingSegs[trailingSegs.length - 1];
+        if (last && last.kind === 'revWeeks') {
+          last.weeks.push({ month: slot.month, week: slot.week });
+        } else {
+          trailingSegs.push({ kind: 'revWeeks', weeks: [{ month: slot.month, week: slot.week }] });
+        }
+      }
+    });
+
+    const swFormName = SWAHILI_FORM_LABELS[formKey] || formKey;
+    let revPhase = 1;
+
+    for (const seg of trailingSegs) {
+      if (seg.kind === 'banner') {
+        rawItems.push({ type: 'banner', text: seg.text });
+        continue;
+      }
+
       const revMonthGroups: { month: string; weeks: number[] }[] = [];
-      for (const wSlot of revWeeks) {
+      for (const wSlot of seg.weeks) {
         const lastGrp = revMonthGroups[revMonthGroups.length - 1];
         if (lastGrp && lastGrp.month === wSlot.month) {
           lastGrp.weeks.push(wSlot.week);
@@ -595,27 +532,18 @@ function buildRawScheduleRows(
         }
       }
 
-      const isSw = isSwahiliTieSubject(subj);
-      const swFormName = SWAHILI_FORM_LABELS[formKey] || formKey;
-
       for (const grp of revMonthGroups) {
         const isPhase1 = revPhase === 1;
-        const revWeekSlots: { week: number; periods: 1 | 2 }[] = [];
-        for (const wk of grp.weeks) {
-          for (const slotPeriods of splitPeriodsIntoLessonSlots(ppw)) {
-            revWeekSlots.push({ week: wk, periods: slotPeriods });
-          }
-        }
-
+        // Emit 1 concise revision row per reserved revision week (never duplicating rows as ppw increases)
         const revLessons = buildRevisionLessonActivities(
-          revWeekSlots.map((s) => s.periods),
+          grp.weeks.map(() => 2 as const),
           isSw,
           isPhase1 ? 1 : 2
         );
 
         revLessons.forEach((revLesson, rIdx) => {
-          const slot = revWeekSlots[rIdx];
-          if (!slot) return;
+          const wk = grp.weeks[rIdx];
+          if (wk === undefined) return;
           rawItems.push({
             type: 'data',
             isRevision: true,
@@ -640,8 +568,8 @@ function buildRawScheduleRows(
             specActsArray: [revLesson.text],
             specAct: revLesson.text,
             month: grp.month,
-            week: String(slot.week),
-            periods: revLesson.periods,
+            week: String(wk),
+            periods: safePpw,
             methods: isSw
               ? 'Majadiliano ya vikundi, Kujibu maswali ya mitihani iliyopita, Ufundishaji rika, Maswali na majibu'
               : 'Group discussion, Past paper problem solving, Peer teaching, Q&A clinics',
@@ -667,11 +595,9 @@ function buildRawScheduleRows(
             },
           });
         });
-        revPhase++;
+        revPhase += 1;
       }
     }
-
-    blockIdx++;
   }
 
   return rawItems;
@@ -818,7 +744,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     if (resolvedLevel === 'PRIMARY') {
       if (targetPrimaryMedium) {
         setPrimaryMedium(targetPrimaryMedium);
-      } else if (nextSubj !== 'FRENCH LANGUAGE') {
+      } else if (!isSharedPrimarySubject(nextSubj)) {
         setPrimaryMedium(getPrimaryMediumForSubject(nextSubj));
       }
     }
@@ -1134,28 +1060,42 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
   ]);
 
   const scheduleSummary = useMemo(() => {
-    const effectivePpw = Math.max(1, Number(ppwVal) || 2);
     let teachingPeriods = 0;
     let revisionPeriods = 0;
     let teachingLessons = 0;
+    const teachingWeekSet = new Set<string>();
+    const revisionWeekSet = new Set<string>();
+    let prevTeachingLessonKey = '';
+
     mergedItems.forEach((item) => {
       if (item.type === 'data') {
+        const wkKey = `${item.month}|${item.week}`;
         if (item.isRevision) {
           revisionPeriods += item.periods;
+          revisionWeekSet.add(wkKey);
+          prevTeachingLessonKey = '';
         } else {
           teachingPeriods += item.periods;
-          teachingLessons += 1;
+          teachingWeekSet.add(wkKey);
+          const lessonKey = `${item.actId}|${item.specAct}`;
+          if (lessonKey !== prevTeachingLessonKey) {
+            teachingLessons += 1;
+            prevTeachingLessonKey = lessonKey;
+          }
         }
+      } else {
+        prevTeachingLessonKey = '';
       }
     });
+
     return {
       activities: currentActivities.length,
       lessons: teachingLessons,
-      teachingWeeks: Math.round(teachingPeriods / effectivePpw),
-      revisionWeeks: Math.round(revisionPeriods / effectivePpw),
+      teachingWeeks: teachingWeekSet.size,
+      revisionWeeks: revisionWeekSet.size,
       totalPeriods: teachingPeriods + revisionPeriods,
     };
-  }, [mergedItems, ppwVal, currentActivities.length]);
+  }, [mergedItems, currentActivities.length]);
 
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
@@ -1179,7 +1119,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
     }, 4500);
   };
 
-  const handleDownloadScheme = (format: 'pdf' | 'word') => {
+  const handleDownloadScheme = async (format: 'pdf' | 'word') => {
     const baseName = isSwahiliDoc
       ? `${subject.replace(/\s+/g, '_')}_${displayClassLabel.replace(/\s+/g, '_')}_AZIMIO_LA_KAZI_${effectiveYear}`
       : `${subject.replace(/\s+/g, '_')}_${formKey.replace(/\s+/g, '_')}_SCHEME_OF_WORK_${effectiveYear}`;
@@ -1198,16 +1138,18 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
         });
 
         const filename = `${baseName}.pdf`;
-        downloadDocumentFile({
+        const result = await downloadDocumentFile({
           content: pdfBytes,
           filename,
           mimeType: 'application/pdf',
         });
-        flashDownloadNotice(
-          isSwahiliDoc
-            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-            : `Downloading ${filename} — check your Downloads / Files folder.`
-        );
+        if (result !== 'cancelled') {
+          flashDownloadNotice(
+            isSwahiliDoc
+              ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+              : `Downloading ${filename} — check your Downloads / Files folder.`
+          );
+        }
       } catch (err) {
         console.error('Scheme of work PDF export failed:', err);
         flashDownloadNotice('Could not prepare the PDF right now. Please try Word (.doc) or try again.');
@@ -1215,140 +1157,147 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
       return;
     }
 
-    let tbodyHtml = '';
-    mergedItems.forEach((item) => {
-      if (item.type === 'banner') {
-        tbodyHtml += `<tr><td colspan="12" class="break-row" style="background:#e2e8f0; text-align:center; font-weight:bold; border:1px solid #000000; padding:6px;">${escapeHtml(item.text)}</td></tr>`;
-      } else {
-        const trClass = item.isRevision ? ' class="revision-row"' : '';
-        const rowBg = item.isRevision ? ' background:#fefce8;' : '';
-        tbodyHtml += `
-          <tr${trClass} style="${rowBg}">
-            ${renderWordCell(item, 'mainComp', item.mainComp, false, true)}
-            ${renderWordCell(item, 'specComp', item.specComp, false, true)}
-            ${renderWordCell(item, 'mainAct', item.mainAct, false, true)}
-            ${renderWordCell(item, 'specAct', item.specAct, false, true)}
-            ${renderWordCell(
-              item,
-              'month',
-              formatVerticalMonth(item.month),
-              true,
-              true,
-              'width:3.2%; padding:4px 2px; line-height:1.1; font-weight:bold;'
-            )}
-            ${renderWordCell(item, 'week', item.week, true, false, "mso-number-format:'\\@';")}
-            <td style="text-align:center; border:1px solid #000000;">${item.periods}</td>
-            ${renderWordCell(item, 'methods', item.methods)}
-            ${renderWordCell(item, 'resources', item.resources)}
-            ${renderWordCell(item, 'assessment', item.assessment)}
-            ${renderWordCell(item, 'ref', item.ref)}
-            <td style="border:1px solid #000000;">${escapeHtml(item.remarks)}</td>
-          </tr>
-        `;
-      }
-    });
+    try {
+      let tbodyHtml = '';
+      mergedItems.forEach((item) => {
+        if (item.type === 'banner') {
+          tbodyHtml += `<tr><td colspan="12" class="break-row" style="background:#e2e8f0; text-align:center; font-weight:bold; border:1px solid #000000; padding:6px;">${escapeHtml(item.text)}</td></tr>`;
+        } else {
+          const trClass = item.isRevision ? ' class="revision-row"' : '';
+          const rowBg = item.isRevision ? ' background:#fefce8;' : '';
+          tbodyHtml += `
+            <tr${trClass} style="${rowBg}">
+              ${renderWordCell(item, 'mainComp', item.mainComp, false, true)}
+              ${renderWordCell(item, 'specComp', item.specComp, false, true)}
+              ${renderWordCell(item, 'mainAct', item.mainAct, false, true)}
+              ${renderWordCell(item, 'specAct', item.specAct, false, true)}
+              ${renderWordCell(
+                item,
+                'month',
+                formatVerticalMonth(item.month),
+                true,
+                true,
+                'width:3.2%; padding:4px 2px; line-height:1.1; font-weight:bold;'
+              )}
+              ${renderWordCell(item, 'week', item.week, true, false, "mso-number-format:'\\@';")}
+              <td style="text-align:center; border:1px solid #000000;">${item.periods}</td>
+              ${renderWordCell(item, 'methods', item.methods)}
+              ${renderWordCell(item, 'resources', item.resources)}
+              ${renderWordCell(item, 'assessment', item.assessment)}
+              ${renderWordCell(item, 'ref', item.ref)}
+              <td style="border:1px solid #000000;">${escapeHtml(item.remarks)}</td>
+            </tr>
+          `;
+        }
+      });
 
-    const docHeaders = isSwahiliDoc
-      ? [
-          'Umahiri Mkuu',
-          'Umahiri Mahususi',
-          'Shughuli Kuu za Ujifunzaji',
-          'Shughuli Ndogo za Ujifunzaji',
-          'Mwezi',
-          'Wiki',
-          'Idadi ya Vipindi',
-          'Mbinu za Ufundishaji na Ujifunzaji',
-          'Zana za Ufundishaji na Ujifunzaji',
-          'Zana za Upimaji',
-          'Rejea',
-          'Maoni',
-        ]
-      : [
-          'Main Competence',
-          'Specific Competence',
-          'Main Learning Activities',
-          'Specific Learning Activities',
-          'Month',
-          'Week',
-          'No. of Periods',
-          'Teaching and Learning Methods',
-          'Teaching and Learning Resources',
-          'Assessment Tools',
-          'References',
-          'Remarks',
-        ];
+      const docHeaders = isSwahiliDoc
+        ? [
+            'Umahiri Mkuu',
+            'Umahiri Mahususi',
+            'Shughuli Kuu za Ujifunzaji',
+            'Shughuli Ndogo za Ujifunzaji',
+            'Mwezi',
+            'Wiki',
+            'Idadi ya Vipindi',
+            'Mbinu za Ufundishaji na Ujifunzaji',
+            'Zana za Ufundishaji na Ujifunzaji',
+            'Zana za Upimaji',
+            'Rejea',
+            'Maoni',
+          ]
+        : [
+            'Main Competence',
+            'Specific Competence',
+            'Main Learning Activities',
+            'Specific Learning Activities',
+            'Month',
+            'Week',
+            'No. of Periods',
+            'Teaching and Learning Methods',
+            'Teaching and Learning Resources',
+            'Assessment Tools',
+            'References',
+            'Remarks',
+          ];
 
-    const docFile = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-      <head>
-        <meta charset='utf-8'>
-        <title>${escapeHtml(subject)} ${escapeHtml(displayClassLabel)} ${isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} ${escapeHtml(effectiveYear)}</title>
-        <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>90</w:Zoom></w:WordDocument></xml><![endif]-->
-        <style>
-          @page Section1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 1.2cm; }
-          div.Section1 { page: Section1; font-family: 'Times New Roman', Times, serif; font-size: 11pt; color: #000000; }
-          .doc-title { text-align: center; font-family: 'Times New Roman', Times, serif; font-weight: bold; text-transform: uppercase; line-height: 1.35; margin-bottom: 10pt; font-size: 12pt; color: #000000; }
-          table.meta-table { width: 100%; border-collapse: collapse; margin-bottom: 10pt; font-family: 'Times New Roman', Times, serif; font-size: 11pt; font-weight: bold; }
-          table.meta-table td { border: none !important; padding: 3pt 4pt; text-align: left; vertical-align: middle; color: #000000; }
-          table.tie-scheme { width: 100%; border-collapse: collapse; font-family: 'Times New Roman', Times, serif; font-size: 10pt; }
-          table.tie-scheme th, table.tie-scheme td { border: 1px solid #000000; padding: 5px; vertical-align: top; text-align: left; color: #000000; }
-          table.tie-scheme th { background: #f1f5f9; font-weight: bold; text-align: center; }
-          table.tie-scheme th.month-col { width: 3.2%; padding: 4px 2px; font-size: 9pt; text-align: center; vertical-align: middle; }
-          .break-row { background: #e2e8f0; text-align: center !important; font-weight: bold; padding: 6px; }
-          .revision-row td { background: #fefce8; }
-        </style>
-      </head>
-      <body>
-        <div class="Section1">
-          <div class="doc-title">
-            <div>${
-              isSwahiliDoc
-                ? 'OFISI YA RAIS – TAWALA ZA MIKOA NA SERIKALI ZA MITAA (TAMISEMI)'
-                : 'PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT'
-            }</div>
-            <div>${isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} – ${escapeHtml(effectiveYear)}</div>
+      const docFile = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset='utf-8'>
+          <title>${escapeHtml(subject)} ${escapeHtml(displayClassLabel)} ${isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} ${escapeHtml(effectiveYear)}</title>
+          <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>90</w:Zoom></w:WordDocument></xml><![endif]-->
+          <style>
+            @page Section1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 1.2cm; }
+            div.Section1 { page: Section1; font-family: 'Times New Roman', Times, serif; font-size: 11pt; color: #000000; }
+            .doc-title { text-align: center; font-family: 'Times New Roman', Times, serif; font-weight: bold; text-transform: uppercase; line-height: 1.35; margin-bottom: 10pt; font-size: 12pt; color: #000000; }
+            table.meta-table { width: 100%; border-collapse: collapse; margin-bottom: 10pt; font-family: 'Times New Roman', Times, serif; font-size: 11pt; font-weight: bold; }
+            table.meta-table td { border: none !important; padding: 3pt 4pt; text-align: left; vertical-align: middle; color: #000000; }
+            table.tie-scheme { width: 100%; border-collapse: collapse; font-family: 'Times New Roman', Times, serif; font-size: 10pt; }
+            table.tie-scheme th, table.tie-scheme td { border: 1px solid #000000; padding: 5px; vertical-align: top; text-align: left; color: #000000; }
+            table.tie-scheme th { background: #f1f5f9; font-weight: bold; text-align: center; }
+            table.tie-scheme th.month-col { width: 3.2%; padding: 4px 2px; font-size: 9pt; text-align: center; vertical-align: middle; }
+            .break-row { background: #e2e8f0; text-align: center !important; font-weight: bold; padding: 6px; }
+            .revision-row td { background: #fefce8; }
+          </style>
+        </head>
+        <body>
+          <div class="Section1">
+            <div class="doc-title">
+              <div>${
+                isSwahiliDoc
+                  ? 'OFISI YA RAIS – TAWALA ZA MIKOA NA SERIKALI ZA MITAA (TAMISEMI)'
+                  : 'PRESIDENT’S OFFICE – REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT'
+              }</div>
+              <div>${isSwahiliDoc ? 'AZIMIO LA KAZI' : 'SCHEME OF WORK'} – ${escapeHtml(effectiveYear)}</div>
+            </div>
+            <table class="meta-table">
+              <tr>
+                <td style="width:36%;">${isSwahiliDoc ? 'JINA LA SHULE' : 'NAME OF SCHOOL'}: ${escapeHtml(schoolName)}</td>
+                <td style="width:36%;">${isSwahiliDoc ? 'JINA LA MWALIMU' : "TEACHER'S NAME"}: ${escapeHtml(teacherName)}</td>
+                <td style="width:28%;">${isSwahiliDoc ? 'SOMO' : 'SUBJECT'}: ${escapeHtml(subject)}</td>
+              </tr>
+              <tr>
+                <td>${isSwahiliDoc ? (isPrimaryForm(formKey) ? 'DARASA' : 'KIDATO') : 'CLASS'}: ${escapeHtml(displayClassLabel)}</td>
+                <td>${isSwahiliDoc ? 'MUHULA' : 'TERM'}: I &amp; II</td>
+                <td>${isSwahiliDoc ? 'MWAKA' : 'YEAR'}: ${escapeHtml(effectiveYear)}</td>
+              </tr>
+            </table>
+            <table class="tie-scheme">
+              <thead>
+                <tr>${docHeaders
+                  .map((h, idx) =>
+                    idx === 4
+                      ? `<th class="month-col" style="width:3.2%; padding:4px 2px; font-size:9pt;">${escapeHtml(h)}</th>`
+                      : `<th>${escapeHtml(h)}</th>`
+                  )
+                  .join('')}</tr>
+              </thead>
+              <tbody>${tbodyHtml}</tbody>
+            </table>
           </div>
-          <table class="meta-table">
-            <tr>
-              <td style="width:36%;">${isSwahiliDoc ? 'JINA LA SHULE' : 'NAME OF SCHOOL'}: ${escapeHtml(schoolName)}</td>
-              <td style="width:36%;">${isSwahiliDoc ? 'JINA LA MWALIMU' : "TEACHER'S NAME"}: ${escapeHtml(teacherName)}</td>
-              <td style="width:28%;">${isSwahiliDoc ? 'SOMO' : 'SUBJECT'}: ${escapeHtml(subject)}</td>
-            </tr>
-            <tr>
-              <td>${isSwahiliDoc ? (isPrimaryForm(formKey) ? 'DARASA' : 'KIDATO') : 'CLASS'}: ${escapeHtml(displayClassLabel)}</td>
-              <td>${isSwahiliDoc ? 'MUHULA' : 'TERM'}: I &amp; II</td>
-              <td>${isSwahiliDoc ? 'MWAKA' : 'YEAR'}: ${escapeHtml(effectiveYear)}</td>
-            </tr>
-          </table>
-          <table class="tie-scheme">
-            <thead>
-              <tr>${docHeaders
-                .map((h, idx) =>
-                  idx === 4
-                    ? `<th class="month-col" style="width:3.2%; padding:4px 2px; font-size:9pt;">${escapeHtml(h)}</th>`
-                    : `<th>${escapeHtml(h)}</th>`
-                )
-                .join('')}</tr>
-            </thead>
-            <tbody>${tbodyHtml}</tbody>
-          </table>
-        </div>
-      </body>
-      </html>
-    `;
+        </body>
+        </html>
+      `;
 
-    const filename = `${baseName}.doc`;
-    downloadDocumentFile({
-      content: docFile,
-      filename,
-      mimeType: 'application/msword',
-      includeUtf8Bom: true,
-    });
-    flashDownloadNotice(
-      isSwahiliDoc
-        ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-        : `Downloading ${filename} — check your Downloads / Files folder.`
-    );
+      const filename = `${baseName}.doc`;
+      const result = await downloadDocumentFile({
+        content: docFile,
+        filename,
+        mimeType: 'application/msword',
+        includeUtf8Bom: true,
+      });
+      if (result !== 'cancelled') {
+        flashDownloadNotice(
+          isSwahiliDoc
+            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+            : `Downloading ${filename} — check your Downloads / Files folder.`
+        );
+      }
+    } catch (err) {
+      console.error('Scheme of work Word export failed:', err);
+      flashDownloadNotice('Could not prepare the Word file right now. Please try PDF (.pdf) or try again.');
+    }
   };
 
   return (
@@ -1573,7 +1522,7 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
                   Reserve At Least 2 Months (8 Weeks in Oct &amp; Nov) for Exam Revision
                 </option>
                 <option value="natural" className="bg-white dark:bg-slate-900">
-                  Fill Only Remaining Unallocated Weeks with Exam Revision
+                  Finish Syllabus Early (No Forced Revision Reserve)
                 </option>
               </select>
             </div>
@@ -1692,6 +1641,54 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
               </li>
             ))}
           </ul>
+
+          {/* 3. Download Scheme of Work (right inside controls — no long scrolling needed) */}
+          <div className="border-t-2 border-slate-200/60 dark:border-slate-700/60 pt-3 space-y-2.5">
+            <div>
+              <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase tracking-wide">
+                {isSwahiliDoc ? '3. Pakua Azimio la Kazi' : '3. Download Scheme of Work'}
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
+                {isSwahiliDoc
+                  ? 'Ukimaliza kujaza taarifa na kupanga mada, pakua Azimio la Kazi moja kwa moja hapa.'
+                  : 'Download your ready Scheme of Work right here without scrolling to the bottom.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleDownloadScheme('pdf')}
+                className="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
+              >
+                ⬇ Download PDF (.pdf)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadScheme('word')}
+                className="px-3 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
+              >
+                ⬇ Download Word (.doc)
+              </button>
+            </div>
+
+            {downloadNotice && (
+              <div
+                role="status"
+                className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-[11px] font-bold flex items-center justify-between gap-2"
+              >
+                <span>✅ {downloadNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setDownloadNotice(null)}
+                  className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer shrink-0"
+                  aria-label="Dismiss download notice"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+          </div>
         </aside>
 
         {/* Right Preview Sheet: Crisp White Paper + 12-Column TIE Table */}
@@ -1877,56 +1874,6 @@ export const TieSchemeOfWorkGenerator: React.FC<TieSchemeOfWorkGeneratorProps> =
             </table>
           </div>
         </main>
-      </div>
-
-      {/* Bottom Download Section (shown after finishing settings, topic order, and preview) */}
-      <div className="no-print print:hidden elimika-glass-panel rounded-xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="text-xs font-extrabold text-blue-700 dark:text-sky-400 uppercase tracking-wide">
-              {isSwahiliDoc ? '3. Pakua Azimio la Kazi' : '3. Download Scheme of Work'}
-            </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-              {isSwahiliDoc
-                ? 'Ukimaliza kujaza taarifa na kupanga mada, pakua Azimio la Kazi hapa chini.'
-                : 'Once you have finished setting your details and topic order, download your Scheme of Work below.'}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleDownloadScheme('pdf')}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
-            >
-              ⬇ Download PDF (.pdf)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownloadScheme('word')}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-xs cursor-pointer transition-colors"
-            >
-              ⬇ Download Word (.doc)
-            </button>
-          </div>
-        </div>
-
-        {downloadNotice && (
-          <div
-            role="status"
-            className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-xs font-bold flex items-center justify-between gap-2"
-          >
-            <span>✅ {downloadNotice}</span>
-            <button
-              type="button"
-              onClick={() => setDownloadNotice(null)}
-              className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 font-black cursor-pointer"
-              aria-label="Dismiss download notice"
-            >
-              ✕
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

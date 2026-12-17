@@ -1,21 +1,16 @@
 /**
- * Mobile-proof document download & share utility.
+ * Cross-platform document download & share utility for Elimika Tanzania.
  *
- * Why this exists:
- * - Android WebView / Capacitor APKs silently ignore `blob:` anchor downloads.
- * - iOS Safari & standalone iOS PWAs frequently drop programmatic `blob:` `.doc` downloads
- *   or fail when `URL.revokeObjectURL()` runs too quickly.
- * - `window.print()` is a no-op in many mobile shells and in-app browsers.
- *
- * Strategy:
- * - On mobile / tablet / WebView / iOS / Android browsers (when served over http/https & online),
- *   submit a synchronous hidden POST form to `/api/export-file`, which returns a genuine
- *   `Content-Disposition: attachment` binary HTTP response so the OS native download manager
- *   saves the file straight to the phone's Downloads / Files folder without leaving the app.
- * - On desktop browsers (or offline), trigger a standard Blob download with a generous 60s
- *   object-URL lifetime so slower devices finish saving cleanly.
- * - Also provides native Web Share (`navigator.share({ files })`) so phone users can send
- *   files directly to WhatsApp, Google Drive, WPS Office, or Files.
+ * Handles every runtime reliably:
+ * 1. Capacitor Android APK with native `ElimikaFileSaver` bridge -> writes directly into Android
+ *    Downloads/ via MediaStore (API 29+) or external Downloads directory (API < 29).
+ * 2. Capacitor / Android WebView (without native bridge yet), in-app social browsers, and
+ *    iOS standalone Home Screen PWAs -> prefers Web Share Level 2 (`navigator.share({ files })`)
+ *    when available, otherwise submits a POST form to `/api/export-file` which responds with a
+ *    real `Content-Disposition: attachment` binary stream.
+ * 3. Standard desktop & mobile browsers (Chrome, Samsung Internet, Edge, Firefox, Safari) and
+ *    installed Android Chrome WebAPKs -> triggers a native `blob:` `<a download>` immediately
+ *    (works offline too) with a generous 60s object-URL lifetime.
  */
 
 export type ExportMimeType =
@@ -35,11 +30,34 @@ export interface DocumentDownloadPayload {
 }
 
 export interface DownloadResult {
-  method: 'server-attachment' | 'blob-anchor' | 'web-share';
+  method: 'native-android' | 'web-share' | 'blob-anchor' | 'server-attachment';
   filename: string;
 }
 
-export function isMobileOrEmbeddedBrowser(): boolean {
+declare global {
+  interface Window {
+    ElimikaFileSaver?: {
+      saveBase64File: (filename: string, mimeType: string, base64Data: string) => boolean;
+    };
+  }
+}
+
+export function isAndroidWebViewOrCapacitor(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const hasCapacitorGlobal =
+    typeof window !== 'undefined' &&
+    Boolean((window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+  return hasCapacitorGlobal || /ElimikaCapacitorApp|Capacitor|; wv\)|\bwv\)/i.test(ua);
+}
+
+export function isInAppSocialBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|Twitter|MicroMessenger/i.test(ua);
+}
+
+export function isIosDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const isTouchMac =
@@ -47,19 +65,32 @@ export function isMobileOrEmbeddedBrowser(): boolean {
     navigator.platform === 'MacIntel' &&
     typeof navigator.maxTouchPoints === 'number' &&
     navigator.maxTouchPoints > 1;
+  return /iPhone|iPad|iPod/i.test(ua) || isTouchMac;
+}
+
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  return (
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches) ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
+export function isMobileOrEmbeddedBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
   const isMobileUa =
-    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet|CriOS|FxiOS|EdgiOS|SamsungBrowser|wv\)|; wv\)/i.test(
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet|CriOS|FxiOS|EdgiOS|SamsungBrowser/i.test(
       ua
     );
-  const isStandalonePwa =
-    (typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(display-mode: standalone)').matches) ||
-    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-  const isInAppWebView =
-    /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|Twitter|MicroMessenger|Capacitor/i.test(ua);
-
-  return isMobileUa || isTouchMac || isStandalonePwa || isInAppWebView;
+  return (
+    isMobileUa ||
+    isIosDevice() ||
+    isStandalonePwa() ||
+    isAndroidWebViewOrCapacitor() ||
+    isInAppSocialBrowser()
+  );
 }
 
 export function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -91,7 +122,12 @@ function payloadToBlob(payload: DocumentDownloadPayload): Blob {
   return new Blob([copy.buffer], { type: payload.mimeType });
 }
 
-function submitServerAttachmentForm(bytes: Uint8Array, filename: string, mimeType: ExportMimeType): boolean {
+function submitServerAttachmentForm(
+  bytes: Uint8Array,
+  filename: string,
+  mimeType: ExportMimeType,
+  useHiddenIframe = true
+): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
   const proto = window.location?.protocol || '';
   if (proto !== 'http:' && proto !== 'https:') return false;
@@ -99,12 +135,23 @@ function submitServerAttachmentForm(bytes: Uint8Array, filename: string, mimeTyp
 
   const base64Data = uint8ArrayToBase64(bytes);
 
+  let iframe: HTMLIFrameElement | null = null;
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = '/api/export-file';
   form.enctype = 'application/x-www-form-urlencoded';
   form.style.display = 'none';
   form.setAttribute('accept-charset', 'utf-8');
+
+  if (useHiddenIframe) {
+    const frameName = `elimika_dl_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    iframe = document.createElement('iframe');
+    iframe.name = frameName;
+    iframe.style.display = 'none';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+    form.target = frameName;
+  }
 
   const addField = (name: string, value: string) => {
     const input = document.createElement('input');
@@ -127,7 +174,10 @@ function submitServerAttachmentForm(bytes: Uint8Array, filename: string, mimeTyp
       if (form.parentNode) {
         form.parentNode.removeChild(form);
       }
-    }, 5000);
+      if (iframe && iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    }, 30_000);
   }
 }
 
@@ -167,19 +217,70 @@ export function canNativeShareFile(mimeType: ExportMimeType = 'application/pdf')
 }
 
 /**
- * Downloads a document reliably across Android, iOS, WebView/PWA, and Desktop browsers.
- * Runs synchronously so mobile browsers preserve user-gesture activation.
+ * Downloads a document reliably across Capacitor Android APK, Android WebView,
+ * installed PWAs (Android & iOS), mobile browsers, and desktop browsers.
  */
-export function downloadDocumentFile(payload: DocumentDownloadPayload): DownloadResult {
+export async function downloadDocumentFile(
+  payload: DocumentDownloadPayload
+): Promise<DownloadResult | 'cancelled'> {
   const bytes = payloadToUint8Array(payload);
 
-  if (isMobileOrEmbeddedBrowser()) {
-    const submitted = submitServerAttachmentForm(bytes, payload.filename, payload.mimeType);
+  // 1. Native Capacitor Android bridge (saves directly to Android Downloads/)
+  if (typeof window !== 'undefined' && typeof window.ElimikaFileSaver?.saveBase64File === 'function') {
+    try {
+      const base64Data = uint8ArrayToBase64(bytes);
+      const saved = window.ElimikaFileSaver.saveBase64File(
+        payload.filename,
+        payload.mimeType,
+        base64Data
+      );
+      if (saved) {
+        return { method: 'native-android', filename: payload.filename };
+      }
+    } catch (err) {
+      console.warn('Native Android file saver failed, falling back:', err);
+    }
+  }
+
+  const isEmbeddedShell =
+    isAndroidWebViewOrCapacitor() ||
+    isInAppSocialBrowser() ||
+    (isIosDevice() && isStandalonePwa());
+
+  // 2. Embedded shells (Capacitor APK without native bridge, Android WebView, in-app browsers, iOS PWA)
+  if (isEmbeddedShell) {
+    // 2a. Native OS share/save sheet works reliably even in already-installed shells & iOS PWAs
+    if (canNativeShareFile(payload.mimeType)) {
+      const blob = payloadToBlob(payload);
+      const file = new File([blob], payload.filename, { type: payload.mimeType });
+      try {
+        await navigator.share({
+          title: payload.filename,
+          files: [file],
+        });
+        return { method: 'web-share', filename: payload.filename };
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return 'cancelled';
+        }
+        // Fall through to server attachment download
+      }
+    }
+
+    // 2b. Server attachment download (use top-level form on iOS PWA, hidden iframe elsewhere)
+    const submitted = submitServerAttachmentForm(
+      bytes,
+      payload.filename,
+      payload.mimeType,
+      !isIosDevice()
+    );
     if (submitted) {
       return { method: 'server-attachment', filename: payload.filename };
     }
   }
 
+  // 3. Standard mobile & desktop browsers + Android Chrome standalone PWA
+  // Direct blob anchor download is instantaneous, works offline, and avoids SW/network issues.
   triggerBlobAnchorDownload(payload);
   return { method: 'blob-anchor', filename: payload.filename };
 }
@@ -205,7 +306,6 @@ export async function shareOrDownloadDocumentFile(
       if (err instanceof Error && err.name === 'AbortError') {
         return 'cancelled';
       }
-      // Fall through to reliable direct download if native share fails
     }
   }
 

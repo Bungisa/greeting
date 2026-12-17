@@ -54,10 +54,11 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//, /^\/papers\//, /^\/assets\//, /\.(?:css|js|map|json|png|jpg|jpeg|svg|ico|woff2?)$/i],
           runtimeCaching: [
             {
-              urlPattern: ({ request }) => request.mode === 'navigate',
+              urlPattern: ({ request, url }) =>
+                request.mode === 'navigate' && request.method === 'GET' && !url.pathname.startsWith('/api/'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'elimika-html-shell-v11-2027',
+                cacheName: 'elimika-html-shell-v12-2027',
                 networkTimeoutSeconds: 3,
                 expiration: {
                   maxEntries: 5,
@@ -69,7 +70,7 @@ export default defineConfig(() => {
               urlPattern: /\/assets\/.*\.(?:js|css)$/i,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'elimika-app-bundles-v11-2027',
+                cacheName: 'elimika-app-bundles-v12-2027',
                 networkTimeoutSeconds: 3,
                 expiration: {
                   maxEntries: 40,

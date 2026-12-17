@@ -7,6 +7,16 @@ import {
   PRIMARY_FRENCH_SYLLABI,
   PRIMARY_GEOGRAPHY_ENVIRONMENT_SYLLABI,
 } from './tiePrimaryExtraSyllabi2023';
+import {
+  PRIMARY_HISABATI_SYLLABI,
+  PRIMARY_SAYANSI_SYLLABI,
+} from './tiePrimaryHisabatiSayansi2023';
+import { PRIMARY_SANAA_MICHEZO_SYLLABI } from './tiePrimarySanaaMichezo2023';
+import {
+  PRIMARY_ENGLISH_SYLLABI,
+  PRIMARY_HISTORIA_MAADILI_SYLLABI,
+} from './tiePrimarySharedSyllabi2023';
+import { PRIMARY_KISWAHILI_SYLLABI } from './tiePrimaryKiswahili2023';
 
 export interface TieAtomicActivity {
   code: string;
@@ -33,6 +43,9 @@ export type TieSubjectKey =
   | 'SCIENCE'
   | 'GEOGRAPHY AND THE ENVIRONMENT'
   | 'ARTS AND SPORTS'
+  | 'HISABATI'
+  | 'SAYANSI'
+  | 'SANAA NA MICHEZO'
   | 'FRENCH LANGUAGE'
   | 'COMPUTER SCIENCE'
   | 'BASIC MATHEMATICS'
@@ -74,8 +87,22 @@ export type TieEducationLevel = 'PRIMARY' | 'O-LEVEL' | 'A-LEVEL';
 
 export type TiePrimaryMedium = 'ENGLISH' | 'SWAHILI';
 
+export function isSharedPrimarySubject(subject: TieSubjectKey): boolean {
+  return (
+    subject === 'ENGLISH LANGUAGE' ||
+    subject === 'KISWAHILI' ||
+    subject === 'HISTORIA YA TANZANIA NA MAADILI' ||
+    subject === 'FRENCH LANGUAGE'
+  );
+}
+
 export function isSwahiliPrimarySubject(subject: TieSubjectKey): boolean {
-  return subject === 'FRENCH LANGUAGE';
+  return (
+    subject === 'HISABATI' ||
+    subject === 'SAYANSI' ||
+    subject === 'SANAA NA MICHEZO' ||
+    isSharedPrimarySubject(subject)
+  );
 }
 
 export function isEnglishPrimarySubject(subject: TieSubjectKey): boolean {
@@ -84,7 +111,7 @@ export function isEnglishPrimarySubject(subject: TieSubjectKey): boolean {
     subject === 'SCIENCE' ||
     subject === 'GEOGRAPHY AND THE ENVIRONMENT' ||
     subject === 'ARTS AND SPORTS' ||
-    subject === 'FRENCH LANGUAGE'
+    isSharedPrimarySubject(subject)
   );
 }
 
@@ -93,18 +120,33 @@ export function isPrimarySubject(subject: TieSubjectKey): boolean {
 }
 
 export function getPrimaryMediumForSubject(subject: TieSubjectKey): TiePrimaryMedium {
-  if (subject === 'FRENCH LANGUAGE') return 'ENGLISH';
-  return isSwahiliPrimarySubject(subject) ? 'SWAHILI' : 'ENGLISH';
+  if (
+    subject === 'HISABATI' ||
+    subject === 'SAYANSI' ||
+    subject === 'SANAA NA MICHEZO'
+  ) {
+    return 'SWAHILI';
+  }
+  return 'ENGLISH';
 }
 
 export function mapPrimarySubjectAcrossMedium(
   subject: TieSubjectKey,
   targetMedium: TiePrimaryMedium
 ): TieSubjectKey {
-  if (subject === 'FRENCH LANGUAGE') return 'FRENCH LANGUAGE';
+  if (isSharedPrimarySubject(subject)) return subject;
+  if (targetMedium === 'SWAHILI') {
+    if (subject === 'MATHEMATICS') return 'HISABATI';
+    if (subject === 'SCIENCE') return 'SAYANSI';
+    if (subject === 'ARTS AND SPORTS') return 'SANAA NA MICHEZO';
+  } else {
+    if (subject === 'HISABATI') return 'MATHEMATICS';
+    if (subject === 'SAYANSI') return 'SCIENCE';
+    if (subject === 'SANAA NA MICHEZO') return 'ARTS AND SPORTS';
+  }
   const targetList = getTieSubjectsForLevel('PRIMARY', targetMedium);
   if (targetList.some((opt) => opt.key === subject)) return subject;
-  return targetList[0]?.key || 'MATHEMATICS';
+  return targetList[0]?.key || (targetMedium === 'SWAHILI' ? 'HISABATI' : 'MATHEMATICS');
 }
 
 export function isPrimaryForm(form: TieFormKey): boolean {
@@ -139,6 +181,9 @@ export const TIE_SUBJECT_OPTIONS: { key: TieSubjectKey; label: string }[] = [
     label: 'Geography and the Environment — English Medium (Std III – VI)',
   },
   { key: 'ARTS AND SPORTS', label: 'Arts and Sports — English Medium (Std III – VI)' },
+  { key: 'HISABATI', label: 'Hisabati — Swahili Medium (Darasa la III – VI)' },
+  { key: 'SAYANSI', label: 'Sayansi — Swahili Medium (Darasa la III – VI)' },
+  { key: 'SANAA NA MICHEZO', label: 'Sanaa na Michezo — Swahili Medium (Darasa la III – VI)' },
   { key: 'FRENCH LANGUAGE', label: 'French / Français — Primary (IIIe – VIe Année)' },
   { key: 'COMPUTER SCIENCE', label: 'Computer Science (Form I – VI)' },
   { key: 'BASIC MATHEMATICS', label: 'Basic Mathematics (Form I – IV)' },
@@ -149,14 +194,14 @@ export const TIE_SUBJECT_OPTIONS: { key: TieSubjectKey; label: string }[] = [
   { key: 'CHEMISTRY', label: 'Chemistry (Form I – VI)' },
   { key: 'BIOLOGY', label: 'Biology (Form I – VI)' },
   { key: 'ACADEMIC COMMUNICATION', label: 'Academic Communication (Form V – VI)' },
-  { key: 'ENGLISH LANGUAGE', label: 'English Language (Form I – VI)' },
+  { key: 'ENGLISH LANGUAGE', label: 'English Language (Std III – VI & Form I – VI)' },
   { key: 'LITERATURE IN ENGLISH', label: 'Literature in English (Form III – VI)' },
-  { key: 'KISWAHILI', label: 'Kiswahili (Kidato cha I – VI)' },
+  { key: 'KISWAHILI', label: 'Kiswahili (Darasa la III – VI & Kidato cha I – VI)' },
   { key: 'ARABIC LANGUAGE', label: 'Arabic Language (Kidato cha V – VI)' },
   { key: 'CHINESE LANGUAGE', label: 'Chinese Language (Form V – VI)' },
   {
     key: 'HISTORIA YA TANZANIA NA MAADILI',
-    label: 'Historia ya Tanzania na Maadili (Kidato cha I – VI)',
+    label: 'Historia ya Tanzania na Maadili (Darasa la III – VI & Kidato cha I – VI)',
   },
   { key: 'GEOGRAPHY', label: 'Geography (Form I – VI)' },
   { key: 'HISTORY', label: 'History (Form I – VI)' },
@@ -202,7 +247,10 @@ export function isSwahiliTieSubject(subject?: string): boolean {
   return (
     s === 'KISWAHILI' ||
     s === 'HISTORIA YA TANZANIA NA MAADILI' ||
-    s === 'ARABIC LANGUAGE'
+    s === 'ARABIC LANGUAGE' ||
+    s === 'HISABATI' ||
+    s === 'SAYANSI' ||
+    s === 'SANAA NA MICHEZO'
   );
 }
 
@@ -1804,6 +1852,7 @@ export const ALL_SYLLABI: TieSyllabiDatabase = {
     }
   },
   "ENGLISH LANGUAGE": {
+    ...PRIMARY_ENGLISH_SYLLABI,
     "FORM ONE": {
       ppw: 5, orient: true,
       book: "Tanzania Institute of Education. (2023). English for Secondary Schools Student's Book Form One. TIE.",
@@ -2064,6 +2113,7 @@ export const ALL_SYLLABI: TieSyllabiDatabase = {
     }
   },
   "KISWAHILI": {
+    ...PRIMARY_KISWAHILI_SYLLABI,
     "FORM ONE": {
       ppw: 4,
       orient: true,
@@ -2263,6 +2313,7 @@ export const ALL_SYLLABI: TieSyllabiDatabase = {
     }
   },
   "HISTORIA YA TANZANIA NA MAADILI": {
+    ...PRIMARY_HISTORIA_MAADILI_SYLLABI,
     "FORM ONE": {
       ppw: 2,
       orient: true,
@@ -4027,6 +4078,9 @@ export const ALL_SYLLABI: TieSyllabiDatabase = {
   SCIENCE: PRIMARY_SCIENCE_SYLLABI,
   'GEOGRAPHY AND THE ENVIRONMENT': PRIMARY_GEOGRAPHY_ENVIRONMENT_SYLLABI,
   'ARTS AND SPORTS': PRIMARY_ARTS_SPORTS_SYLLABI,
+  HISABATI: PRIMARY_HISABATI_SYLLABI,
+  SAYANSI: PRIMARY_SAYANSI_SYLLABI,
+  'SANAA NA MICHEZO': PRIMARY_SANAA_MICHEZO_SYLLABI,
   'FRENCH LANGUAGE': PRIMARY_FRENCH_SYLLABI,
 };
 
@@ -4048,14 +4102,23 @@ export function mapElimikaContextToTie(
     s.includes('KIFARANSA')
   ) {
     mappedSubj = 'FRENCH LANGUAGE';
+  } else if (s.includes('HISABATI')) {
+    mappedSubj = 'HISABATI';
+  } else if (s.includes('SAYANSI')) {
+    mappedSubj = 'SAYANSI';
+  } else if (
+    s.includes('SANAA') ||
+    (isPrimaryClass && s.includes('MICHEZO')) ||
+    s === 'SANAA NA MICHEZO'
+  ) {
+    mappedSubj = 'SANAA NA MICHEZO';
   } else if (
     (isPrimaryClass && (s.includes('GEO') || s.includes('ENVIRONMENT'))) ||
     s === 'GEOGRAPHY AND THE ENVIRONMENT'
   ) {
     mappedSubj = 'GEOGRAPHY AND THE ENVIRONMENT';
   } else if (
-    (isPrimaryClass &&
-      (s.includes('ART') || s.includes('SPORT') || s.includes('SANAA') || s.includes('MICHEZO'))) ||
+    (isPrimaryClass && (s.includes('ART') || s.includes('SPORT'))) ||
     s === 'ARTS AND SPORTS'
   ) {
     mappedSubj = 'ARTS AND SPORTS';
@@ -4120,7 +4183,11 @@ export function mapElimikaContextToTie(
   }
 
   let mappedForm: TieFormKey = 'FORM ONE';
-  if (isPrimaryClass || isPrimarySubject(mappedSubj)) {
+  const isPrimaryOnlySubject =
+    isPrimarySubject(mappedSubj) &&
+    getTieFormsForLevel(mappedSubj, 'O-LEVEL').length === 0 &&
+    getTieFormsForLevel(mappedSubj, 'A-LEVEL').length === 0;
+  if (isPrimaryClass || isPrimaryOnlySubject) {
     if (c.includes('6') || c.includes('SIX') || c.includes('SITA') || /\bVI\b/.test(c)) {
       mappedForm = 'STANDARD SIX';
     } else if (c.includes('5') || c.includes('FIVE') || c.includes('TANO') || /\bV\b/.test(c)) {

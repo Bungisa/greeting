@@ -69,8 +69,194 @@ if (fs.existsSync(manifestPath)) {
       `    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />\n</manifest>`
     );
   }
+  if (!manifest.includes('android.permission.WRITE_EXTERNAL_STORAGE')) {
+    manifest = manifest.replace(
+      '</manifest>',
+      `    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n</manifest>`
+    );
+  }
   fs.writeFileSync(manifestPath, manifest, 'utf-8');
-  console.log('✓ Patched AndroidManifest.xml with Google AdMob meta-data & AD_ID permission.');
+  console.log('✓ Patched AndroidManifest.xml with Google AdMob meta-data, AD_ID & legacy Downloads permission.');
+}
+
+// Patch MainActivity.java to register native ElimikaFileSaver JS bridge & WebView DownloadListener
+const mainActivityPath = path.join(
+  androidDir,
+  'app',
+  'src',
+  'main',
+  'java',
+  'online',
+  'elimika',
+  'ap',
+  'MainActivity.java'
+);
+if (fs.existsSync(mainActivityPath)) {
+  const mainActivitySource = `package online.elimika.ap;
+
+import android.app.DownloadManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
+import android.webkit.WebView;
+import android.widget.Toast;
+
+import com.getcapacitor.BridgeActivity;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        attachDownloadBridge();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        attachDownloadBridge();
+    }
+
+    private void attachDownloadBridge() {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        WebView webView = this.bridge.getWebView();
+        webView.addJavascriptInterface(new ElimikaFileSaverBridge(this), "ElimikaFileSaver");
+        webView.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(
+                String url,
+                String userAgent,
+                String contentDisposition,
+                String mimetype,
+                long contentLength
+            ) {
+                if (url == null || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+                    return;
+                }
+                try {
+                    String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                    DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                    request.setMimeType(mimetype);
+                    String cookies = CookieManager.getInstance().getCookie(url);
+                    if (cookies != null) {
+                        request.addRequestHeader("cookie", cookies);
+                    }
+                    request.addRequestHeader("User-Agent", userAgent);
+                    request.setTitle(fileName);
+                    request.setDescription("Downloading from Elimika Tanzania...");
+                    request.allowScanningByMediaScanner();
+                    request.setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    );
+                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+
+                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                    if (dm != null) {
+                        dm.enqueue(request);
+                        runOnUiThread(() ->
+                            Toast.makeText(MainActivity.this, "Downloading " + fileName, Toast.LENGTH_SHORT).show()
+                        );
+                    }
+                } catch (Exception e) {
+                    runOnUiThread(() ->
+                        Toast.makeText(MainActivity.this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show()
+                    );
+                }
+            }
+        });
+    }
+
+    private class ElimikaFileSaverBridge {
+        private final Context context;
+
+        ElimikaFileSaverBridge(Context context) {
+            this.context = context;
+        }
+
+        @JavascriptInterface
+        public boolean saveBase64File(String rawFilename, String mimeType, String base64Data) {
+            try {
+                if (base64Data == null || base64Data.isEmpty()) {
+                    return false;
+                }
+                String safeName = (rawFilename == null || rawFilename.trim().isEmpty())
+                    ? "Elimika_Document.pdf"
+                    : rawFilename.replaceAll("[^a-zA-Z0-9._\\\\- ]", "_");
+                byte[] fileBytes = Base64.decode(base64Data, Base64.DEFAULT);
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, mimeType != null ? mimeType : "application/octet-stream");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                    ContentResolver resolver = context.getContentResolver();
+                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) {
+                        return false;
+                    }
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) {
+                            return false;
+                        }
+                        out.write(fileBytes);
+                        out.flush();
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(uri, values, null, null);
+                } else {
+                    File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    if (!downloadsDir.exists()) {
+                        downloadsDir.mkdirs();
+                    }
+                    File target = new File(downloadsDir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(target)) {
+                        fos.write(fileBytes);
+                        fos.flush();
+                    }
+                    MediaScannerConnection.scanFile(
+                        context,
+                        new String[]{target.getAbsolutePath()},
+                        new String[]{mimeType},
+                        null
+                    );
+                }
+
+                runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this, "Saved to Downloads: " + safeName, Toast.LENGTH_LONG).show()
+                );
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this, "Could not save file: " + e.getMessage(), Toast.LENGTH_LONG).show()
+                );
+                return false;
+            }
+        }
+    }
+}
+`;
+  fs.writeFileSync(mainActivityPath, mainActivitySource, 'utf-8');
+  console.log('✓ Patched MainActivity.java with native ElimikaFileSaver bridge & WebView DownloadListener.');
 }
 
 if (fs.existsSync(stringsPath)) {

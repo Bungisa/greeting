@@ -3578,7 +3578,6 @@ app.post('/api/export-file', publicProxyRateLimiter, (req, res) => {
   );
   res.setHeader('Content-Length', String(fileBuf.byteLength));
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   res.setHeader('Cache-Control', 'no-store');
   return res.status(200).end(fileBuf);
 });

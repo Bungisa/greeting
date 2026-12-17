@@ -11,6 +11,7 @@ import {
   getTieLevelForForm,
   getTieSubjectsForLevel,
   isPrimaryForm,
+  isSharedPrimarySubject,
   isSwahiliTieSubject,
   mapElimikaContextToTie,
   mapPrimarySubjectAcrossMedium,
@@ -250,7 +251,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
 
     const nextLevel = getTieLevelForForm(nextForm);
     setEducationLevel(nextLevel);
-    if (nextLevel === 'PRIMARY' && nextSubj !== 'FRENCH LANGUAGE') {
+    if (nextLevel === 'PRIMARY' && !isSharedPrimarySubject(nextSubj)) {
       setPrimaryMedium(getPrimaryMediumForSubject(nextSubj));
     }
     setSubject(nextSubj);
@@ -356,7 +357,7 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
       : nextSubjects[0]?.key || subject;
     const nextForms = getTieFormsForLevel(nextSubj, nextLevel);
     const nextForm = nextForms[0] || formKey;
-    if (nextLevel === 'PRIMARY' && nextSubj !== 'FRENCH LANGUAGE') {
+    if (nextLevel === 'PRIMARY' && !isSharedPrimarySubject(nextSubj)) {
       setPrimaryMedium(getPrimaryMediumForSubject(nextSubj));
     }
     setSubject(nextSubj);
@@ -548,27 +549,29 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
       remarksText,
     });
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     try {
       const filename = `${getLessonPlanBaseName()}.pdf`;
       const pdfBytes = buildLessonPlanPdfBytes();
-      downloadDocumentFile({
+      const result = await downloadDocumentFile({
         content: pdfBytes,
         filename,
         mimeType: 'application/pdf',
       });
-      flashDownloadNotice(
-        isSwahiliDoc
-          ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-          : `Downloading ${filename} — check your Downloads / Files folder.`
-      );
+      if (result !== 'cancelled') {
+        flashDownloadNotice(
+          isSwahiliDoc
+            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+            : `Downloading ${filename} — check your Downloads / Files folder.`
+        );
+      }
     } catch (err) {
       console.error('Lesson plan PDF export failed:', err);
       flashDownloadNotice('Could not prepare the PDF right now. Please try Word (.doc) or try again.');
     }
   };
 
-  const handleDownloadWord = () => {
+  const handleDownloadWord = async () => {
     const baseName = getLessonPlanBaseName();
 
     const stageRowsHtml = stages
@@ -689,18 +692,25 @@ export const TieLessonPlanGenerator: React.FC<TieLessonPlanGeneratorProps> = ({
       </html>
     `;
 
-    const filename = `${baseName}.doc`;
-    downloadDocumentFile({
-      content: docFile,
-      filename,
-      mimeType: 'application/msword',
-      includeUtf8Bom: true,
-    });
-    flashDownloadNotice(
-      isSwahiliDoc
-        ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
-        : `Downloading ${filename} — check your Downloads / Files folder.`
-    );
+    try {
+      const filename = `${baseName}.doc`;
+      const result = await downloadDocumentFile({
+        content: docFile,
+        filename,
+        mimeType: 'application/msword',
+        includeUtf8Bom: true,
+      });
+      if (result !== 'cancelled') {
+        flashDownloadNotice(
+          isSwahiliDoc
+            ? `Inapakua ${filename} — angalia folda ya Downloads kwenye simu yako.`
+            : `Downloading ${filename} — check your Downloads / Files folder.`
+        );
+      }
+    } catch (err) {
+      console.error('Lesson plan Word export failed:', err);
+      flashDownloadNotice('Could not prepare the Word file right now. Please try PDF (.pdf) or try again.');
+    }
   };
 
   return (
