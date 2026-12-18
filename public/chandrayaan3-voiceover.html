@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chandrayaan-3 Working Model — Competition Voiceover Script</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --border: #cbd5e1;
+      --cue-bg: #f8fafc;
+      --cue-border: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 32px 20px 64px;
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      color: var(--ink);
+      background: #f1f5f9;
+      line-height: 1.72;
+      font-size: 16px;
+    }
+
+    .toolbar {
+      max-width: 820px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-note {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .btn {
+      appearance: none;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+    }
+
+    .btn:hover {
+      background: #1e40af;
+    }
+
+    .page {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 44px 48px;
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    header {
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 18px;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 26px;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .meta span {
+      background: var(--cue-bg);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    section {
+      margin-bottom: 28px;
+      page-break-inside: avoid;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .timecode {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #bfdbfe;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 3px 10px;
+      border-radius: 6px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      color: var(--ink);
+    }
+
+    .cue {
+      margin: 0 0 14px;
+      padding: 10px 14px;
+      background: var(--cue-bg);
+      border-left: 3px solid var(--cue-border);
+      color: var(--muted);
+      font-size: 14px;
+      font-style: italic;
+      border-radius: 0 6px 6px 0;
+    }
+
+    p {
+      margin: 0 0 13px;
+    }
+
+    ul, ol {
+      margin: 0 0 14px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    strong {
+      color: #0f172a;
+    }
+
+    footer {
+      margin-top: 32px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 16px 10px 40px;
+      }
+      .page {
+        padding: 24px 20px;
+      }
+      h1 {
+        font-size: 21px;
+      }
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+        font-size: 11pt;
+        line-height: 1.55;
+      }
+      .toolbar {
+        display: none !important;
+      }
+      .page {
+        box-shadow: none;
+        border-radius: 0;
+        padding: 0;
+        max-width: 100%;
+      }
+      section {
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-note">Competition Presenter Script &middot; Synced to 08:01 Demonstration Video</div>
+    <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+
+  <article class="page">
+    <header>
+      <div class="eyebrow">Tanzanian Teachers' Innovation Competition &middot; Voiceover Script</div>
+      <h1>Chandrayaan-3 Working Model: Curriculum-Aligned Presentation</h1>
+      <div class="meta">
+        <span><strong>Target Duration:</strong> ~8 min 15 sec</span>
+        <span><strong>Video Length:</strong> 08:01</span>
+        <span><strong>Levels Covered:</strong> Primary (Std III–VI) &amp; Secondary (Form I–IV)</span>
+        <span><strong>Curriculum:</strong> Official TIE (2023) Syllabuses</span>
+      </div>
+    </header>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">00:00 – 00:35</span>
+        <h2>1. Opening &amp; Introduction to the Project</h2>
+      </div>
+      <div class="cue">Video 00:00–00:07: Completed Chandrayaan-3 rocket lifting off its wooden launchpad with glowing red LED exhaust plumes through cotton wool.</div>
+      <p>Waheshimiwa majaji, walimu wenzangu, na wageni waalikwa—habari zenu, na karibuni sana.</p>
+      <p>Look at what is lifting off right in front of you. Made from ordinary corrugated cardboard, scrap wood, cotton wool, a nine-volt battery, two red LEDs, and a small geared motor—this working model of the <strong>Chandrayaan-3</strong> lunar rocket proves one powerful truth: <strong>we do not need an expensive laboratory to teach high-impact science and mathematics in Tanzania.</strong></p>
+      <p>Katika wasilisho hili fupi, nitawapitisha hatua kwa hatua kwenye utengenezaji na uendeshaji wa kielelezo hiki, huku tukionesha namna kila hatua inavyoungana moja kwa moja na <strong>mihutasari rasmi ya Taasisi ya Elimu Tanzania (TET, 2023)</strong>—kuanzia <strong>Elimu ya Msingi</strong> hadi <strong>Sekondari Kidato cha Kwanza mpaka cha Nne</strong>.</p>
+      <p>Hapo mwanzoni kabisa, kielelezo hiki tayari kinagusa <strong>Physics, Form One, Umahiri Mahususi 1.1(b)</strong>: <em>“Discuss the contribution of Physics to the development of modern society,”</em> pamoja na <strong>Geography, Form One, 1.1(b)</strong>: <em>“Describe the origin, shape, size, and position of the Earth in the solar system”</em>—kwa sababu Chandrayaan-3 ni chombo cha kwenda kuchunguza Mwezi ndani ya mfumo wetu wa jua.</p>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">00:35 – 02:15</span>
+        <h2>2. Constructing the Rocket Body: Cylinders, Cones, Ratios &amp; Congruence</h2>
+      </div>
+      <div class="cue">Video 00:08–02:08: Cutting cardboard rectangles, rolling them around cylindrical templates into three hollow cylinders, joining the two side boosters to the central core with hot glue, and rolling curved cardboard into nose cones and exhaust nozzles.</div>
+      <p>Tuangalie hatua ya kwanza ya utengenezaji hapa video inapoanza. Mtengenezaji anakata karatasi za maboksi zenye umbo bapa la <strong>mstatili</strong>—moja kubwa na mbili ndogo zinazolingana—kisha anazikunja kuzunguka vitu vya duara ili kuunda <strong>miche duara mitatu</strong>, yaani silinda moja ndefu ya katikati na silinda mbili za pembeni.</p>
+      <p>Hapa tunafundisha <strong>Hisabati</strong> kwa vitendo moja kwa moja:</p>
+      <ul>
+        <li>Katika <strong>Hisabati, Darasa la Tano, 1.2(a) hadi 1.2(c)</strong>—<em>“Kueleza dhana ya pai, kutafuta mzingo wa duara na eneo la duara”</em>—wanafunzi wanaona kwa macho kuwa upana wa boksi la mstatili ndio <strong>mzingo wa duara</strong> wa silinda.</li>
+        <li>Katika <strong>Hisabati, Darasa la Sita, 1.2(a)</strong>—<em>“Kutafuta eneo na ujazo wa maumbo ya ukumbi: mche mstatili, mche mraba na mche duara”</em>—kukunja mstatili kuwa silinda kunawafanya wanafunzi waelewe asili ya kanuni ya eneo la silinda badala ya kuikariri tu.</li>
+      </ul>
+      <p>Tunapopanda ngazi ya Sekondari, angalia ulinganifu kati ya silinda kuu ya katikati na <em>boosters</em> mbili za pembeni, pamoja na vichwa vyake vya umbo la <strong>koni</strong> (<em>nose cones</em>) na <em>exhaust nozzles</em> chini yake:</p>
+      <ul>
+        <li>Katika <strong>Basic Mathematics, Form One, 1.2(a)–(b)</strong>—<em>“Concept of ratios and proportions”</em> na <strong>2.1(d)</strong> <em>“Use approximations in computations and measurements”</em>—wanafunzi wanapima na kutumia uwiano sahihi ili roketi isipinde upande mmoja.</li>
+        <li>Katika <strong>Basic Mathematics, Form Two, 2.1(a)–(c)</strong>—<em>“Describe the concepts of geometry: similarities and congruence”</em>—zile <em>side boosters</em> mbili na koni zake ndogo ni <strong>congruent</strong> (zinashabihiana na kulingana kabisa), huku koni ndogo za pembeni na koni kubwa ya katikati zikitoa mfano halisi wa <strong>similar figures</strong>.</li>
+      </ul>
+      <p>Na katika <strong>Sanaa na Michezo, Darasa la Tano, 1.4(a)</strong>—<em>“Kutumia makunzi kutengeneza vitu vyenye maumbo sahili”</em>—maboksi haya yaliyotumika ni <em>makunzi</em> yanayopatikana bure kabisa katika mazingira ya kila shule.</p>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">02:15 – 03:35</span>
+        <h2>3. Painting, Detailing &amp; Exhibition Design</h2>
+      </div>
+      <div class="cue">Video 02:09–03:33: Spray-painting the rocket white, applying black bands, decals, markings, and small booster details.</div>
+      <p>Sasa angalia hatua ya upakaji rangi na uwekaji wa alama za utambulisho. Roketi inapakwa rangi nyeupe, mistari meusi, na alama zinazoonesha muundo halisi wa chombo cha anga.</p>
+      <p>Hatua hii inajenga umahiri katika <strong>Sanaa na Michezo, Darasa la Sita, 1.2(a)</strong>: <em>“Kuchora picha kwa kuangalia vitu mbalimbali”</em>—ambapo mwanafunzi anajifunza umakini wa kuangalia kielelezo halisi na kukibuni kwa uwiano na usafi. Pia inawaandaa wanafunzi kwa <strong>Sanaa na Michezo, Darasa la Tatu na la Nne, 3.1(a)</strong>: <em>“Kufanya maonesho ya kazi za sanaa katika ngazi ya darasa na shule.”</em></p>
+      <p>Wakati huohuo, katika <strong>English Language, Standard Five, 2.1(a)</strong>—<em>“Follow oral instructions to accomplish a task, such as operating equipment and making objects”</em>—na <strong>Kiswahili, Darasa la Nne, 1.1(c)</strong> <em>“Kujieleza kwa kujiamini,”</em> wanafunzi wanafanya kazi kwa vikundi wakifuata maelekezo na kujifunza kueleza hatua za ubunifu wao kwa ufasaha.</p>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">03:35 – 05:15</span>
+        <h2>4. Wooden Launchpad &amp; Motorized Rack-and-Pinion Lift Mechanism</h2>
+      </div>
+      <div class="cue">Video 03:34–05:10: Gluing rectangular wooden blocks at a 90&deg; angle, mounting the geared DC motor with its white toothed pinion gear, fixing the toothed linear rack along a sliding aluminium guide rail, meshing the gears, and attaching the rocket.</div>
+      <p>Hapa sasa—katika dakika ya nne hadi ya tano—ndipo moyo wa uhandisi na <strong>Fizikia</strong> unapoonekana wazi!</p>
+      <p>Angalia jukwaa la mbao: vipande viwili vya <strong>mche mstatili</strong> vinaunganishwa kwa pembe ya <strong>nyuzi tisini</strong>. Juu ya nguzo wima, kuna <strong>geared DC electric motor</strong> yenye gurudumu dogo la meno—<strong>pinion gear</strong>. Kando yake, bomba jepesi la alumini linateleza wima ndani ya vifuniko vyake, likiwa limebandikwa reli yenye meno—<strong>linear gear rack</strong>. Meno ya gia yanaposhikana na reli, mzunguko wa mota unabadilika kuwa mwendo wa wima na kuinua roketi juu!</p>
+      <p>Tazama mihutasari inavyoguswa moja kwa moja hapa:</p>
+      <ul>
+        <li>Kwa <strong>Sayansi, Darasa la Sita, 1.1(c) na 2.1(b)</strong>: <em>“Kueleza dhana ya mashine—maana, aina na matumizi”</em> na <em>“Kufanya majaribio sahili kuhusu mashine.”</em> Hii ni mashine halisi inayorahisisha kazi ya kuinua mzigo.</li>
+        <li>Kwa <strong>Physics, Form Three, 1.1(d)</strong>: <em>“Explain the principles of simple machines.”</em> Wanafunzi wa Kidato cha Tatu wanachunguza jinsi gia zinavyobadilisha mwelekeo wa kani na kasi, wakijifunza <em>mechanical advantage, velocity ratio</em>, na <em>efficiency</em>.</li>
+        <li>Kwa <strong>Physics, Form Three, 1.1(c)</strong>: <em>“Explain the concept and laws of friction.”</em> Angalia jinsi bomba la alumini linavyopaswa kuteleza kwa ulaini ili kupunguza msuguano usiohitajika, huku meno ya gia yakihitaji msuguano na mshikamano wa kutosha ili yasiteleze.</li>
+        <li>Kwa <strong>Physics, Form Three, 1.1(b)</strong>: <em>“Describe the concept and principles of equilibrium—moment of force, centre of gravity, and types of equilibrium.”</em> Kitako kipana cha mbao chini kinaweka <strong>centre of gravity</strong> chini kabisa ili roketi ibaki katika <strong>stable equilibrium</strong> bila kuanguka inapopanda.</li>
+        <li>Na muhimu zaidi, katika <strong>Physics, Form Three, 1.1(a)</strong>—<em>“Newton’s laws of motion and linear momentum”</em>—mwalimu anatumia kielelezo hiki kueleza tofauti muhimu kisayansi: wakati kielelezo chetu cha darasani kinainuliwa kwa usalama na gia, roketi halisi ya Chandrayaan-3 inaruka kwa kutumia <strong>Kanuni ya Tatu ya Newton</strong> (<em>action and reaction</em>)—gesi zikifukuzwa kwa nguvu kwenda chini, zinasukuma roketi kwenda juu!</li>
+      </ul>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">05:15 – 06:45</span>
+        <h2>5. Simple Electric Circuit, Polarity, Resistors &amp; LEDs</h2>
+      </div>
+      <div class="cue">Video 05:11–06:40: Mounting two red LEDs under the boosters, testing motor and LED polarity on a 9V battery, attaching the 9V battery behind the wooden stand, wiring a resistor in series with the LEDs, and connecting a handheld push-button switch.</div>
+      <p>Sasa tuangalie dakika ya tano hadi ya sita—mfumo wa <strong>umeme</strong>!</p>
+      <p>Mtengenezaji anafunga <strong>glopu mbili nyekundu za LED</strong> chini ya <em>boosters</em>, anapitisha <strong>nyaya za umeme</strong>, anajaribu ncha za <strong>betri ya volti tisa</strong>, anaunganisha <strong>kipinga-umeme (<em>resistor</em>)</strong> kulinda LED zisiungue, kisha anaunga <strong>swichi ya kubonyeza</strong> mkononi.</p>
+      <p>Hapa tunafundisha <strong>ngazi tatu tofauti</strong> kwa kielelezo hichohicho kimoja:</p>
+      <ol>
+        <li><strong>Sayansi, Darasa la Sita, 1.2(a), 1.2(b) na 2.1(d):</strong> <em>“Kueleza dhana ya umeme,” “Kuaridhia sakiti sahili ya umeme—sehemu, aina, alama na muunganiko,”</em> na <em>“Kufanya majaribio kuhusu sakiti sahili za umeme.”</em> Zana zilizotajwa moja kwa moja kwenye muhtasari—<strong>betri, nyaya za umeme, glopu na swichi</strong>—zote ziko kazini hapa.</li>
+        <li><strong>Physics, Form Two, 1.1(d) na 2.1(a):</strong> <em>“Describe the concept and laws of current electricity—electromotive force, potential difference, resistance, and effect of electric current.”</em> Betri ya 9V inatoa <em>EMF</em>, <em>resistor</em> inazuia mkondo mkubwa wa umeme kwa mujibu wa <strong>Ohm’s Law</strong>, na swichi inafunga au kufungua sakiti. Pia katika <strong>Physics, Form Two, 1.1(a)</strong>—<em>“Concept and principles of light”</em>—muhtasari umetaja wazi <strong>light-emitting diodes (LEDs)</strong> kama vyanzo vya mwanga.</li>
+        <li><strong>Physics, Form Four, 1.1(c):</strong> <em>“Describe the basic principles of electronics—semiconductors, diode, transistor, amplifier.”</em> Umeona pale mtengenezaji alipojaribu ncha za betri? <strong>LED ni <em>semiconductor p-n junction diode</em></strong>—inaruhusu umeme kupita na kuwaka tu inapoungwa katika <strong>forward bias</strong>, na haifanyi kazi ikiwa <em>reverse-biased</em>. Hapo mwanafunzi wa Kidato cha Nne anaona <em>electronics</em> kwa vitendo.</li>
+      </ol>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">06:45 – 07:35</span>
+        <h2>6. Cotton Plumes, Triangular Launch Towers &amp; Safe Classroom Simulation</h2>
+      </div>
+      <div class="cue">Video 06:41–07:04: Stuffing cotton wool around the booster nozzles and placing two triangular wooden lattice launch towers beside the launchpad.</div>
+      <p>Angalia ubunifu huu rahisi lakini wenye maana kubwa: pamba nyeupe inawekwa chini ya <em>nozzles</em> ili mwanga mwekundu wa LED upenye na kuonesha mfano wa moto na moshi, huku <strong>minara miwili ya mbao yenye pembetatu</strong> ikiwekwa pembeni.</p>
+      <ul>
+        <li>Kwa <strong>Sayansi, Darasa la Nne, 1.3(a)</strong>, hii inaonesha <strong>nishati ya mwanga</strong>, na katika <strong>Darasa la Nne, 1.1(d)</strong>—<em>“Kitendo cha uunguaji wa vitu”</em>—hiki ni <strong>kielelezo salama</strong> cha kufundisha dhana ya moto wa roketi bila hatari yoyote ya kuwasha moto darasani.</li>
+        <li>Kwa <strong>Hisabati, Darasa la Sita, 1.2(b)–(c)</strong>—<em>“Aina za pembetatu na kanuni ya Pythagoras”</em>—na <strong>Basic Mathematics, Form Two, 3.1(a)–(c)</strong> <em>“Trigonometry and angles of elevation,”</em> wanafunzi wanachunguza kwa nini minara imara hutumia <strong>pembetatu</strong>, na wanaweza hata kupima <strong>angle of elevation</strong> kutoka kwenye madawati yao ili kukokotoa urefu wa kilele cha roketi.</li>
+      </ul>
+    </section>
+
+    <section>
+      <div class="section-header">
+        <span class="timecode">07:35 – 08:20</span>
+        <h2>7. Live Launch Demonstration, Quantitative Measurement &amp; Closing</h2>
+      </div>
+      <div class="cue">Video 07:05–08:01: Pressing the push-button switch—red LEDs glow vividly through the cotton wool as the Chandrayaan-3 rocket rises smoothly in both daylight and dark-room demonstration.</div>
+      <p>Na sasa—wakati wa uzinduzi! Swichi inapobonyezwa, sakiti inafunga, nishati ya kemikali kwenye betri inabadilika kuwa <strong>nishati ya umeme</strong>, kisha kuwa <strong>nishati ya mwanga</strong> kwenye LED na <strong>nishati ya mwendo</strong> (<em>kinetic</em> na <em>potential energy</em>) kwenye mota na gia—ikigusa moja kwa moja <strong>Physics, Form One, 1.1(e)</strong> <em>“Force, work, power, and energy”</em> na <strong>1.1(d)</strong> <em>“Linear motion.”</em></p>
+      <p>Katika darasa lenye umahiri, mwalimu anawapa wanafunzi <strong>rula</strong> na <strong>saa ya sekunde</strong> (<em>stopwatch</em>)—<strong>Physics, Form One, 1.2(a) na 2.1(a)</strong> pamoja na <strong>Hisabati, Darasa la Sita, 1.1(a)</strong> (<em>umbali na muda</em>). Wanapima umbali roketi iliyopanda na muda iliotumia, wanakokotoa <strong>mwendokasi (<em>velocity</em>)</strong>, na wanachora <strong>grafu ya umbali dhidi ya muda</strong>—wakigusa pia <strong>Basic Mathematics, Form One, 3.1(b)–(c)</strong> ambapo mteremko (<em>gradient</em>) wa mstari mnyoofu unawakilisha kasi!</p>
+      <p>Zaidi ya yote, kielelezo hiki kinajibu moja kwa moja matakwa ya <strong>Physics, Form One (3.2(a))</strong>, <strong>Form Two (3.2(a))</strong>, na <strong>Form Three &amp; Four (3.2(a))</strong>: <em>“Develop prototype devices based on the concepts, theories, principles, and laws of Physics using locally available materials.”</em></p>
+      <p>Waheshimiwa majaji, kielelezo hiki kimoja cha <strong>Chandrayaan-3</strong> si mapambo tu—ni <strong>maabara kamili inayotembea</strong>, inayounganisha Hisabati, Sayansi, Fizikia, Jiografia, Sanaa na Lugha kwa gharama ndogo sana. Tunapowapa watoto wa Tanzania nafasi ya kugusa, kupima, kuunganisha sakiti, na kuona roketi ikipanda kwa mikono yao wenyewe, hatufundishi tu kwa ajili ya mtihani—<strong>tunalea wahandisi na wabunifu wa kesho.</strong></p>
+      <p><strong>Asanteni sana kwa kunisikiliza!</strong></p>
+    </section>
+
+    <footer>
+      <span>Chandrayaan-3 Working Model &middot; Competition Voiceover Script</span>
+      <span>Aligned with TIE (2023) Primary &amp; Secondary Syllabuses</span>
+    </footer>
+  </article>
+</body>
+</html>

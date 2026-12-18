@@ -15,6 +15,19 @@
  * 5. Desktop browsers -> triggers an instant synchronous `blob:` `<a download>` (works offline).
  */
 
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface ElimikaFileSaverPluginContract {
+  saveBase64File: (options: {
+    filename: string;
+    mimeType: string;
+    base64Data: string;
+  }) => Promise<{ saved?: boolean; filename?: string }>;
+}
+
+const NativeElimikaFileSaver =
+  registerPlugin<ElimikaFileSaverPluginContract>('ElimikaFileSaver');
+
 export type ExportMimeType =
   | 'application/pdf'
   | 'application/msword'
@@ -70,7 +83,8 @@ export function isAndroidWebViewOrCapacitor(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const hasCapacitorGlobal =
-    typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+    Capacitor.isNativePlatform() ||
+    (typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.()));
   return hasCapacitorGlobal || /ElimikaCapacitorApp|Capacitor|; wv\)|\bwv\)/i.test(ua);
 }
 
@@ -339,7 +353,26 @@ export async function downloadDocumentFile(
 ): Promise<DownloadResult | 'cancelled'> {
   const bytes = payloadToUint8Array(payload);
 
-  // 1a. Native Capacitor Android Plugin (registered before page load — immune to WebView timing)
+  // 1a. Native Capacitor 8 Android Plugin via registerPlugin (works even when window.Capacitor.Plugins is empty)
+  if (Capacitor.isNativePlatform() || isAndroidWebViewOrCapacitor()) {
+    try {
+      const base64Data = uint8ArrayToBase64(bytes);
+      if (Capacitor.isNativePlatform()) {
+        const res = await NativeElimikaFileSaver.saveBase64File({
+          filename: payload.filename,
+          mimeType: payload.mimeType,
+          base64Data,
+        });
+        if (res?.saved !== false) {
+          return { method: 'native-android', filename: res?.filename || payload.filename };
+        }
+      }
+    } catch (err) {
+      console.warn('Capacitor registerPlugin ElimikaFileSaver failed, trying fallback bridge:', err);
+    }
+  }
+
+  // 1b. Direct window.Capacitor.Plugins bridge fallback
   const capacitorSaver =
     typeof window !== 'undefined' ? window.Capacitor?.Plugins?.ElimikaFileSaver : undefined;
   if (capacitorSaver && typeof capacitorSaver.saveBase64File === 'function') {

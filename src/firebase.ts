@@ -261,7 +261,9 @@ export function getFriendlyAuthErrorMessage(err: unknown): string {
       if (err instanceof Error && err.message && !err.message.includes('Firebase:')) {
         return err.message;
       }
-      return 'Could not complete sign in. Please try again.';
+      return code
+        ? `Could not complete sign in (${code}). Please try again.`
+        : 'Could not complete sign in. Please try again.';
   }
 }
 

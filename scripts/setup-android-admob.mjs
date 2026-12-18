@@ -276,6 +276,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void load() {
+        super.load();
+        attachDownloadBridge();
+    }
+
+    @Override
     public void onStart() {
         super.onStart();
         attachDownloadBridge();
@@ -399,11 +405,16 @@ function copyDirRecursive(srcDir, destDir) {
   }
 }
 
-if (fs.existsSync(androidResSrcDir) && fs.existsSync(androidResDestDir)) {
-  // Remove Capacitor's default v24 vector foreground so Android 8+ always picks our Elimika drawable/ic_launcher_foreground.xml
-  const defaultV24Foreground = path.join(androidResDestDir, 'drawable-v24', 'ic_launcher_foreground.xml');
-  if (fs.existsSync(defaultV24Foreground)) {
-    fs.rmSync(defaultV24Foreground, { force: true });
+if (fs.existsSync(androidResDestDir)) {
+  // Remove Capacitor's default vector icons so Android 8+ always picks our Elimika drawables
+  for (const relPath of [
+    path.join('drawable-v24', 'ic_launcher_foreground.xml'),
+    path.join('drawable', 'ic_launcher_background.xml'),
+  ]) {
+    const target = path.join(androidResDestDir, relPath);
+    if (fs.existsSync(target)) {
+      fs.rmSync(target, { force: true });
+    }
   }
 
   // Remove Capacitor's default splash.png files across all drawable* folders so AAPT2 never conflicts with drawable/splash.xml
@@ -416,8 +427,28 @@ if (fs.existsSync(androidResSrcDir) && fs.existsSync(androidResDestDir)) {
     }
   }
 
-  copyDirRecursive(androidResSrcDir, androidResDestDir);
-  console.log('✓ Installed Elimika Online Android adaptive icons, monochrome themed icon, mipmap PNGs & splash screen.');
+  // Overwrite ALL legacy Capacitor mipmap PNGs with official Elimika Online icons from public/
+  const icon512 = path.join(rootDir, 'public', 'pwa-512x512.png');
+  const icon192 = path.join(rootDir, 'public', 'pwa-192x192.png');
+  const mipmapDensities = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+  if (fs.existsSync(icon512)) {
+    for (const density of mipmapDensities) {
+      const destMipmapDir = path.join(androidResDestDir, density);
+      fs.mkdirSync(destMipmapDir, { recursive: true });
+      const srcPng =
+        (density === 'mipmap-mdpi' || density === 'mipmap-hdpi') && fs.existsSync(icon192)
+          ? icon192
+          : icon512;
+      for (const fileName of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+        fs.copyFileSync(srcPng, path.join(destMipmapDir, fileName));
+      }
+    }
+  }
+
+  if (fs.existsSync(androidResSrcDir)) {
+    copyDirRecursive(androidResSrcDir, androidResDestDir);
+  }
+  console.log('✓ Installed Elimika Online Android vector adaptive icons, mipmap PNGs & splash screen (zero Capacitor icons remaining).');
 }
 
 const stylesPath = path.join(androidResDestDir, 'values', 'styles.xml');
@@ -464,14 +495,15 @@ if (fs.existsSync(proguardRulesPath)) {
   const r8Rules = `# Elimika Online — R8 DEX Optimization & Obfuscation Rules (Google Play compliant)
 # Keep only reflection entry points required by Capacitor & WebView JS bridge so R8 obfuscates the rest.
 
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
 # Keep Android app entry Activity, inner JS bridge class & native file saver Capacitor plugin
 -keep public class online.elimika.ap.MainActivity { *; }
 -keep class online.elimika.ap.MainActivity$* { *; }
 -keep public class online.elimika.ap.ElimikaFileSaverPlugin { *; }
 
-# Keep Capacitor plugin classes and @PluginMethod / @JavascriptInterface methods
+# Keep Capacitor annotations, bridge classes, plugin classes and @PluginMethod / @JavascriptInterface methods
+-keep class com.getcapacitor.annotation.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * {
     public <init>(...);
     @com.getcapacitor.PluginMethod <methods>;
@@ -480,7 +512,11 @@ if (fs.existsSync(proguardRulesPath)) {
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.getcapacitor.BridgeActivity { *; }
+-keep class com.getcapacitor.Bridge { *; }
 -keep class com.getcapacitor.Plugin { *; }
+-keep class com.getcapacitor.PluginHandle { *; }
+-keep class com.getcapacitor.PluginCall { *; }
+-keep class com.getcapacitor.JSObject { *; }
 -keep class com.getcapacitor.community.admob.AdMob {
     public <init>(...);
     @com.getcapacitor.PluginMethod <methods>;

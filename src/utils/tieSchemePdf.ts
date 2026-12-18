@@ -243,6 +243,10 @@ export function generateTieSchemePdfBytes(input: TieSchemePdfInput): Uint8Array 
     if (item.type === 'banner') {
       const bannerH = 6.5;
       if (y + bannerH > maxY) {
+        if (!isTopOfPage) {
+          doc.setLineWidth(0.22);
+          doc.line(marginX, y, marginX + contentWidth, y);
+        }
         doc.addPage();
         y = marginTop;
         drawTableHeader();
@@ -303,6 +307,10 @@ export function generateTieSchemePdfBytes(input: TieSchemePdfInput): Uint8Array 
     let rowH = Math.max(6.2, maxLines * bodyLineH + padY * 2);
 
     if (y + rowH > maxY) {
+      if (!isTopOfPage) {
+        doc.setLineWidth(0.22);
+        doc.line(marginX, y, marginX + contentWidth, y);
+      }
       doc.addPage();
       y = marginTop;
       drawTableHeader();
@@ -333,7 +341,7 @@ export function generateTieSchemePdfBytes(input: TieSchemePdfInput): Uint8Array 
       // Left and right cell borders always drawn
       doc.line(cx, y, cx, y + rowH);
       doc.line(cx + cw, y, cx + cw, y + rowH);
-      // Top border drawn unless visually merged with the row above on this same page
+      // Top border drawn ONLY when not merged with the row directly above on this same page
       if (!isContinuation) {
         doc.line(cx, y, cx + cw, y);
       }
@@ -369,8 +377,11 @@ export function generateTieSchemePdfBytes(input: TieSchemePdfInput): Uint8Array 
 
     y += rowH;
     isTopOfPage = false;
+  }
 
-    // Close bottom border of the current table row cleanly if next item will break page or is last
+  // Close the bottom border of the final table row cleanly
+  if (!isTopOfPage) {
+    doc.setLineWidth(0.22);
     doc.line(marginX, y, marginX + contentWidth, y);
   }
 
